@@ -40,15 +40,16 @@ var CLEANUP_STATES = ['Open', 'Retired'];
 // admin allows some when making a cleanup; each Team Leader picks one when registering.
 // weighs: who weighs (the crew on its segment, the floating Team Leader for any of the
 // team's segments, the pickup, or the leader at the table); checkin: each crew, or the
-// table; need: whether its Need button starts on (|Q1021 (a)); miles: whether drive miles are kept.
+// table; need: whether its Need button starts on (|Q1021 (a)). The pickup and the Supply Mule (with
+// the Supply Mule's miles) can be given in any template, as the Need button can be turned on in any (|Q987).
 var CLEANUP_TEMPLATES = [
-  { key: 'every-hand', name: 'Every hand a bag', weighs: 'crew', checkin: 'crew', need: false, miles: false,
+  { key: 'every-hand', name: 'Every hand a bag', weighs: 'crew', checkin: 'crew', need: false,
     says: 'Everyone carries a bag, and the Team Leader the scale. The crew weighs on each segment. No pickup.' },
-  { key: 'leapfrog', name: 'Leapfrog', weighs: 'leader', checkin: 'crew', need: true, miles: false,
+  { key: 'leapfrog', name: 'Leapfrog', weighs: 'leader', checkin: 'crew', need: true,
     says: 'Pairs on neighbouring segments. The Team Leader floats with the scale and weighs for any of the team\'s segments, picking which.' },
-  { key: 'truck', name: 'Truck pickup', weighs: 'pickup', checkin: 'crew', need: true, miles: true,
+  { key: 'truck', name: 'Truck pickup', weighs: 'pickup', checkin: 'crew', need: true,
     says: 'Crews don\'t weigh: they leave piles with a pin. The pickup, with no segment of their own, sees every pile not yet picked up, nearest first, and weighs each as they pick it up.' },
-  { key: 'base-table', name: 'Base table', weighs: 'table', checkin: 'table', need: false, miles: false,
+  { key: 'base-table', name: 'Base table', weighs: 'table', checkin: 'table', need: false,
     says: 'The Team Leader, at a table, checks each group in and out, and weighs their bags for their segment. A walk-in signs the waiver on the leader\'s phone.' }
 ];
 var CLEANUP_TEMPLATE_KEYS = CLEANUP_TEMPLATES.map(function (t) { return t.key; });

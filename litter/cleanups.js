@@ -519,11 +519,12 @@ window.LitterCleanups = function (app) {
     var box = $('cu-side'), side = (data && data.sideBySide) || [];
     if (!box.hidden) { box.hidden = true; return; }
     box.textContent = '';
-    var n = function (v, unit) { return v == null ? '—' : v + ' ' + unit; };
+    var n = function (v, unit) { return (v == null ? '—' : v) + ' ' + unit; };
     side.forEach(function (x) {
       var d = el('div');
       d.id = 'cu-side-' + x.key;
       d.appendChild(el('p', 'lt-cu-team-name', x.name));
+      if (!x.teams) { d.appendChild(el('p', 'muted small', 'No team has finished one yet.')); box.appendChild(d); return; }
       [x.teams + (x.teams === 1 ? ' team' : ' teams'), x.people + ' people', n(x.onSegment, 'h on segments'), n(x.personHours, 'person-hours'), n(x.pounds, 'lb'),
         n(x.lbPerPersonHour, 'lb a person-hour'), n(x.lbPerMile, 'lb a mile')].forEach(function (t) { d.appendChild(el('p', 'small', t)); });
       box.appendChild(d);

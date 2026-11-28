@@ -601,8 +601,10 @@ body.lt-sheet-open { overflow: hidden; }
 .lt-cu-pile { border-top: 1px solid var(--border, #e7e5e4); padding: 8px 0; overflow-wrap: anywhere; }
 .lt-cu-pile p { margin: 2px 0; }
 .lt-cu-pile-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.lt-cu-pile-acts input, .lt-cu-fix input { padding: 10px 12px; border: 1px solid var(--border-hi); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; background: var(--surface); color: var(--text); min-height: 44px; }
 .lt-cu-pile-acts input { width: 7em; max-width: 100%; }
 .lt-cu-pile-acts .lt-cu-nf-note { flex: 1 1 12em; width: auto; }
+.lt-cu-pile-acts .btn, .lt-cu-fix .btn, .lt-cu-stop .btn, .lt-cu-fin-line .btn { width: auto; margin: 0; }
 .lt-cu-pile img { max-width: 100%; border-radius: 8px; margin-top: 4px; }
 .lt-cu-pile.done { opacity: 0.75; }
 .lt-cu-stops, .lt-cu-asked { margin: 8px 0; }
