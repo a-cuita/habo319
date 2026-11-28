@@ -11,7 +11,8 @@
  * as person-hours (members there × hours), shown on the cleanup on its own.
  */
 var CLEANUP_COL = { id: 1, name: 2, day: 3, starts: 4, ends: 5, segments: 6, until: 7, state: 8, by: 9, made: 10, templates: 11, need: 12 };
-var TEAM_COL = { id: 1, cleanup: 2, name: 3, leaders: 4, by: 5, made: 6, template: 7, need: 8 };
+var TEAM_COL = { id: 1, cleanup: 2, name: 3, leaders: 4, by: 5, made: 6, template: 7, need: 8,
+  finished: 9, finishedBy: 10, pounds: 11, personHours: 12, summary: 13, review: 14, approvedBy: 15, approvedAt: 16, topic: 17 };
 var PERSON_COL = { cleanup: 1, account: 2, team: 3, segment: 4, joined: 5, state: 6, note: 7, stateAt: 8, seen: 9, hoursTo: 10, hoursWhy: 11, minors: 12, roles: 13,
   milesTo: 14, milesDuring: 15, milesBack: 16, odometer: 17 };
 // Roles a Team Leader gives (items 1, 4, 13): the pickup, who collects piles and weighs them; the Supply Mule.
@@ -22,7 +23,7 @@ var CLEANUP_MULE_WORD = 'You\'re the Supply Mule: note your odometer before you 
 // A member's state set on the day (item 8): Not here today (the Team Leader's menu), Gone home
 // (I'm leaving, or the leader), Unknown (the leader, with a note), Removed (from the team).
 var CLEANUP_SET_STATES = ['Not here today', 'Gone home', 'Unknown', 'Removed'];
-var CHECKIN_COL = { id: 1, cleanup: 2, team: 3, segment: 4, by: 5, inAt: 6, outAt: 7, there: 8, pounds: 9, collection: 10, withNext: 11 };
+var CHECKIN_COL = { id: 1, cleanup: 2, team: 3, segment: 4, by: 5, inAt: 6, outAt: 7, there: 8, pounds: 9, collection: 10, withNext: 11, lat: 12, lon: 13 };
 // S7-P14: a crew weighs on its segment as often as needed, all its bags together; a bag
 // carried on is weighed whole, and what was weighed before is taken away (|Q891 (a)).
 var WEIGH_COL = { id: 1, cleanup: 2, checkin: 3, team: 4, segment: 5, by: 6, at: 7, reading: 8, fresh: 9, pounds: 10 };
@@ -90,10 +91,13 @@ function cleanupsAll_() {
 }
 function cleanupTeamsAll_() {
   return readRows_(TABS.cleanupTeams, TEAM_COL).map(function (r) {
-    var tk = String(r.get('template') || '');
+    var tk = String(r.get('template') || ''), t = function (k) { var v = r.get(k); return v instanceof Date ? v.getTime() : 0; };
     return { row: r.row, id: r.get('id'), cleanup: r.get('cleanup'), name: r.get('name'), leaders: idList_(r.get('leaders')),
       // A team registered before templates runs as Every hand a bag, as teams did.
-      template: CLEANUP_TEMPLATE_KEYS.indexOf(tk) !== -1 ? tk : 'every-hand', need: /^(On|Off)$/.test(r.get('need')) ? r.get('need') : '' };
+      template: CLEANUP_TEMPLATE_KEYS.indexOf(tk) !== -1 ? tk : 'every-hand', need: /^(On|Off)$/.test(r.get('need')) ? r.get('need') : '',
+      finished: t('finished'), finishedBy: String(r.get('finishedBy') || ''), pounds: milesCell_(r.get('pounds')), personHours: milesCell_(r.get('personHours')),
+      summary: String(r.get('summary') || ''), review: /^(To review|Approved)$/.test(r.get('review')) ? r.get('review') : '',
+      approvedBy: String(r.get('approvedBy') || ''), approvedAt: t('approvedAt'), topic: String(r.get('topic') || '') };
   });
 }
 function cleanupPeopleAll_() {
@@ -115,7 +119,7 @@ function cleanupCheckinsAll_() {
     var t = function (k) { var v = r.get(k); return v instanceof Date ? v.getTime() : 0; };
     return { row: r.row, id: r.get('id'), cleanup: r.get('cleanup'), team: r.get('team'), segment: r.get('segment'), by: r.get('by'),
       inAt: t('inAt'), outAt: t('outAt'), there: idList_(r.get('there')), pounds: r.get('pounds') === '' ? null : Number(r.get('pounds')), collection: r.get('collection'),
-      withNext: String(r.get('withNext') || '') };
+      withNext: String(r.get('withNext') || ''), lat: milesCell_(r.get('lat')), lon: milesCell_(r.get('lon')) };
   });
 }
 function cleanupWeighingsAll_() {
@@ -178,6 +182,7 @@ function cleanupView_(c, account, names, segs, teams, people, checkins, now) {
   var segName = function (id) { return segs[id] ? segs[id].name : id; };
   var who = function (id) { return { id: id, handle: names[id] || 'a volunteer' }; };
   var myTeams = teams.filter(function (t) { return t.cleanup === c.id; });
+  var allBags = cleanupBagsAll_();
   var ins = checkins.filter(function (k) { return k.cleanup === c.id; });
   var view = { id: c.id, name: c.name, day: c.day, starts: c.starts, ends: c.ends, segments: c.segments, until: c.until, state: c.state,
     registerOpen: now < (c.until || c.endAt), joinOpen: now < c.endAt, past: now >= c.endAt, today: cleanupDayOf_(now) === c.day,
@@ -198,8 +203,18 @@ function cleanupView_(c, account, names, segs, teams, people, checkins, now) {
       return w;
     });
     var tp = cleanupTemplate_(t.template);
-    return { id: t.id, name: t.name, leaders: t.leaders.map(who), members: members, mine: !!mine && mine.team === t.id, lead: lead,
-      template: tp.key, templateName: tp.name, weighs: tp.weighs, checkin: tp.checkin, needOn: needOn_(c, t), needSet: t.need, needs: needsOffered_(tp) };
+    var out = { id: t.id, name: t.name, leaders: t.leaders.map(who), members: members, mine: !!mine && mine.team === t.id, lead: lead,
+      template: tp.key, templateName: tp.name, weighs: tp.weighs, checkin: tp.checkin, needOn: needOn_(c, t), needSet: t.need, needs: needsOffered_(tp),
+      // Finish (item 14) and the review (item 15).
+      finished: t.finished, finishedBy: names[t.finishedBy] || '', review: t.review, approvedBy: names[t.approvedBy] || '', approvedAt: t.approvedAt,
+      summary: t.summary, pounds: t.pounds, personHours: t.personHours };
+    if ((lead || admin) && !t.finished) {
+      var bl = finishBlocks_(c, t, people, checkins, allBags);
+      out.finish = { checkins: bl.checkins.map(function (k) { return segName(k.segment); }), members: bl.members.map(function (m) { return { id: m.id, handle: names[m.id] || 'a volunteer', chip: m.chip }; }),
+        piles: bl.piles, summary: summaryText_(t, teamSummary_(c, t, people, checkins, allBags, segs, now), names, segs) };
+    }
+    if (admin && t.finished) out.flags = reviewFlags_(c, t, checkins, allBags, people, segs);
+    return out;
   });
   var leads = view.teams.some(function (t) { return t.lead; });
   view.lead = leads;
@@ -332,7 +347,14 @@ function cleanupsFor_(account) {
       members: team ? team.members.filter(function (m) { return m.segments.indexOf(seg) !== -1; }).map(function (m) { return { id: m.id, handle: m.handle }; }) : [] };
     Object.assign(today, round);
   });
-  return { cleanups: views, segments: segList, admin: isCleanupAdmin_(account), me: account.id, today: today,
+  // For admins (items 15, 19): every finished team waiting for review, and the templates side by side.
+  var adm = isCleanupAdmin_(account), allCs = adm ? cleanupsAll_() : [];
+  var toReview = adm ? teams.filter(function (t) { return t.review === 'To review'; }).map(function (t) {
+    var c = allCs.filter(function (x) { return x.id === t.cleanup; })[0];
+    return { cleanup: t.cleanup, cleanupName: c ? c.name : t.cleanup, day: c ? c.day : '', team: t.id, teamName: t.name, finished: t.finished };
+  }) : [];
+  var side = adm ? sideBySide_(teams, people, checkins, cleanupBagsAll_(), segs, now) : [];
+  return { cleanups: views, segments: segList, admin: isCleanupAdmin_(account), me: account.id, today: today, toReview: toReview, sideBySide: side,
     // Every template, for New cleanup's ticks (S7-P14 round 2, item 1).
     templates: CLEANUP_TEMPLATES.map(function (t) { return { key: t.key, name: t.name, says: t.says, need: t.need }; }) };
 }
@@ -642,10 +664,15 @@ function cleanupCheckIn_(req) {
     var there = (Array.isArray(req.there) ? req.there : crew).map(String).filter(function (a, i, arr) { return crew.indexOf(a) !== -1 && arr.indexOf(a) === i; });
     if (!there.length) throw new Error('Tick who\'s there.');
     if (cleanupCheckinsAll_().some(function (k) { return k.cleanup === c.id && k.team === me.team && k.segment === seg && !k.outAt; })) throw new Error('Your team is checked in here already.');
+    var tm = cleanupTeamsAll_().filter(function (x) { return x.id === me.team; })[0];
+    if (tm && tm.finished) throw new Error(tm.name + ' finished its day.');
     var sheet = getDb_().getSheetByName(TABS.cleanupCheckins.name), row = blankRow_(TABS.cleanupCheckins);
     var id = nextId_('CK', cleanupCheckinsAll_().map(function (k) { return k.id; }));
     row[CHECKIN_COL.id - 1] = id; row[CHECKIN_COL.cleanup - 1] = c.id; row[CHECKIN_COL.team - 1] = me.team; row[CHECKIN_COL.segment - 1] = seg;
     row[CHECKIN_COL.by - 1] = account.id; row[CHECKIN_COL.inAt - 1] = new Date(now); row[CHECKIN_COL.there - 1] = there.join(' ');
+    // Where the phone was, if it said: the review flags a check-in far from its segment (item 15).
+    var la = Number(req.lat), lo = Number(req.lon);
+    if (req.lat != null && req.lat !== '' && isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo)) { row[CHECKIN_COL.lat - 1] = round_(la, 6); row[CHECKIN_COL.lon - 1] = round_(lo, 6); }
     sheet.getRange(lastRowWith_(sheet, CHECKIN_COL.id) + 1, 1, 1, row.length).setValues([row]);
     // They're on that segment now, with any others they had in that team.
     if (forTeam) there.forEach(function (a) {
@@ -877,6 +904,160 @@ function pileCan_(c, pile, account, pickup) {
   if (pickup && me && me.roles.indexOf('Pickup') !== -1) return;
   throw new Error(pickup ? 'The pickup, the team\'s leaders or an admin picks a pile up.' : 'The team\'s leaders or an admin mark a pile not found.');
 }
+/* ── Finish, the review, and templates side by side (S7-P14 round 2, items 14, 15 and 19) ── */
+
+// A team's day in numbers (items 14, 19): people, time on segment, person-hours, pounds, segments,
+// piles, miles; the Supply Mule's miles; and anyone Unknown.
+function teamSummary_(c, t, people, ins, bags, segs, now) {
+  var mine = people.filter(function (p) { return p.cleanup === c.id && p.team === t.id && p.state !== 'Removed'; });
+  var ks = ins.filter(function (k) { return k.cleanup === c.id && k.team === t.id; }), out = ks.filter(function (k) { return k.outAt; });
+  var hrs = mine.map(function (p) { var h = memberHours_(p, out, now); return { p: p, h: h, ph: h * (1 + p.minors) }; }).filter(function (x) { return x.h > 0; });
+  var segIds = [];
+  out.forEach(function (k) { if (segIds.indexOf(k.segment) === -1) segIds.push(k.segment); });
+  var pounds = out.reduce(function (s, k) { return s + (k.pounds || 0); }, 0);
+  var onSeg = out.reduce(function (s, k) { return s + Math.max(0, k.outAt - k.inAt) / 3600000; }, 0);
+  var miles = segIds.reduce(function (s, id) { return s + ((segs[id] || {}).miles || 0); }, 0);
+  var piles = bags.filter(function (b) { return b.cleanup === c.id && b.team === t.id && !b.addedTo; });
+  var left = piles.filter(function (b) { return b.why === 'Left for pickup'; });
+  var mule = mine.filter(function (p) { return p.roles.indexOf('Supply Mule') !== -1; }).map(function (p) { return { id: p.account, miles: p.miles }; });
+  var personHours = hrs.reduce(function (s, x) { return s + x.ph; }, 0);
+  return { people: hrs.length, minors: hrs.reduce(function (s, x) { return s + x.p.minors; }, 0), personHours: round_(personHours, 2), onSegment: round_(onSeg, 2),
+    pounds: round_(pounds, 2), segments: segIds, miles: round_(miles, 3),
+    lbPerPersonHour: personHours ? round_(pounds / personHours, 2) : null, lbPerMile: miles ? round_(pounds / miles, 1) : null,
+    piles: { all: piles.length, left: left.length, pickedUp: left.filter(function (b) { return b.state === 'Picked up'; }).length,
+      notFound: left.filter(function (b) { return b.state === 'Not found'; }).length, open: left.filter(function (b) { return !b.state; }).length },
+    mule: mule, unknown: mine.filter(function (p) { return p.state === 'Unknown'; }).map(function (p) { return { id: p.account, note: p.note }; }) };
+}
+function summaryText_(t, s, names, segs) {
+  var name = function (id) { return names[id] || 'a volunteer'; };
+  return t.name + ' (' + cleanupTemplate_(t.template).name + '): ' + s.people + (s.people === 1 ? ' person' : ' people') + (s.minors ? ' (+' + s.minors + ' under 18)' : '') +
+    ', ' + s.personHours + ' person-hours, ' + s.pounds + ' lb on ' + s.segments.length + (s.segments.length === 1 ? ' segment' : ' segments') +
+    (s.segments.length ? ' (' + s.segments.map(function (id) { return segs[id] ? segs[id].name : id; }).join(', ') + ')' : '') +
+    (s.piles.left ? ', ' + s.piles.left + (s.piles.left === 1 ? ' pile' : ' piles') + ' (' + s.piles.pickedUp + ' picked up' + (s.piles.notFound ? ', ' + s.piles.notFound + ' not found' : '') + ')' : '') + '.' +
+    s.mule.filter(function (m) { return MILE_LEGS.some(function (k) { return m.miles[k] != null; }); }).map(function (m) {
+      return ' Supply Mule ' + name(m.id) + ': ' + MILE_LEGS.filter(function (k) { return m.miles[k] != null; }).map(function (k) { return m.miles[k] + ' mi ' + k; }).join(', ') + '.';
+    }).join('') +
+    (s.unknown.length ? ' Unknown: ' + s.unknown.map(function (u) { return name(u.id) + (u.note ? ' (' + u.note + ')' : ''); }).join('; ') + '.' : '');
+}
+// What stands before Finish (item 14): a crew still checked in, anyone not Done, Gone home, Not here today or
+// Unknown (Unknown has its note), then any pile not picked up or marked not found.
+function finishBlocks_(c, t, people, ins, bags) {
+  var ks = ins.filter(function (k) { return k.cleanup === c.id && k.team === t.id; });
+  return {
+    checkins: ks.filter(function (k) { return !k.outAt; }).map(function (k) { return { id: k.id, segment: k.segment }; }),
+    members: people.filter(function (p) { return p.cleanup === c.id && p.team === t.id && p.state !== 'Removed'; }).map(function (p) { return { p: p, chip: (memberChip_(p, ks) || {}).chip }; })
+      .filter(function (x) { return ['Done', 'Gone home', 'Not here today', 'Unknown'].indexOf(x.chip) === -1; }).map(function (x) { return { id: x.p.account, chip: x.chip }; }),
+    piles: bags.filter(function (b) { return b.cleanup === c.id && b.team === t.id && pileOpen_(b); }).map(function (b) { return b.id; }) };
+}
+function cleanupFinish_(req) {
+  ensureSchema_();
+  var account = requireAccount_(req.token);
+  return withLock_(function () {
+    var c = cleanupFind_(clean_(req.cleanupId, 20)), now = Date.now();
+    var t = cleanupTeamsAll_().filter(function (x) { return x.id === clean_(req.teamId, 20) && x.cleanup === c.id; })[0];
+    if (!t) throw new Error('That team isn\'t in this cleanup.');
+    if (t.leaders.indexOf(account.id) === -1 && !isCleanupAdmin_(account)) throw new Error('Only ' + t.name + '\'s leaders finish its day.');
+    if (t.finished) throw new Error(t.name + ' finished its day already.');
+    if (cleanupDayOf_(now) < c.day) throw new Error('Finish on the day of ' + c.name + ', ' + c.day + ', or after.');
+    var people = cleanupPeopleAll_(), ins = cleanupCheckinsAll_(), bags = cleanupBagsAll_(), names = handlesById_(), segs = {};
+    segmentsAll_().forEach(function (g) { segs[g.id] = g; });
+    var b = finishBlocks_(c, t, people, ins, bags);
+    if (b.checkins.length) throw new Error('Check out first: ' + t.name + ' is checked in on ' + b.checkins.map(function (k) { return segs[k.segment] ? segs[k.segment].name : k.segment; }).join(', ') + '.');
+    if (b.members.length) throw new Error('First, say where these are: ' + b.members.map(function (m) { return (names[m.id] || m.id) + ' (' + m.chip + ')'; }).join(', ') + '. Gone home, Not here today, or Unknown with a note.');
+    if (b.piles.length) throw new Error('First, the piles not picked up: ' + b.piles.length + '. Pick each up, or mark it Not found with a note.');
+    var s = teamSummary_(c, t, people, ins, bags, segs, now), text = summaryText_(t, s, names, segs);
+    // One Forum topic for the cleanup, so it's in the admins' digest (|Q978 (a)); each team after the first replies in it.
+    var topic = cleanupTeamsAll_().filter(function (x) { return x.cleanup === c.id && x.topic; }).map(function (x) { return x.topic; })[0];
+    if (topic && forumTopics_().some(function (x) { return x.id === topic; })) {
+      var rs = getDb_().getSheetByName(TABS.forumReplies.name);
+      rs.getRange(lastRowWith_(rs, 1) + 1, 1, 1, 5).setValues([[nextId_('FR', forumReplies_().map(function (r) { return r.id; })), topic, account.id, new Date(now), safeCell_(text)]]);
+      var tp = forumTopics_().filter(function (x) { return x.id === topic; })[0];
+      topicSet_(tp, { updated: new Date(now) });
+      if (tp.state === 'Done') { topicSet_(tp, { state: 'Open' }); forumHistoryAdd_(tp.id, account, 'Moved', 'Done', 'Open', t.name + ' finished'); }
+    } else topic = topicNew_(account, 'Discussion', 'Cleanup finished: ' + c.name + ', to review', text, 'Open');
+    var sheet = getDb_().getSheetByName(TABS.cleanupTeams.name);
+    sheet.getRange(t.row, TEAM_COL.finished, 1, 9).setValues([[new Date(now), account.id, s.pounds, s.personHours, safeCell_(text), 'To review', '', '', topic]]);
+    logChange_(account.email, 'Cleanup teams', t.id, 'Finished', '', text);
+    forgetReads_();
+    return cleanupsFor_(account);
+  });
+}
+// The review (item 15): flags first, for each segment the team checked in on.
+function reviewFlags_(c, t, ins, bags, people, segs) {
+  var flags = [];
+  var ks = ins.filter(function (k) { return k.cleanup === c.id && k.team === t.id; });
+  ks.forEach(function (k) {
+    var g = segs[k.segment], name = g ? g.name : k.segment;
+    // No weighing: none at all, weighed with no later segment, or a Truck pickup crew's piles not all weighed (none found, or still out).
+    if (k.pounds == null || k.withNext === 'Next' || k.withNext === 'None weighed' || (k.withNext === 'Pickup' && !k.collection)) flags.push({ checkin: k.id, segment: k.segment, flag: 'No weighing', say: name + ': no weighing' + (k.withNext === 'None weighed' ? ' (its piles weren\'t found)' : k.withNext === 'Next' ? ' (weighed with no later segment)' : k.withNext === 'Pickup' ? ' (its piles aren\'t all picked up)' : '') + '.' });
+    bags.filter(function (b) { return b.checkin === k.id && b.state === 'Not found' && !b.addedTo; }).forEach(function (b) {
+      flags.push({ checkin: k.id, segment: k.segment, flag: 'Pile not picked up', say: name + ': a pile not found: ' + b.stateNote });
+    });
+    // Far above the segment's usual: more than three times the middle of at least two earlier weighed check-ins there.
+    var before = ins.filter(function (x) { return x.segment === k.segment && x.id !== k.id && x.inAt < k.inAt && x.pounds != null && x.outAt; }).map(function (x) { return x.pounds; });
+    if (k.pounds != null && before.length >= 2) {
+      var mid = median_(before);
+      if (mid > 0 && k.pounds > 3 * mid) flags.push({ checkin: k.id, segment: k.segment, flag: 'Far above usual', say: name + ': ' + k.pounds + ' lb, more than three times its usual ' + round_(mid, 1) + ' lb.' });
+    }
+    // Checked in far from its segment: more than a quarter mile from its nearest square.
+    if (k.lat != null && k.lon != null && g && g.squares && g.squares.length) {
+      var here = LitterGeo.xy(k.lat, k.lon);
+      var d = Math.min.apply(null, g.squares.map(function (q) { return LitterGeo.dist(here, LitterGeo.centerXY(q)); })) / LitterGeo.MILE_M;
+      if (d > 0.25) flags.push({ checkin: k.id, segment: k.segment, flag: 'Far from its segment', say: name + ': checked in ' + round_(d, 2) + ' mi from it.' });
+    }
+  });
+  people.filter(function (p) { return p.cleanup === c.id && p.team === t.id && p.state === 'Unknown'; }).forEach(function (p) {
+    flags.push({ checkin: '', segment: '', flag: 'Unknown', account: p.account, say: 'Unknown: ' + (p.note || 'no note') + '.' });
+  });
+  return flags;
+}
+// Approve (item 15): an admin, once the team has finished. Its leaders get a Street Talk line; once every
+// finished team in the cleanup is approved, its Forum topic is Done.
+function cleanupApprove_(req) {
+  ensureSchema_();
+  var account = requireAccount_(req.token);
+  if (!isCleanupAdmin_(account)) throw new Error('Approving a cleanup is for HABO\'s admins.');
+  return withLock_(function () {
+    var c = cleanupFind_(clean_(req.cleanupId, 20)), now = Date.now();
+    var teams = cleanupTeamsAll_().filter(function (x) { return x.cleanup === c.id; });
+    var t = teams.filter(function (x) { return x.id === clean_(req.teamId, 20); })[0];
+    if (!t) throw new Error('That team isn\'t in this cleanup.');
+    if (!t.finished) throw new Error(t.name + ' hasn\'t finished its day yet.');
+    if (t.review === 'Approved') throw new Error(t.name + '\'s day is approved already.');
+    var segs = {};
+    segmentsAll_().forEach(function (g) { segs[g.id] = g; });
+    var s = teamSummary_(c, t, cleanupPeopleAll_(), cleanupCheckinsAll_(), cleanupBagsAll_(), segs, now);
+    var sheet = getDb_().getSheetByName(TABS.cleanupTeams.name);
+    sheet.getRange(t.row, TEAM_COL.pounds, 1, 2).setValues([[s.pounds, s.personHours]]);
+    sheet.getRange(t.row, TEAM_COL.review, 1, 3).setValues([['Approved', account.id, new Date(now)]]);
+    logChange_(account.email, 'Cleanup teams', t.id, 'Review', 'To review', 'Approved: ' + s.pounds + ' lb, ' + s.personHours + ' person-hours');
+    var tp = t.topic && forumTopics_().filter(function (x) { return x.id === t.topic; })[0];
+    var allDone = teams.filter(function (x) { return x.finished; }).every(function (x) { return x.id === t.id || x.review === 'Approved'; });
+    if (tp && allDone && tp.state !== 'Done') { topicSet_(tp, { state: 'Done', updated: new Date(now) }); forumHistoryAdd_(tp.id, account, 'Moved', tp.state, 'Done', 'Approved'); }
+    forgetReads_();
+    return cleanupsFor_(account);
+  });
+}
+// The templates side by side (item 19), for admins: every finished team's measures, by template.
+function sideBySide_(teams, people, ins, bags, segs, now) {
+  var all = cleanupsAll_();
+  return CLEANUP_TEMPLATES.map(function (tp) {
+    var ts = teams.filter(function (t) { return t.template === tp.key && t.finished; });
+    var sum = { key: tp.key, name: tp.name, teams: ts.length, people: 0, onSegment: 0, personHours: 0, pounds: 0, miles: 0 };
+    ts.forEach(function (t) {
+      var c = all.filter(function (x) { return x.id === t.cleanup; })[0];
+      if (!c) return;
+      var s = teamSummary_(c, t, people, ins, bags, segs, now);
+      sum.people += s.people + s.minors; sum.onSegment += s.onSegment; sum.personHours += s.personHours; sum.pounds += s.pounds; sum.miles += s.miles;
+    });
+    ['onSegment', 'personHours', 'pounds'].forEach(function (k) { sum[k] = round_(sum[k], 2); });
+    sum.miles = round_(sum.miles, 3);
+    sum.lbPerPersonHour = sum.personHours ? round_(sum.pounds / sum.personHours, 2) : null;
+    sum.lbPerMile = sum.miles ? round_(sum.pounds / sum.miles, 1) : null;
+    return sum;
+  });
+}
+
 /* ── The Need button and the Supply Mule (S7-P14 round 2, items 13, |Q1021 to |Q1023) ── */
 
 function milesCell_(v) { return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -983,15 +1164,27 @@ function cleanupMiles_(req) {
   });
 }
 // A cleanup's lines to one player in Street Talk: a crew's need, sent to its leaders when no one goes round.
+// And a team's Finish to its members ("Felder Four finished their cleanup: 31 lb."), its approval to its leaders (items 14, 15).
 function cleanupLines_(accountId) {
   var needs = cleanupNeedsAll_().filter(function (n) { return n.as === 'Street Talk' && n.to.indexOf(accountId) !== -1; });
-  if (!needs.length) return [];
-  var names = handlesById_(), teams = cleanupTeamsAll_();
-  return needs.map(function (n) {
+  var teams = cleanupTeamsAll_(), done = teams.filter(function (t) { return t.finished; });
+  if (!needs.length && !done.length) return [];
+  var inTeam = cleanupPeopleAll_().filter(function (p) { return p.account === accountId && p.team && p.state !== 'Removed'; }).map(function (p) { return p.team; });
+  var lines = [], cs = done.length ? cleanupsAll_() : [];
+  done.forEach(function (t) {
+    if (inTeam.indexOf(t.id) !== -1 || t.leaders.indexOf(accountId) !== -1) lines.push({ at: t.finished, mine: true, kind: 'cleanup', text: t.name + ' finished their cleanup: ' + (t.pounds || 0) + ' lb.' });
+    if (t.review === 'Approved' && t.leaders.indexOf(accountId) !== -1) {
+      var c = cs.filter(function (x) { return x.id === t.cleanup; })[0];
+      lines.push({ at: t.approvedAt, mine: true, kind: 'cleanup', text: 'Approved: ' + (c ? c.name : t.cleanup) + ', ' + (t.pounds || 0) + ' lb, ' + (t.personHours || 0) + ' person-hours.' });
+    }
+  });
+  if (!needs.length) return lines;
+  var names = handlesById_();
+  return lines.concat(needs.map(function (n) {
     var t = teams.filter(function (x) { return x.id === n.team; })[0];
     return { at: n.at, mine: true, kind: 'cleanup', text: (t ? t.name : n.team) + ' on ' + segName_(n.segment) + ' needs ' + n.what.join(', ') + (n.note ? ': ' + n.note : '') +
       ' (' + (names[n.by] || 'a volunteer') + ')' + (n.doneAt ? '. Met.' : '') };
-  });
+  }));
 }
 
 // A pile picked up (or not found) for a Truck pickup team's check-in the crew didn't weigh: its
@@ -1041,12 +1234,15 @@ function cleanupPounds_(req) {
     var k = cleanupCheckinsAll_().filter(function (x) { return x.id === clean_(req.checkinId, 20); })[0];
     if (!k) throw new Error('That check-in isn\'t there any more.');
     if (!k.outAt) throw new Error('Check it out first: Check out asks its pounds.');
+    // Once its team has finished, a change is part of the review (item 15): with a reason, in the Changes tab.
+    var tm = cleanupTeamsAll_().filter(function (x) { return x.id === k.team; })[0], why = clean_(req.why, 300);
+    if (tm && tm.finished && !why) throw new Error('Say why the pounds change: it goes in the Changes tab with them.');
     getDb_().getSheetByName(TABS.cleanupCheckins.name).getRange(k.row, CHECKIN_COL.pounds).setValue(round_(lbs, 2));
     var q = readRows_(TABS.collections).filter(function (r) { return r.get('id') === k.collection; })[0];
     if (q) getDb_().getSheetByName(TABS.collections.name).getRange(q.row, COLLECTION_COL.pounds).setValue(round_(lbs, 2));
     var st = readRows_(TABS.stretches).filter(function (r) { return r.get('collection') === k.collection; })[0];
     if (st) getDb_().getSheetByName(TABS.stretches.name).getRange(st.row, STRETCH_COL.pounds).setValue(round_(lbs, 2));
-    logChange_(account.email, 'Cleanup check-in', k.id, 'Pounds', k.pounds == null ? '' : String(k.pounds), String(round_(lbs, 2)));
+    logChange_(account.email, 'Cleanup check-in', k.id, 'Pounds', k.pounds == null ? '' : String(k.pounds), String(round_(lbs, 2)) + (why ? ': ' + why : ''));
     forgetReads_();
     measureWorld_(false, '');
     return cleanupsFor_(account);

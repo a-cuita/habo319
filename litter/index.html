@@ -605,6 +605,19 @@
       <div class="center"><button class="link-btn" id="cu-out-cancel" type="button">Cancel</button></div>
     </div>
   </div>
+  <!-- Finish (S7-P14 round 2, item 14): what comes first, then the summary and Send to admins. -->
+  <div class="lt-scrim" id="cu-fin" role="dialog" aria-modal="true" aria-labelledby="cu-fin-title" hidden>
+    <div class="lt-scrim-box">
+      <p class="lt-scrim-title" id="cu-fin-title">Finish the day</p>
+      <div id="cu-fin-first"></div>
+      <p class="lt-label">The summary</p>
+      <p class="small lt-cu-summary" id="cu-fin-summary"></p>
+      <p class="muted small">Send to admins posts it in the Forum for their review, and your team hears in Street Talk.</p>
+      <button class="btn btn-primary" id="cu-fin-go" type="button">Send to admins</button>
+      <p class="err" id="cu-fin-err" role="alert"></p>
+      <div class="center"><button class="link-btn" id="cu-fin-cancel" type="button">Cancel</button></div>
+    </div>
+  </div>
   <!-- Need (S7-P14 round 2, |Q1022 (a)): what the team's template offers, and a note; where it goes is said after. -->
   <div class="lt-scrim" id="cu-need" role="dialog" aria-modal="true" aria-labelledby="cu-need-title" hidden>
     <div class="lt-scrim-box">
@@ -1078,6 +1091,10 @@
       <h2>Cleanups</h2>
       <p class="muted small" id="cu-note"></p>
       <button class="btn btn-primary" id="cu-new" type="button" hidden>New cleanup</button>
+      <!-- For admins (S7-P14 round 2, items 15 and 19): teams to review, and the templates side by side. -->
+      <div class="lt-cu-toreview" id="cu-toreview" hidden></div>
+      <button class="btn btn-secondary" id="cu-side-open" type="button" hidden>Templates side by side</button>
+      <div class="lt-cu-side" id="cu-side" hidden></div>
       <div class="lt-cu-list" id="cu-list"></div>
     </section>
     <section class="card" id="cu-form" hidden>
@@ -1161,6 +1178,8 @@
       </div>
       <!-- An admin's tools on the day and after (S6-P27 items 3, 4 and 8, |Q781 (a)). -->
       <div class="lt-cu-adm" id="cu-adm" hidden></div>
+      <!-- The review (S7-P14 round 2, item 15): each finished team, flags first, figures changed with a reason, Approve. -->
+      <div class="lt-cu-review" id="cu-review" hidden></div>
       <div class="lt-cu-results" id="cu-results" hidden>
         <h3>After</h3>
         <p><b>By segment:</b> <span id="cu-res-segs"></span></p>

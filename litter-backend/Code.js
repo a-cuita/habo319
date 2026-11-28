@@ -330,9 +330,12 @@ var TABS = {
   cleanupTeams: {
     name: 'Cleanup teams',
     // S7-P14 round 2: the template its Team Leader picked, and its Need button on the day (|Q1021 (a)).
-    header: ['Team ID', 'Cleanup ID', 'Name', 'Leaders', 'Registered by', 'Registered', 'Template', 'Need'],
-    widths: [80, 90, 180, 200, 100, 150, 120, 70],
-    formats: { 3: '@', 4: '@', 6: 'yyyy-mm-dd h:mm', 7: '@', 8: '@' }
+    // Finish (item 14): when, by whom, its pounds and person-hours, the summary sent to admins, and its Forum topic;
+    // the review (item 15): To review, then Approved, by whom and when.
+    header: ['Team ID', 'Cleanup ID', 'Name', 'Leaders', 'Registered by', 'Registered', 'Template', 'Need',
+      'Finished', 'Finished by', 'Pounds', 'Person-hours', 'Summary', 'Review', 'Approved by', 'Approved', 'Forum topic'],
+    widths: [80, 90, 180, 200, 100, 150, 120, 70, 150, 100, 70, 90, 360, 90, 100, 150, 90],
+    formats: { 3: '@', 4: '@', 6: 'yyyy-mm-dd h:mm', 7: '@', 8: '@', 9: 'yyyy-mm-dd h:mm', 13: '@', 16: 'yyyy-mm-dd h:mm' }
   },
   cleanupPeople: {
     name: 'Cleanup people',
@@ -346,8 +349,9 @@ var TABS = {
   },
   cleanupCheckins: {
     name: 'Cleanup check-ins',
-    header: ['Check-in ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'Checked in by', 'In', 'Out', 'There', 'Pounds', 'Collection ID', 'Weighed with'],
-    widths: [90, 90, 80, 90, 100, 150, 150, 220, 70, 100, 110],
+    // Where the phone was at check-in, if it said (S7-P14 round 2, item 15: a check-in far from its segment is flagged).
+    header: ['Check-in ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'Checked in by', 'In', 'Out', 'There', 'Pounds', 'Collection ID', 'Weighed with', 'Latitude', 'Longitude'],
+    widths: [90, 90, 80, 90, 100, 150, 150, 220, 70, 100, 110, 90, 90],
     formats: { 6: 'yyyy-mm-dd h:mm', 7: 'yyyy-mm-dd h:mm', 8: '@' }
   },
   // A crew's weighings on a segment, as often as needed (S7-P14 items 1 and 2).
@@ -495,6 +499,8 @@ function actions_() {
     cleanupNeed: cleanupNeed_,   // a crew's Need: a stop for whoever goes round, or a Street Talk line to its leaders (S7-P14 round 2)
     cleanupNeedDone: cleanupNeedDone_,   // a stop made: off the list (S7-P14 round 2)
     cleanupMiles: cleanupMiles_,   // the Supply Mule's miles, typed or from odometer readings (S7-P14 round 2, item 13)
+    cleanupFinish: cleanupFinish_,   // a Team Leader closes the team's day and sends it to admins (S7-P14 round 2, item 14)
+    cleanupApprove: cleanupApprove_,   // an admin approves a finished team's day (S7-P14 round 2, item 15)
     questState: questState_,
     // The Wiki (S6-P9).
     wikiLoad: wikiLoad_,

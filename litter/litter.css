@@ -610,6 +610,18 @@ body.lt-sheet-open { overflow: hidden; }
 .lt-cu-stop p { margin: 0; flex: 1 1 14em; }
 .lt-cu-needs .choice-row { display: inline-flex; align-items: center; gap: 4px; margin: 4px 10px 4px 0; }
 .lt-cu-mule { margin: 8px 0; }
+.lt-cu-fin-line { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
+.lt-cu-summary { overflow-wrap: anywhere; }
+.lt-cu-toreview { margin: 10px 0; }
+.lt-cu-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.lt-cu-side > div { border: 1px solid var(--border, #e7e5e4); border-radius: 10px; padding: 8px 10px; }
+.lt-cu-side p { margin: 2px 0; }
+.lt-cu-review { margin: 12px 0; }
+.lt-cu-rteam { border-top: 1px solid var(--border, #e7e5e4); padding: 8px 0; overflow-wrap: anywhere; }
+.lt-cu-flag { margin: 2px 0; padding: 4px 8px; border-radius: 8px; background: #fef3c7; color: #78350f; }
+.lt-cu-fix { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.lt-cu-fix input.lb { width: 6em; }
+.lt-cu-fix input.why { flex: 1 1 12em; width: auto; }
 .lt-cu-role { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: 0.8em; }
 .lt-challenge-shot, .lt-review-photo { display: block; max-width: 100%; max-height: 320px; margin: 8px 0; border-radius: var(--radius-sm); }
 .lt-challenge-shot[hidden], .lt-review-photo[hidden] { display: none; }

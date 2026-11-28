@@ -109,6 +109,7 @@ window.LitterCleanups = function (app) {
     minis = [];
     list.textContent = '';
     $('cu-note').textContent = data.cleanups.length ? 'Open one for its map and its teams.' : 'No cleanups coming up.';
+    drawToReview();
     data.cleanups.forEach(function (c) {
       var b = button('lt-cu-item', null, function () { openId = c.id; drawOne(); window.scrollTo(0, 0); });
       b.id = 'cu-go-' + c.id;
@@ -187,6 +188,17 @@ window.LitterCleanups = function (app) {
         tp.appendChild(sw);
       }
       card.appendChild(tp);
+      // Finish (item 14): the Team Leader closes the day; then the review (item 15).
+      if (t.finished) {
+        var fl = el('p', 'small lt-cu-finished', 'Finished at ' + clock(t.finished) + (t.finishedBy ? ' by ' + t.finishedBy : '') + ': ' +
+          (t.review === 'Approved' ? 'approved' + (t.approvedBy ? ' by ' + t.approvedBy : '') + '.' : 'to review.'));
+        fl.id = 'cu-finished-' + t.id;
+        card.appendChild(fl);
+      } else if (t.finish && (c.today || c.past)) {
+        var fb = button('btn btn-secondary lt-cu-finish', 'Finish the day', function () { finish(c, t); });
+        fb.id = 'cu-finish-' + t.id;
+        card.appendChild(fb);
+      }
       var ul = el('ul', 'lt-cu-members');
       t.members.forEach(function (m) {
         var li = el('li', 'lt-cu-mrow');
@@ -285,6 +297,7 @@ window.LitterCleanups = function (app) {
     // An admin's: change or retire it, at the top; and the tools below.
     $('cu-admin').hidden = !admin();
     drawAdmin(c);
+    drawReview(c);
   }
 
   /* ── An admin's tools for one cleanup (S6-P27, |Q781 (a)): moving people,
@@ -351,6 +364,8 @@ window.LitterCleanups = function (app) {
         var row = el('div', 'lt-cu-adm-row');
         row.id = 'cu-adm-k-' + k.id;
         row.appendChild(el('p', null, (t ? t.name : k.team) + ' · ' + k.segmentName + ' · in ' + stamp(k.inAt) + (k.outAt ? ', out ' + stamp(k.outAt) : '') + ' · ' + k.there.length + ' there'));
+        // Once its team has finished, its pounds change in the review, with a reason (item 15).
+        if (t && t.finished) { row.appendChild(el('p', 'muted small', (k.pounds != null ? k.pounds + ' lb. ' : '') + 'Its team has finished: change its pounds in the review below, with a reason.')); list.appendChild(row); return; }
         var lb = el('input'); lb.inputMode = 'decimal'; lb.placeholder = 'Pounds'; lb.value = k.pounds != null ? String(k.pounds) : '';
         lb.setAttribute('aria-label', 'The team\'s pounds');
         row.appendChild(lb);
@@ -398,6 +413,123 @@ window.LitterCleanups = function (app) {
     if (!keep) pick = '';
     return send('cleanupAssign', { cleanupId: c.id, accountId: accountId, segmentId: segmentId }, btn || $('cu-assign-segs').firstChild, 'cu-one-err');
   }
+
+  /* ── Finish, the review, and the templates side by side (S7-P14 round 2, items 14, 15 and 19) ── */
+
+  var finTeam = null;
+  // Finish: a crew still checked in, anyone to say where they are, the piles to settle; then the summary.
+  function finish(c, t) {
+    finTeam = { c: c, t: t };
+    var f = t.finish || {}, box = $('cu-fin-first');
+    $('cu-fin-title').textContent = 'Finish the day: ' + t.name;
+    box.textContent = '';
+    if ((f.checkins || []).length) box.appendChild(el('p', 'lt-cu-fin-line', 'Check out first: still checked in on ' + f.checkins.join(', ') + '.'));
+    if ((f.members || []).length) {
+      box.appendChild(el('p', 'lt-label', 'Say where they are: Gone home, Not here today, or Unknown with a note'));
+      f.members.forEach(function (x) {
+        var line = el('div', 'lt-cu-fin-line');
+        line.appendChild(el('span', null, x.handle + ' · ' + x.chip));
+        var m = t.members.filter(function (y) { return y.id === x.id; })[0];
+        var b = button('btn btn-secondary', 'Choose…', function () { $('cu-fin').hidden = true; if (m) memberMenu(c, t, m); });
+        b.id = 'cu-fin-m-' + x.id;
+        line.appendChild(b);
+        box.appendChild(line);
+      });
+    }
+    if ((f.piles || []).length) {
+      var pl = el('div', 'lt-cu-fin-line');
+      pl.appendChild(el('span', null, f.piles.length + (f.piles.length === 1 ? ' pile' : ' piles') + ' not picked up: pick each up, or mark it Not found with a note.'));
+      var go = button('btn btn-secondary', 'Go to the piles', function () { $('cu-fin').hidden = true; $('cu-piles').scrollIntoView(); });
+      go.id = 'cu-fin-piles';
+      pl.appendChild(go);
+      box.appendChild(pl);
+    }
+    var ready = !(f.checkins || []).length && !(f.members || []).length && !(f.piles || []).length;
+    if (ready) box.appendChild(el('p', 'small', 'Everyone is placed, and every pile is settled.'));
+    $('cu-fin-summary').textContent = f.summary || '';
+    $('cu-fin-go').disabled = !ready;
+    $('cu-fin-err').textContent = '';
+    $('cu-fin').hidden = false;
+  }
+  $('cu-fin-cancel').addEventListener('click', function () { $('cu-fin').hidden = true; });
+  $('cu-fin-go').addEventListener('click', function () {
+    var x = finTeam;
+    return send('cleanupFinish', { cleanupId: x.c.id, teamId: x.t.id }, $('cu-fin-go'), 'cu-fin-err', function () {
+      $('cu-fin').hidden = true;
+      if (app.notice) app.notice('Sent to admins: ' + x.t.name + '\'s day, to review.');
+    });
+  });
+  // The review, for admins (item 15): each finished team, its flags first, its pounds changed with a reason, then Approve.
+  function drawReview(c) {
+    var box = $('cu-review'), done = c.teams.filter(function (t) { return t.finished; });
+    box.textContent = '';
+    box.hidden = !admin() || !done.length;
+    if (box.hidden) return;
+    box.appendChild(el('h3', null, 'Review'));
+    var err = el('p', 'err'); err.id = 'cu-review-err'; err.setAttribute('role', 'alert');
+    box.appendChild(err);
+    done.forEach(function (t) {
+      var part = el('div', 'lt-cu-rteam');
+      part.id = 'cu-review-' + t.id;
+      part.appendChild(el('p', 'lt-cu-team-name', t.name + ': ' + (t.review === 'Approved' ? 'approved' + (t.approvedBy ? ' by ' + t.approvedBy : '') : 'to review')));
+      (t.flags || []).forEach(function (f) { part.appendChild(el('p', 'small lt-cu-flag', f.say)); });
+      if (!(t.flags || []).length) part.appendChild(el('p', 'muted small', 'No flags.'));
+      part.appendChild(el('p', 'small lt-cu-summary', t.summary));
+      c.checkins.filter(function (k) { return k.team === t.id && k.outAt; }).forEach(function (k) {
+        var fx = el('div', 'lt-cu-fix');
+        fx.appendChild(el('span', null, k.segmentName + ':'));
+        var lb = el('input', 'lb'); lb.inputMode = 'decimal'; lb.value = k.pounds != null ? String(k.pounds) : ''; lb.placeholder = 'Pounds'; lb.id = 'cu-fix-lb-' + k.id;
+        lb.setAttribute('aria-label', k.segmentName + '\'s pounds');
+        var why = el('input', 'why'); why.placeholder = 'Why it changes'; why.maxLength = 300; why.id = 'cu-fix-why-' + k.id;
+        why.setAttribute('aria-label', 'Why ' + k.segmentName + '\'s pounds change');
+        var sv = button('btn btn-secondary', 'Save', function () { send('cleanupPounds', { checkinId: k.id, pounds: lb.value, why: why.value }, sv, 'cu-review-err'); });
+        sv.id = 'cu-fix-go-' + k.id;
+        fx.appendChild(lb); fx.appendChild(why); fx.appendChild(sv);
+        part.appendChild(fx);
+      });
+      if (t.review !== 'Approved') {
+        var ap = button('btn btn-primary', 'Approve', function () { send('cleanupApprove', { cleanupId: c.id, teamId: t.id }, ap, 'cu-review-err'); });
+        ap.id = 'cu-approve-' + t.id;
+        part.appendChild(ap);
+      }
+      box.appendChild(part);
+    });
+  }
+  // On the list, for admins: what waits for review, and the templates side by side (item 19).
+  function drawToReview() {
+    var box = $('cu-toreview'), list = (data && data.toReview) || [], on = admin();
+    box.textContent = '';
+    box.hidden = !on || !list.length;
+    if (!box.hidden) {
+      box.appendChild(el('p', 'lt-label', 'To review (' + list.length + ')'));
+      list.forEach(function (x) {
+        var b = button('link-btn', x.cleanupName + ' · ' + x.teamName + ' · finished ' + day(x.day), function () {
+          openId = x.cleanup; drawOne();
+          if (!$('cu-review').hidden) $('cu-review').scrollIntoView();
+        });
+        b.id = 'cu-toreview-' + x.team;
+        box.appendChild(el('div')).appendChild(b);
+      });
+    }
+    var side = (data && data.sideBySide) || [];
+    $('cu-side-open').hidden = !on || !side.some(function (x) { return x.teams; });
+    if ($('cu-side-open').hidden) $('cu-side').hidden = true;
+  }
+  $('cu-side-open').addEventListener('click', function () {
+    var box = $('cu-side'), side = (data && data.sideBySide) || [];
+    if (!box.hidden) { box.hidden = true; return; }
+    box.textContent = '';
+    var n = function (v, unit) { return v == null ? '—' : v + ' ' + unit; };
+    side.forEach(function (x) {
+      var d = el('div');
+      d.id = 'cu-side-' + x.key;
+      d.appendChild(el('p', 'lt-cu-team-name', x.name));
+      [x.teams + (x.teams === 1 ? ' team' : ' teams'), x.people + ' people', n(x.onSegment, 'h on segments'), n(x.personHours, 'person-hours'), n(x.pounds, 'lb'),
+        n(x.lbPerPersonHour, 'lb a person-hour'), n(x.lbPerMile, 'lb a mile')].forEach(function (t) { d.appendChild(el('p', 'small', t)); });
+      box.appendChild(d);
+    });
+    box.hidden = false;
+  });
 
   /* ── Piles: the map, and the pickup's list (S7-P14 round 2, items 4, 10 to 12) ── */
 
@@ -969,9 +1101,16 @@ window.LitterCleanups = function (app) {
     var t = day0, there = Array.prototype.map.call($('cu-in-list').querySelectorAll('input[type=checkbox]:checked'), function (i) { return i.value; });
     var minors = {};
     Array.prototype.forEach.call($('cu-in-list').querySelectorAll('.lt-cu-kids-n'), function (i) { if (i.value !== '') minors[i.getAttribute('data-id')] = Number(i.value); });
-    return send('cleanupCheckIn', { cleanupId: t.cleanup, segmentId: t.segment, there: there, minors: minors }, $('cu-in-go'), 'cu-in-err', function () {
-      $('cu-in').hidden = true;
-    });
+    // Where the phone is, if it says quickly: the review flags a check-in far from its segment (S7-P14 round 2, item 15).
+    var go = $('cu-in-go'), sendIt = function (p) {
+      go.disabled = false;
+      return send('cleanupCheckIn', { cleanupId: t.cleanup, segmentId: t.segment, there: there, minors: minors, lat: p ? p.coords.latitude : '', lon: p ? p.coords.longitude : '' }, go, 'cu-in-err', function () {
+        $('cu-in').hidden = true;
+      });
+    };
+    if (!navigator.geolocation) return sendIt(null);
+    go.disabled = true;
+    navigator.geolocation.getCurrentPosition(sendIt, function () { sendIt(null); }, { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 });
   });
   $('cu-today-leave').addEventListener('click', function () {
     var t = day0;
