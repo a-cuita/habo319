@@ -121,7 +121,8 @@ function sharedLines_(account, shown, admin) {
     var o = { at: l.at, who: l.who, text: l.text, mine: l.account === account.id, kind: l.kind };
     if (l.kind === 'gchat') { o.id = l.id; o.reported = l.reported; }
     return o;
-  }).concat(tellLines_(account, admin)).concat(qmTells_(account));   // the Questmaster's word when a Quest opens to you (|Q885 (a))
+  }).concat(tellLines_(account, admin)).concat(qmTells_(account))   // the Questmaster's word when a Quest opens to you (|Q885 (a))
+    .concat(reportArrivedLines_(account, admin));   // and, to an admin in Admin Mode, when a report comes in (S7-P26, |C1266)
 }
 // A line as the page gets it.
 function scrollOut_(l) {

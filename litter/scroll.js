@@ -296,7 +296,9 @@ window.LitterScroll = function (app) {
       // Room for gchat, its word and its line (S6-P38, |M1174).
       // tell's handle is up to 40 characters, and board 12 write is 14.
       if (d.gchatMax) { gchatMax = d.gchatMax; $('rh-in').maxLength = d.gchatMax + 50; }
-      pending = [];
+      // The Questmaster's greeting stays in the small window while Admin Mode is on: Street Talk
+      // reloads as Admin Mode turns on, and that reload often lands after the greeting (|C1266).
+      pending = pending.filter(function (p) { return p.greet && admin(); });
       loaded = true;
       paintStrip();
       if (!$('rh').hidden) paintFull(true);
@@ -458,10 +460,12 @@ window.LitterScroll = function (app) {
     refresh: refresh, landed: landed, open: open,
     // Your quests' "Talk to the Questmaster": Street Talk, open, asking for the Quests.
     questmaster: function () { open(); run('quests', true); },
-    // The Questmaster greets an admin as Admin Mode turns on (S7-P26, |Q984 (a)): a line of its own, here only.
+    // The Questmaster greets an admin as Admin Mode turns on (S7-P26, |Q984 (a)): a line of its own, here only,
+    // in the small window too, with its Forum and Reviews (|C1266); a new greeting takes the last one's place there.
     greet: function (text, actions) {
       printed.push({ qm: true, kind: 'answer', who: 'Questmaster', at: Date.now(), text: text, actions: actions || [] });
-      pending.push({ qm: true, kind: 'answer', who: 'Questmaster', at: Date.now(), text: text });
+      pending = pending.filter(function (p) { return !p.greet; });
+      pending.push({ qm: true, greet: true, kind: 'answer', who: 'Questmaster', at: Date.now(), text: text, actions: actions || [] });
       paintStrip();
       if (!$('rh').hidden) paintFull(true);
     },

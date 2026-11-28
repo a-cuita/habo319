@@ -79,12 +79,18 @@ window.LitterCleanups = function (app) {
       shape.addTo(m);
       layers[key].push(shape);
     });
+    // Fitted to its segments when they change or it's opened anew; a tap keeps your zoom and where you are (|C1270).
+    var sig = ids.join(',');
     setTimeout(function () {
       m.invalidateSize();
+      if (m._ltFit === sig) return;
+      m._ltFit = sig;
       if (all.length) m.fitBounds(all, { padding: [16, 16], maxZoom: 17 });
       else m.setView([32.3668, -86.3000], 13);
     }, 0);
   }
+  function refit(key) { if (maps[key]) maps[key]._ltFit = ''; }
+  var shownOne = '';
 
   /* ── The list ── */
 
@@ -102,6 +108,7 @@ window.LitterCleanups = function (app) {
     if (!data) return;
     $('cu-new').hidden = !admin();
     if (openId) return drawOne();
+    shownOne = '';
     $('cu-one').hidden = true;
     $('cu-top').hidden = false;
     var list = $('cu-list');
@@ -150,6 +157,7 @@ window.LitterCleanups = function (app) {
   function drawOne() {
     var c = current();
     if (!c) { openId = ''; return draw(); }
+    if (shownOne !== c.id) { refit('one'); shownOne = c.id; }
     $('cu-top').hidden = true;
     $('cu-form').hidden = true;
     $('cu-one').hidden = false;
@@ -525,7 +533,7 @@ window.LitterCleanups = function (app) {
       d.id = 'cu-side-' + x.key;
       d.appendChild(el('p', 'lt-cu-team-name', x.name));
       if (!x.teams) { d.appendChild(el('p', 'muted small', 'No team has finished one yet.')); box.appendChild(d); return; }
-      [x.teams + (x.teams === 1 ? ' team' : ' teams'), x.people + ' people', n(x.onSegment, 'h on segments'), n(x.personHours, 'person-hours'), n(x.pounds, 'lb'),
+      [x.teams + (x.teams === 1 ? ' team' : ' teams'), x.people + (x.people === 1 ? ' person' : ' people'), n(x.onSegment, 'h on segments'), n(x.personHours, 'person-hours'), n(x.pounds, 'lb'),
         n(x.lbPerPersonHour, 'lb a person-hour'), n(x.lbPerMile, 'lb a mile')].forEach(function (t) { d.appendChild(el('p', 'small', t)); });
       box.appendChild(d);
     });
@@ -735,6 +743,7 @@ window.LitterCleanups = function (app) {
 
   function edit(c) {
     editing = c || null;
+    refit('pick');
     $('cu-top').hidden = true;
     $('cu-one').hidden = true;
     $('cu-form').hidden = false;

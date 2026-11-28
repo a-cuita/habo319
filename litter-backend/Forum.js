@@ -424,15 +424,29 @@ function reportLines_(accountId) {
   });
   return out;
 }
+// A report coming in, in Street Talk for an admin in Admin Mode (|C1266): the
+// Questmaster's line, with the Forum a tap away. The last fortnight's.
+var REPORT_LINE_DAYS = 14;
+function reportArrivedLines_(account, admin) {
+  if (!admin || !account.rank) return [];
+  var since = Date.now() - REPORT_LINE_DAYS * DAY_MS, names = handlesById_(), qm = qmName_();
+  return forumTopics_().filter(function (t) { return t.kind === 'Report' && t.opened > since; }).map(function (t) {
+    return { at: t.opened, kind: 'qm', who: qm, id: 'qm-report-' + t.id, mine: false,
+      text: 'tells you, "A new report from ' + (names[t.by] || 'a player') + ': "' + t.title + '" (' + (REPORT_OF[t.of] || 'a report') + ')."', actions: [{ label: 'Forum', open: 'forum' }] };
+  });
+}
 // What waits on an admin, for the Questmaster's greeting when Admin Mode
 // turns on (S7-P26, |Q984 (a)): topics not opened yet and new replies in the
-// Forum, and what's open in Reviews.
+// Forum, and what's open in Reviews. A report still New, which no admin has
+// opened, waits on every admin, whoever sent it (|C1265).
 function adminWaiting_(req) {
   ensureSchema_();
   var account = requireAccount_(req.token);
   if (!account.rank) throw new Error('This is for HABO\'s admins.');
-  var reads = forumReads_(account.id);
-  var fresh = topicsUnopened_(account, forumTopics_(), reads, null).length;
+  var reads = forumReads_(account.id), topics = forumTopics_();
+  var ids = topicsUnopened_(account, topics, reads, null).map(function (t) { return t.id; });
+  topics.forEach(function (t) { if (t.kind === 'Report' && t.state === 'New' && ids.indexOf(t.id) === -1) ids.push(t.id); });
+  var fresh = ids.length;
   var u = forumUnread_(req);
   var reviews = 0;
   try { reviews = (reviewsView_(account).reviews || []).filter(function (r) { return r.open; }).length; } catch (e) { reviews = 0; }

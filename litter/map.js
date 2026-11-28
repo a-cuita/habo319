@@ -96,23 +96,98 @@ window.LitterMap = function (app) {
     if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     if (!map) return;
     if (!on) { if (shedLayer) map.removeLayer(shedLayer); return; }
-    if (shedLayer) { shedLayer.addTo(map); return; }
+    if (shedLayer) { shedLayer.addTo(map); placeShedNames(); return; }
     if (shedsAsked) return;
     shedsAsked = true;
     // On the Apps Script's own link the page has no files beside it, so it reads them from the public site.
     var shedsUrl = /(googleusercontent|script\.google)\.com$/.test(location.hostname) ? 'https://a-cuita.github.io/habo319/litter/watersheds.json?v=1' : 'watersheds.json?v=1';
     fetch(shedsUrl).then(function (r) { if (!r.ok) throw new Error('The watersheds didn\'t load.'); return r.json(); }).then(function (gj) {
       shedLayer = L.layerGroup();
-      // Outlines only, so a tap on a square still reaches the square; the name on the line, and in the middle once you zoom in.
+      shedNames = L.layerGroup().addTo(shedLayer);
+      // Outlines only, so a tap on a square still reaches the square; the name on the line, and inside the part on the screen.
       L.geoJSON(gj, { pane: 'ltSheds', style: function () { return { color: '#1d4ed8', weight: 2, opacity: 0.8, fill: false, className: 'lt-shed' }; },
         onEachFeature: function (f, l) {
           var name = (f.properties && f.properties.name) || 'Watershed';
           l.bindTooltip(name + ' watershed', { sticky: true });
-          var c = l.getBounds().getCenter();
-          L.marker(c, { pane: 'ltSheds', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lt-shed-name', html: '<span>' + name.replace(/[&<>]/g, '') + '</span>', iconSize: null }) }).addTo(shedLayer);
+          var g = f.geometry || {}, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+          shedFeats.push({ name: name, bounds: l.getBounds(), rings: polys.map(function (p) { return p[0].map(function (c) { return L.latLng(c[1], c[0]); }); }),
+            marker: L.marker(l.getBounds().getCenter(), { pane: 'ltSheds', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lt-shed-name', html: '<span>' + name.replace(/[&<>]/g, '') + '</span>', iconSize: null }) }) });
         } }).addTo(shedLayer);
-      if (shedsOn) shedLayer.addTo(map);
+      if (shedsOn) { shedLayer.addTo(map); placeShedNames(); }
     }).catch(function (err) { shedsAsked = false; app.notice(err.message || 'The watersheds didn\'t load.'); shedsToggle(false); });
+  }
+  // Each watershed's name inside the part of it on the screen (S7-P8, |C1263), found again as the
+  // map moves, at that part's most open point, so both sides of a line are named. None on a sliver
+  // too thin to hold it, and none zoomed out past the city, where they'd crowd.
+  var shedFeats = [], shedNames = null, SHED_NAME_ZOOM = 11, SHED_NAME_ROOM = 12;
+  function clipRing(pts, x0, y0, x1, y1) {   // Sutherland–Hodgman, against the screen's edges
+    var edges = [function (p) { return p.x >= x0; }, function (p) { return p.x <= x1; }, function (p) { return p.y >= y0; }, function (p) { return p.y <= y1; }];
+    var cuts = [function (a, b) { return L.point(x0, a.y + (b.y - a.y) * (x0 - a.x) / (b.x - a.x)); }, function (a, b) { return L.point(x1, a.y + (b.y - a.y) * (x1 - a.x) / (b.x - a.x)); },
+      function (a, b) { return L.point(a.x + (b.x - a.x) * (y0 - a.y) / (b.y - a.y), y0); }, function (a, b) { return L.point(a.x + (b.x - a.x) * (y1 - a.y) / (b.y - a.y), y1); }];
+    var out = pts;
+    for (var e = 0; e < 4 && out.length; e++) {
+      var inp = out, keep = edges[e];
+      out = [];
+      for (var i = 0; i < inp.length; i++) {
+        var a = inp[(i + inp.length - 1) % inp.length], b = inp[i];
+        if (keep(b)) { if (!keep(a)) out.push(cuts[e](a, b)); out.push(b); } else if (keep(a)) out.push(cuts[e](a, b));
+      }
+    }
+    return out;
+  }
+  function ringArea(r) { var s = 0; for (var i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j].x + r[i].x) * (r[j].y - r[i].y); return Math.abs(s / 2); }
+  function inRing(p, r) {
+    var inside = false;
+    for (var i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i].y > p.y) !== (r[j].y > p.y) && p.x < (r[j].x - r[i].x) * (p.y - r[i].y) / (r[j].y - r[i].y) + r[i].x) inside = !inside;
+    return inside;
+  }
+  function edgeDist(p, r) {
+    var best = Infinity;
+    for (var i = 0, j = r.length - 1; i < r.length; j = i++) {
+      var a = r[j], b = r[i], dx = b.x - a.x, dy = b.y - a.y, t = dx || dy ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+      var ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y, d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+  // The point inside the ring farthest from its edges, where a name hw by hh (half its width and
+  // height) fits inside it whole: a coarse grid, then a finer one around the best.
+  function openPoint(r, hw, hh) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, best = null;
+    r.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+    var fits = function (p) {
+      return [[0, 0], [-hw, 0], [hw, 0], [0, -hh], [0, hh], [-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].every(function (d) { return inRing(L.point(p.x + d[0], p.y + d[1]), r); });
+    };
+    var look = function (cx, cy, w, h, n) {
+      for (var i = 0; i <= n; i++) for (var j = 0; j <= n; j++) {
+        var p = L.point(cx - w / 2 + w * i / n, cy - h / 2 + h * j / n);
+        if (!fits(p)) continue;
+        var d = edgeDist(p, r);
+        if (!best || d > best.d) best = { x: p.x, y: p.y, d: d };
+      }
+    };
+    look((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 16);
+    if (best) look(best.x, best.y, (x1 - x0) / 8, (y1 - y0) / 8, 8);
+    return best;
+  }
+  function placeShedNames() {
+    if (!map || !shedNames || !shedsOn) return;
+    var size = map.getSize(), view = map.getBounds(), near = map.getZoom() >= SHED_NAME_ZOOM;
+    shedFeats.forEach(function (f) {
+      var best = null;
+      // Its size, as the stylesheet draws it (11px bold, 4px each side), so it fits on the screen and in its watershed.
+      var hw = f.name.length * 3.3 + 6, hh = 9;
+      if (near && view.intersects(f.bounds) && size.x > 2 * hw + 8) f.rings.forEach(function (ring) {
+        var pts = [], last = null;
+        ring.forEach(function (ll) { var p = map.latLngToContainerPoint(ll); if (!last || Math.abs(p.x - last.x) + Math.abs(p.y - last.y) >= 2) { pts.push(p); last = p; } });
+        var c = clipRing(pts, 4, 4, size.x - 4, size.y - 4);
+        if (c.length < 3 || ringArea(c) < 900) return;
+        var o = openPoint(c, hw, hh);
+        if (o && (!best || o.d > best.d)) best = o;
+      });
+      if (best && best.d >= SHED_NAME_ROOM) { f.marker.setLatLng(map.containerPointToLatLng([best.x, best.y])); if (!shedNames.hasLayer(f.marker)) f.marker.addTo(shedNames); }
+      else if (shedNames.hasLayer(f.marker)) shedNames.removeLayer(f.marker);
+    });
   }
   function pinsToggle(on) {
     pinsOn = on;
@@ -131,9 +206,7 @@ window.LitterMap = function (app) {
     pinsToggle(pinsOn);
     map.createPane('ltSheds');
     map.getPane('ltSheds').style.zIndex = 410;
-    var shedZoom = function () { map.getContainer().classList.toggle('lt-sheds-near', map.getZoom() >= 12); };
-    map.on('zoomend', shedZoom);
-    shedZoom();
+    map.on('moveend resize', placeShedNames);
     shedsToggle(shedsOn);
     drawPins();
     // A chosen plan sits above the colour layers (S5-P9, |C685).
