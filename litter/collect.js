@@ -496,7 +496,10 @@ window.LitterCollect = function (app) {
     if (seen == null || xp <= seen) return;
     burst(xp - seen, from);
     var was = levelOf(seen, settings.levels, wasKept).level, now = levelOf(xp, settings.levels, keptLevel).level;
-    if (settings.levels && settings.levels.length && now > was) setTimeout(function () { levelUp(was, now); }, 900);
+    if (!settings.levels || !settings.levels.length || now <= was) return;
+    // A level reached on the walk on screen goes on its picture too, as soon as it's known (S6-P5, |M1047, |M1671).
+    if (summary && !$('v-summary').hidden) summary.levelTo = now;
+    setTimeout(function () { levelUp(was, now); }, 900);
   }
   // It stays about 3 seconds (|Q688 (a)), then lands in the rolling history:
   // on the main page it flies into the strip; elsewhere it fades, and its
@@ -527,8 +530,6 @@ window.LitterCollect = function (app) {
     ], { duration: BURST_MS, easing: 'ease-out', fill: 'forwards' }).onfinish = land;
   }
   function levelUp(was, now) {
-    // A level reached on the walk on screen goes on its picture too (S6-P5, |M1047).
-    if (summary && !$('v-summary').hidden) { summary.levelTo = now; shareExtras(); }
     var opened = (settings.skills || []).filter(function (x) { return x.level > was && x.level <= now; });
     $('lu-level').textContent = 'Level ' + now + '!';
     $('lu-say').textContent = 'You reached Level ' + now + '.';
@@ -1722,7 +1723,6 @@ window.LitterCollect = function (app) {
     showWalkXp();   // its XP, line by line (S6-P3)
     // Share it as a picture (S6-P5): a walk with its GPX track, not a simulated one.
     $('sm-share').hidden = sim || !keptTrack(col) || !window.LitterShare;
-    shareExtras();
     if (window.LitterShare) $('sm-share').textContent = window.LitterShare.label();
     var list = $('sm-list');
     list.textContent = '';
@@ -2463,7 +2463,6 @@ window.LitterCollect = function (app) {
       if (app.onEarned) app.onEarned(d);
       summary.earned = (summary.earned || []).concat(earnedOf(d));
       walkNews(d);
-      shareExtras();
       summary.stops = {};
       summary.stretches.forEach(function (s) {
         if (s.discarded) return;
@@ -3056,15 +3055,21 @@ window.LitterCollect = function (app) {
   function walkNews(d) {
     if (!summary || !d) return;
     if (d.pins) summary.pins = d.pins;
+    if (d.streak) summary.streak = d.streak;   // the weekly streak as it stands, for Share (|M1671)
     (d.bounties || []).forEach(function (b) {
       app.notice('🎯 You earned ' + b.sponsor + '\'s bounty, ' + b.name + '! ' + (b.test ? 'A test, so no XP.' : '+' + b.xp + ' XP.') + ' Its reward: ' + b.reward + '.');
     });
   }
-  // "With its new badges and level": shown when the walk earned any, ticked to start (|M1047).
-  function shareExtras() {
-    var has = summary && ((summary.earned && summary.earned.length) || summary.levelTo);
-    $('sm-share-all-row').hidden = !has || $('sm-share').hidden;
-    if (has) $('sm-share-all').checked = true;
+  // The weekly streak, for a tick in Share (|M1671), when this walk is one of its weeks' walks: this
+  // week's, Monday to Sunday, the week the streak counts to. A walk from an earlier week has none.
+  function streakFor(col) {
+    var st = summary && summary.streak;
+    if (!st || !st.thisWeek || !(st.weeks > 0) || !col || !col.started) return 0;
+    var d = new Date(col.started);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    var monday = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return monday === st.week ? st.weeks : 0;
   }
   // Each segment the walk collected, with its accumulation rate, for the picture's rate colours (|M1048).
   function segRatesFor(stretches) {
@@ -3078,12 +3083,12 @@ window.LitterCollect = function (app) {
     var col = summary && summary.collection, b = $('sm-share'), me = app.me && app.me();
     if (!col) return;
     b.disabled = true;
-    var all = !$('sm-share-all-row').hidden && $('sm-share-all').checked;
+    // What it earned, each a tick in Share's box, ticked to start (|Q1019, |M1671).
     var badges = [], seen = {};
     (summary.earned || []).forEach(function (x) { if (!seen[x.name]) { seen[x.name] = true; badges.push(x); } });
     window.LitterShare.walkPicture({ started: col.started, ended: col.ended, pounds: col.pounds, miles: col.miles, track: summary.track, stretches: summary.stretches,
       handle: me ? me.handle : '', level: settings.levels && settings.levels.length ? myLevel() : null, colours: settings.colours,
-      segRates: segRatesFor(summary.stretches), extras: all ? { level: summary.levelTo, badges: badges } : null, pins: summary.pins || [] })
+      segRates: segRatesFor(summary.stretches), extras: { level: summary.levelTo || null, badges: badges, streak: streakFor(col) }, pins: summary.pins || [] })
       .then(function (how) { b.disabled = false; if (how === 'downloaded') app.notice('Your walk\'s picture is downloaded.'); },
         function (err) { b.disabled = false; app.notice(err.message || 'The picture couldn\'t be shared.'); });
   });

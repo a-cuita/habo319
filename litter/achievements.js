@@ -26,17 +26,51 @@ window.LitterAchievements = function (app) {
   function shareButton(pic) {
     var b = el('button', 'btn btn-secondary lt-ach-share', S.label());
     b.type = 'button';
+    b.addEventListener('click', function () { makePicture(b, pic()); });
+    return b;
+  }
+  // The picture made, with your handle and level, and shared or downloaded; the button says so.
+  function makePicture(b, p) {
+    var was = b.textContent;
+    b.disabled = true; b.textContent = 'Making the picture…';
+    p.handle = me().handle || '';
+    p.level = app.levelNow ? app.levelNow() : null;
+    S.badgePicture(p).then(function (r) { b.disabled = false; b.textContent = r === 'downloaded' ? 'Downloaded' : was; }, function (err) {
+      b.disabled = false; b.textContent = was; app.notice(err.message || 'The picture couldn\'t be made.');
+    });
+  }
+  // The main page's card: one Share for all its news (|Q1019, |Q1025 (a)). It asks first, a tick
+  // for each, ticked to start, and the picture has what's ticked. The walk's end screen has no
+  // Share of its own here: the walk's Share has the same ticks (|M1671).
+  function newsShare() {
+    var b = el('button', 'btn btn-secondary lt-ach-share', S.label());
+    b.type = 'button'; b.id = 'ach-news-share';
     b.addEventListener('click', function () {
-      var was = b.textContent;
-      b.disabled = true; b.textContent = 'Making the picture…';
-      var p = pic();
-      p.handle = me().handle || '';
-      p.level = app.levelNow ? app.levelNow() : null;
-      S.badgePicture(p).then(function (r) { b.disabled = false; b.textContent = r === 'downloaded' ? 'Downloaded' : was; }, function (err) {
-        b.disabled = false; b.textContent = was; app.notice(err.message || 'The picture couldn\'t be made.');
-      });
+      var items = news.map(function (n) { return n.badge ? badgePic(n.badge)() : streakPic(n.streak)(); });
+      pickNews(items).then(function (chosen) { if (chosen && chosen.length) makePicture(b, { items: chosen, when: Date.now() }); });
     });
     return b;
+  }
+  function pickNews(items) {
+    return new Promise(function (resolve) {
+      var scrim = el('div', 'lt-scrim'); scrim.id = 'ach-pick'; scrim.setAttribute('role', 'dialog'); scrim.setAttribute('aria-modal', 'true');
+      var box = el('div', 'lt-scrim-box'); scrim.appendChild(box);
+      box.appendChild(el('p', 'lt-scrim-title', 'Share what\'s new'));
+      box.appendChild(el('p', 'lt-label', 'On the picture'));
+      var ticks = items.map(function (it, i) {
+        var l = el('label', 'choice-row'), cb = el('input'); cb.type = 'checkbox'; cb.id = 'ach-pick-' + i; cb.checked = true;
+        l.appendChild(cb); l.appendChild(document.createTextNode(' ' + (it.badge || '🏅') + ' ' + it.title)); box.appendChild(l);
+        return cb;
+      });
+      var go = el('button', 'btn btn-primary', 'Share'); go.type = 'button'; go.id = 'ach-pick-go';
+      var no = el('button', 'link-btn', 'Cancel'); no.type = 'button'; no.id = 'ach-pick-cancel';
+      box.appendChild(go); var c = el('div', 'center'); c.appendChild(no); box.appendChild(c);
+      var done = function (v) { scrim.remove(); resolve(v); };
+      ticks.forEach(function (cb) { cb.addEventListener('change', function () { go.disabled = !ticks.some(function (t) { return t.checked; }); }); });
+      go.addEventListener('click', function () { done(items.filter(function (it, i) { return ticks[i].checked; })); });
+      no.addEventListener('click', function () { done(null); });
+      document.body.appendChild(scrim);
+    });
   }
   function badgePic(a) { return function () { return { badge: a.badge, title: a.name, line: a.says, when: a.earned }; }; }
   function streakPic(st) { return function () { return { badge: '🔥', title: 'Weekly streak: ' + weeks(st.weeks), line: 'At least one litter walk every week, ' + weeks(st.weeks) + ' in a row.', when: Date.now() }; }; }
@@ -80,15 +114,15 @@ window.LitterAchievements = function (app) {
           item.appendChild(el('div', 'lt-ach-badge', n.badge.badge));
           item.appendChild(el('p', 'lt-col-head', 'New badge: ' + n.badge.name));
           item.appendChild(el('p', 'small', n.badge.says + ' +' + n.badge.xp + ' XP'));
-          item.appendChild(shareButton(badgePic(n.badge)));
         } else {
           item.appendChild(el('div', 'lt-ach-badge', '🔥'));
           item.appendChild(el('p', 'lt-col-head', 'Weekly streak: ' + weeks(n.streak.weeks)));
           item.appendChild(el('p', 'small', n.streak.weeks === 1 ? 'A walk this week starts your streak. Walk next week to keep it going.' : 'A walk every week, ' + weeks(n.streak.weeks) + ' in a row.'));
-          item.appendChild(shareButton(streakPic(n.streak)));
         }
         box.appendChild(item);
       });
+      // One Share, on the main page's card only (|Q1025 (a)); on the walk's end screen, the walk's Share has them (|M1671).
+      if (id === 'ach-news') box.appendChild(newsShare());
     });
   }
 

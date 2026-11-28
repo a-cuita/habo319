@@ -52,7 +52,7 @@ window.LitterShare = (function () {
   // so a layout with fewer parts gives the map the room (S6-P5, |C936).
   // Everything on: 880 of 1350, as before; nothing under it: all of it.
   function mapHeight(look, walk) {
-    var lines = (look.numbers ? 74 : 0) + (look.index && headline(walk, look) != null ? 64 : 0) + (look.when ? 70 : 0) + (look.who ? 60 : 0) + (extrasText(walk) ? 70 : 0) + (look.name ? 90 : 0);
+    var lines = (look.numbers ? 74 : 0) + (look.index && headline(walk, look) != null ? 64 : 0) + (look.when ? 70 : 0) + (look.who ? 60 : 0) + extrasHeight(extrasLines(walk, look).length) + (look.name ? 90 : 0);
     return lines ? H - 112 - lines : H;
   }
   function drawMap(ctx, walk, L) {
@@ -190,15 +190,29 @@ window.LitterShare = (function () {
   }
   // The number under the map: the walk's Litter Index, or in rate mode its segments' rate.
   function headline(walk, look) { return rateMode(look) ? walkRate(walk) : walkIndex(walk); }
-  // What the walk earned, on the same picture when chosen (|M1047): a level reached, and its new badges.
-  function extrasText(walk) {
-    var x = walk.extras;
-    if (!x) return '';
-    var parts = [];
-    if (x.level) parts.push('⬆ Level ' + x.level + '!');
-    (x.badges || []).forEach(function (b) { parts.push((b.badge || '🏅') + ' ' + b.name); });
-    return parts.join('  ·  ');
+  // What the walk earned, on the same picture when ticked (|M1047, |Q1019, |M1671): its new
+  // badges, the level it reached, and the weekly streak, each only while its tick is on.
+  function extrasParts(walk, look) {
+    var x = walk.extras, on = (look && look.extras) || {}, parts = [];
+    if (!x) return parts;
+    var shown = function (k) { return on[k] !== false; };
+    if (x.level && shown('level')) parts.push('⬆ Level ' + x.level + '!');
+    if (shown('badges')) (x.badges || []).forEach(function (b) { parts.push((b.badge || '🏅') + ' ' + b.name); });
+    if (x.streak && shown('streak')) parts.push('🔥 ' + x.streak + '-week streak');
+    return parts;
   }
+  // The gold band's lines: the parts, as many to a line as fit, up to three lines.
+  var EXTRA_FONT = '800 34px system-ui, sans-serif', EXTRA_W = W - 160, EXTRA_STEP = 46, measurer = null;
+  function extrasLines(walk, look) {
+    var parts = extrasParts(walk, look), lines = [], line = '';
+    if (!parts.length) return lines;
+    measurer = measurer || document.createElement('canvas').getContext('2d');
+    measurer.font = EXTRA_FONT;
+    parts.forEach(function (p) { var t = line ? line + '  ·  ' + p : p; if (line && measurer.measureText(t).width > EXTRA_W) { lines.push(line); line = p; } else line = t; });
+    if (line) lines.push(line);
+    return lines.slice(0, 3);
+  }
+  function extrasHeight(n) { return n ? 70 + (n - 1) * EXTRA_STEP : 0; }
   // What the picture shows, as admins set it in Settings (S6-P5 round 2): a
   // layout, each part on or off on top of it, and the app's name.
   var current = { numbers: true, index: true, scale: true, when: true, who: true, name: true, track: true, mapShows: 'Litter Index', rateTop: 5, appName: 'HABO Litter Collection' };
@@ -259,18 +273,18 @@ window.LitterShare = (function () {
       ctx.fillText(badge, bx + 18, by + 35);
     }
     if (look.who) y += 60;
-    // What the walk earned, when chosen (|M1047): its level and new badges, on a gold band.
-    var extra = extrasText(walk);
-    if (extra) {
-      ctx.font = '800 34px system-ui, sans-serif';
-      var ew = Math.min(W - 2 * x, ctx.measureText(extra).width + 40);
+    // What the walk earned, as ticked (|M1047, |M1671): on a gold band, a line or more; none ticked, no band.
+    var extra = extrasLines(walk, look);
+    if (extra.length) {
+      ctx.font = EXTRA_FONT;
+      var ew = Math.min(W - 2 * x, Math.max.apply(null, extra.map(function (t) { return ctx.measureText(t).width; })) + 40), eh = 54 + (extra.length - 1) * EXTRA_STEP;
       ctx.fillStyle = '#fef3c7'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 3;
-      roundRect(ctx, x, y - 40, ew, 54, 27); ctx.fill(); ctx.stroke();
+      roundRect(ctx, x, y - 40, ew, eh, 27); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#78350f';
-      ctx.save(); ctx.beginPath(); ctx.rect(x, y - 40, ew - 12, 54); ctx.clip();
-      ctx.fillText(extra, x + 20, y - 2);
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y - 40, ew - 12, eh); ctx.clip();
+      extra.forEach(function (t, i) { ctx.fillText(t, x + 20, y - 2 + i * EXTRA_STEP); });
       ctx.restore();
-      y += 70;
+      y += extrasHeight(extra.length);
     }
     // The app's name, from Settings (S6-P5 round 2, |Q687 (a)).
     if (look.name) {
@@ -362,11 +376,24 @@ window.LitterShare = (function () {
         var pl = mk('label', 'choice-row'); pc = mk('input'); pc.type = 'checkbox'; pc.id = 'sh-pins'; pc.checked = false;
         pl.appendChild(pc); pl.appendChild(document.createTextNode(' Show the skills you sent (' + walk.pins.length + ')')); box.appendChild(pl);
       }
+      // What the walk earned, a tick each, ticked to start (|Q1019, |M1671): the picture's gold band has what's ticked.
+      var ex = walk.extras || {}, xt = {};
+      var tick = function (key, words) {
+        var l = mk('label', 'choice-row'), cb = mk('input'); cb.type = 'checkbox'; cb.id = 'sh-x-' + key; cb.checked = true;
+        l.appendChild(cb); l.appendChild(document.createTextNode(' ' + words)); box.appendChild(l); xt[key] = cb;
+      };
+      if ((ex.badges || []).length || ex.level || ex.streak) box.appendChild(mk('p', 'lt-label', 'On the picture too'));
+      if ((ex.badges || []).length) tick('badges', 'Its new badges (' + ex.badges.length + ')');
+      if (ex.level) tick('level', 'Level ' + ex.level + ' reached');
+      if (ex.streak) tick('streak', 'Your weekly streak: ' + ex.streak + (ex.streak === 1 ? ' week' : ' weeks'));
       var go = mk('button', 'btn btn-primary', 'Share'); go.type = 'button'; go.id = 'sh-go';
       var no = mk('button', 'link-btn', 'Cancel'); no.type = 'button'; no.id = 'sh-cancel';
       box.appendChild(go); var c = mk('div', 'center'); c.appendChild(no); box.appendChild(c);
       var done = function (v) { scrim.remove(); resolve(v); };
-      go.addEventListener('click', function () { done({ track: tc.checked, mapShows: rr.checked && hasRate ? 'Accumulation rate' : 'Litter Index', pins: !!(pc && pc.checked) }); });
+      go.addEventListener('click', function () {
+        var on = function (k) { return !!(xt[k] && xt[k].checked); };
+        done({ track: tc.checked, mapShows: rr.checked && hasRate ? 'Accumulation rate' : 'Litter Index', pins: !!(pc && pc.checked), extras: { badges: on('badges'), level: on('level'), streak: on('streak') } });
+      });
       no.addEventListener('click', function () { done(null); });
       document.body.appendChild(scrim);
     });
@@ -382,8 +409,12 @@ window.LitterShare = (function () {
   }
 
   // A badge or a streak (S6-P6, |Q647's addendum, |Q648): `b`: { badge (an
-  // emoji), title, line, handle, level, when }.
+  // emoji), title, line, handle, level, when }. Several at once, from the main
+  // page's card's one Share (|Q1025 (a)): `b.items`, each { badge, title, line },
+  // a row each under "New on HABO".
+  var EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   function badgePicture(b) {
+    var items = b.items && b.items.length ? b.items : [b];
     var canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext('2d');
@@ -394,22 +425,51 @@ window.LitterShare = (function () {
     ctx.fillStyle = '#15803d';
     ctx.fillRect(0, 0, W, 14);
     ctx.textAlign = 'center';
-    // The badge, in a ring.
-    ctx.beginPath(); ctx.arc(W / 2, 400, 230, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff'; ctx.fill();
-    ctx.lineWidth = 14; ctx.strokeStyle = '#b45309'; ctx.stroke();
-    ctx.font = '240px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#111827';
-    ctx.fillText(b.badge || '🏅', W / 2, 410);
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = '800 76px system-ui, sans-serif';
-    wrap(ctx, b.title || '', W / 2, 760, W - 120, 86);
-    ctx.font = '500 42px system-ui, sans-serif';
-    ctx.fillStyle = '#374151';
-    var y = wrap(ctx, b.line || '', W / 2, 900, W - 160, 54);
+    var y;
+    if (items.length === 1) {
+      var one = items[0];
+      // The badge, in a ring.
+      ctx.beginPath(); ctx.arc(W / 2, 400, 230, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 14; ctx.strokeStyle = '#b45309'; ctx.stroke();
+      ctx.font = '240px ' + EMOJI_FONT;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#111827';
+      ctx.fillText(one.badge || '🏅', W / 2, 410);
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '800 76px system-ui, sans-serif';
+      wrap(ctx, one.title || '', W / 2, 760, W - 120, 86);
+      ctx.font = '500 42px system-ui, sans-serif';
+      ctx.fillStyle = '#374151';
+      y = wrap(ctx, one.line || '', W / 2, 900, W - 160, 54);
+    } else {
+      // A row each: its emoji in a ring, its title and its line (two lines where there's room); as many as
+      // fit. The whole block sits in the middle of the space above your handle, so few rows leave no gap.
+      var shown = items.slice(0, 5), step = Math.min(220, Math.floor(820 / shown.length)), r = Math.min(70, step / 2 - 12), two = step >= 200;
+      var top = 40 + Math.max(0, (H - 260 - (120 + step * shown.length + 70)) / 2);
+      ctx.font = '800 72px system-ui, sans-serif';
+      ctx.fillStyle = '#111827';
+      ctx.fillText('New on HABO', W / 2, top + 80);
+      shown.forEach(function (it, i) {
+        var cy = top + 120 + step * i + step / 2;
+        ctx.beginPath(); ctx.arc(150, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.lineWidth = 8; ctx.strokeStyle = '#b45309'; ctx.stroke();
+        ctx.font = Math.round(r * 1.1) + 'px ' + EMOJI_FONT;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#111827';
+        ctx.fillText(it.badge || '🏅', 150, cy + 4);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.font = '800 52px system-ui, sans-serif';
+        ctx.fillText(fit(ctx, it.title || '', W - 330), 260, cy - (two ? 20 : 4));
+        ctx.font = '500 34px system-ui, sans-serif'; ctx.fillStyle = '#374151';
+        lines(ctx, it.line || '', W - 330, two ? 2 : 1).forEach(function (l, k) { ctx.fillText(l, 260, cy + (two ? 28 : 44) + k * 42); });
+      });
+      ctx.textAlign = 'center';
+      y = top + 120 + step * shown.length + 10;
+      ctx.fillStyle = '#374151';
+    }
     ctx.font = '500 36px system-ui, sans-serif';
-    ctx.fillText(new Date(b.when || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), W / 2, y + 30);
+    ctx.fillText(new Date(b.when || items[0].when || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), W / 2, y + 30);
     // Your handle, with your level.
     ctx.font = '800 46px system-ui, sans-serif';
     ctx.fillStyle = '#111827';
@@ -417,8 +477,25 @@ window.LitterShare = (function () {
     ctx.font = '800 36px system-ui, sans-serif';
     ctx.fillStyle = '#15803d';
     ctx.fillText('🌱 ' + current.appName, W / 2, H - 70);
-    var name = 'habo-litter-' + String(b.title || 'badge').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + ymdOf(b.when) + '.png';
-    return toBlob(canvas).then(function (blob) { return deliver(blob, name, b.title || 'My HABO badge', (b.title || '') + ': ' + (b.line || '') + ' With HABO.'); });
+    var many = items.length > 1, title = many ? 'New on HABO' : items[0].title || '';
+    var name = 'habo-litter-' + String(title || 'badge').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + ymdOf(b.when || items[0].when) + '.png';
+    var says = many ? items.map(function (it) { return it.title; }).join(', ') + '. With HABO.' : title + ': ' + (items[0].line || '') + ' With HABO.';
+    return toBlob(canvas).then(function (blob) { return deliver(blob, name, title || 'My HABO badge', says); });
+  }
+  // One line cut to a width, with … if it had to be.
+  function fit(ctx, text, width) {
+    var t = String(text);
+    if (ctx.measureText(t).width <= width) return t;
+    while (t.length > 1 && ctx.measureText(t + '…').width > width) t = t.slice(0, -1);
+    return t.replace(/\s+$/, '') + '…';
+  }
+  // Words in lines that fit a width, at most `most`; the last cut with … if more is left.
+  function lines(ctx, text, width, most) {
+    var words = String(text).split(' '), out = [], line = '';
+    words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (line && ctx.measureText(t).width > width) { out.push(line); line = w; } else line = t; });
+    if (line) out.push(line);
+    if (out.length > most) { out = out.slice(0, most); out[most - 1] = fit(ctx, out[most - 1] + ' …', width).replace(/ …$/, '…'); }
+    return out;
   }
   // Centred lines, wrapped to a width. Returns the last line's y.
   function wrap(ctx, text, x, y, width, step) {
