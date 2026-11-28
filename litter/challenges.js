@@ -759,5 +759,5 @@ window.LitterChallenges = function (app) {
     }, function (err) { btn.disabled = false; app.notice(err.message); });
   }
 
-  return { load: load, openAdmin: openAdmin, sync: sync, skillsShown: skillsShown, photoInto: photoInto, cellOf: function (lat, lon) { return G.cellAt(lat, lon); } };
+  return { load: load, openAdmin: openAdmin, sync: sync, skillsShown: skillsShown, photoInto: photoInto, shrink: shrink, cellOf: function (lat, lon) { return G.cellAt(lat, lon); } };
 };

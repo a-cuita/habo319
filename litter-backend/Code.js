@@ -338,8 +338,8 @@ var TABS = {
     name: 'Cleanup people',
     // S7-P14 round 2 (items 7 to 9): each member's state on the day and its note, when they were last
     // seen in the app, where their hours stop if changed (and why), and anyone under 18 with them.
-    header: ['Cleanup ID', 'Account ID', 'Team ID', 'Segment', 'Joined', 'State', 'State note', 'State at', 'Last seen', 'Hours to', 'Hours why', 'Under 18 with them'],
-    widths: [90, 90, 80, 90, 150, 110, 220, 150, 150, 150, 220, 90],
+    header: ['Cleanup ID', 'Account ID', 'Team ID', 'Segment', 'Joined', 'State', 'State note', 'State at', 'Last seen', 'Hours to', 'Hours why', 'Under 18 with them', 'Role'],
+    widths: [90, 90, 80, 90, 150, 110, 220, 150, 150, 150, 220, 90, 100],
     formats: { 5: 'yyyy-mm-dd h:mm', 6: '@', 7: '@', 8: 'yyyy-mm-dd h:mm', 9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm', 11: '@' }
   },
   cleanupCheckins: {
@@ -358,9 +358,11 @@ var TABS = {
   // Where a crew left its bags (S7-P14 item 4).
   cleanupBags: {
     name: 'Cleanup bags',
-    header: ['Bag ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'By', 'At', 'Latitude', 'Longitude', 'Why'],
-    widths: [80, 90, 80, 90, 90, 150, 90, 90, 200],
-    formats: { 6: 'yyyy-mm-dd h:mm' }
+    // S7-P14 round 2 (items 10 to 12): its check-in, photos, the crew's note, a pile it was added to,
+    // and whether it was picked up (by whom, when, its pounds) or not found (with a note).
+    header: ['Bag ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'By', 'At', 'Latitude', 'Longitude', 'Why', 'Check-in ID', 'Photos', 'Note', 'Added to', 'State', 'Picked up by', 'Picked up at', 'Pounds', 'State note'],
+    widths: [80, 90, 80, 90, 90, 150, 90, 90, 200, 90, 220, 260, 80, 90, 90, 150, 70, 220],
+    formats: { 6: 'yyyy-mm-dd h:mm', 11: '@', 12: '@', 16: 'yyyy-mm-dd h:mm', 18: '@' }
   },
   // Every account set up or changed, by whom, with what it was before.
   changes: {
@@ -477,6 +479,9 @@ function actions_() {
     cleanupNeedSwitch: cleanupNeedSwitch_,   // a Team Leader turns the team's Need button on or off on the day (S7-P14 round 2)
     cleanupMember: cleanupMember_,   // a Team Leader's menu for a member, and their state on the day (S7-P14 round 2)
     cleanupLeave: cleanupLeave_,   // I'm leaving, on a member's own phone (S7-P14 round 2)
+    cleanupPickup: cleanupPickup_,   // the pickup picks a pile up and weighs it (S7-P14 round 2)
+    cleanupNotFound: cleanupNotFound_,   // a pile not found, with a note (S7-P14 round 2)
+    cleanupPhoto: cleanupPhoto_,   // a pile's photo, for the team, its leaders, the pickup and admins (S7-P14 round 2)
     questState: questState_,
     // The Wiki (S6-P9).
     wikiLoad: wikiLoad_,

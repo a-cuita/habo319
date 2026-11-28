@@ -617,13 +617,23 @@
       <div class="center"><button class="link-btn" id="cu-w-cancel" type="button">Cancel</button></div>
     </div>
   </div>
-  <!-- Where the bags are left (S7-P14 item 4): a pin, and why. -->
+  <!-- Where the bags are left (S7-P14 item 4; round 2, items 10 and 11): a pin with a photo; a pile near
+       on your segment to add to; another segment's near, kept apart, with where yours are. -->
   <div class="lt-scrim" id="cu-b" role="dialog" aria-modal="true" aria-labelledby="cu-b-title" hidden>
     <div class="lt-scrim-box">
       <p class="lt-scrim-title" id="cu-b-title">Leave the bags here</p>
-      <p class="muted small">Stand where the bags are, then pick where they are.</p>
+      <p class="muted small" id="cu-b-where">Stand where the bags are.</p>
+      <button class="btn btn-secondary" id="cu-b-find" type="button" hidden>Find where I am again</button>
+      <div class="lt-cu-near" id="cu-b-near" hidden></div>
       <div id="cu-b-whys"></div>
-      <button class="btn btn-primary" id="cu-b-go" type="button">Use my location and save</button>
+      <div class="lt-cu-photos">
+        <label class="btn btn-secondary lt-challenge-photo-btn" id="cu-b-photo-btn" for="cu-b-photo">Take its photo</label>
+        <input class="lt-challenge-photo" id="cu-b-photo" type="file" accept="image/*" capture="environment">
+        <div class="lt-cu-shots" id="cu-b-shots"></div>
+      </div>
+      <p class="lt-cu-apart" id="cu-b-apart" hidden></p>
+      <div class="ig"><label for="cu-b-note" id="cu-b-note-label">Where exactly, if it helps</label><textarea id="cu-b-note" maxlength="300" rows="2"></textarea></div>
+      <button class="btn btn-primary" id="cu-b-go" type="button">Save</button>
       <p class="err" id="cu-b-err" role="alert"></p>
       <div class="center"><button class="link-btn" id="cu-b-cancel" type="button">Cancel</button></div>
     </div>
@@ -849,6 +859,8 @@
       <p class="small" id="cu-today-weighed" hidden></p>
       <button class="btn btn-primary" id="cu-today-weigh" type="button" hidden>Weigh</button>
       <button class="btn btn-secondary" id="cu-today-bag" type="button" hidden>Leave the bags here</button>
+      <!-- The pickup, with no segment of their own (S7-P14 round 2, item 4): the piles to fetch. -->
+      <button class="btn btn-primary" id="cu-today-piles" type="button" hidden>Piles to pick up</button>
       <button class="btn btn-accent" id="cu-today-in" type="button">Check in</button>
       <button class="btn btn-accent" id="cu-today-out" type="button" hidden>Check out</button>
       <!-- S7-P14 round 2, item 8: on your own phone, you're going home. -->
@@ -1063,6 +1075,14 @@
       </div>
       <div class="lt-qb-map" id="cu-one-map" aria-label="Map of the cleanup's segments"></div>
       <p class="err" id="cu-one-err" role="alert"></p>
+      <!-- Piles (S7-P14 round 2, items 4, 10 to 12): each pin, its why and who, and the pickup's list, nearest first. -->
+      <div class="lt-cu-piles" id="cu-piles" hidden>
+        <h3 id="cu-piles-title">Piles</h3>
+        <p class="muted small" id="cu-piles-say"></p>
+        <button class="btn btn-secondary" id="cu-piles-near" type="button">Nearest first</button>
+        <p class="err" id="cu-piles-err" role="alert"></p>
+        <div id="cu-piles-list"></div>
+      </div>
       <h3>Teams</h3>
       <div id="cu-teams"></div>
       <div class="lt-cu-assign" id="cu-assign" hidden>

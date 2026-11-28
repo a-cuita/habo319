@@ -1020,6 +1020,8 @@
   var cleanups = window.LitterCleanups({
     $: $, api: api, notice: notice, busy: busy, show: show, myToken: myToken, signedOut: signedOut,
     me: function () { return state.account; },
+    // A pile's photo, made small enough to send: the skills' way (S7-P14 round 2, item 10).
+    shrinkPhoto: function (f) { return challenges.shrink(f); },
     closePanel: function () { panel(false); },
     back: function () { showAccount(state.account); }
   });

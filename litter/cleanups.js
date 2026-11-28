@@ -165,6 +165,7 @@ window.LitterCleanups = function (app) {
       var on = isMine(g.id) || (pick && assigned[g.id]);
       return { color: isMine(g.id) ? '#b45309' : assigned[g.id] ? '#15803d' : '#64748b', on: on };
     }, pick ? function (id) { assign(pick, id); } : null);
+    drawPiles(c);
     // The teams, each with its members and their segments.
     var box = $('cu-teams');
     box.textContent = '';
@@ -197,6 +198,7 @@ window.LitterCleanups = function (app) {
         // Their chip (item 8), and anyone under 18 with them (item 9).
         if (m.chip) { var ch = el('span', 'lt-cu-chip lt-cu-chip-' + m.chip.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), m.chip); ch.id = 'cu-chip-' + m.id; li.appendChild(ch); }
         if (m.minors) li.appendChild(el('span', 'muted small lt-cu-minors', '+' + m.minors + ' under 18'));
+        if (m.role) li.appendChild(el('span', 'lt-cu-role', m.role));
         // Their segments, numbered in the order they'll be done, each with × (item 6); a list to add one.
         var segRow = el('div', 'lt-cu-msegs');
         (m.numbered || []).forEach(function (x) {
@@ -396,6 +398,100 @@ window.LitterCleanups = function (app) {
     return send('cleanupAssign', { cleanupId: c.id, accountId: accountId, segmentId: segmentId }, btn || $('cu-assign-segs').firstChild, 'cu-one-err');
   }
 
+  /* ── Piles: the map, and the pickup's list (S7-P14 round 2, items 4, 10 to 12) ── */
+
+  var here = null, finding = false;
+  function pileSay(p) { return [p.segmentName, p.teamName, p.why].filter(String).join(' · '); }
+  function drawPiles(c) {
+    var piles = c.bags || [], box = $('cu-piles'), list = $('cu-piles-list');
+    // Every pile on the cleanup's map: to pick up, picked up, not found, or in a bin.
+    if (maps.one && window.L) piles.forEach(function (p) {
+      var col = p.state === 'Picked up' ? '#15803d' : p.state === 'Not found' ? '#78716c' : p.open ? '#c2410c' : '#2563eb';
+      var mk = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#ffffff', weight: 2, fillColor: col, fillOpacity: 0.95 });
+      mk.bindTooltip(pileSay(p) + (p.state ? ' · ' + p.state : '') + (p.by ? ' · ' + p.by : ''));
+      mk.addTo(maps.one); layers.one.push(mk);
+    });
+    box.hidden = !piles.length && c.pickup !== 'pickup';
+    if (box.hidden) return;
+    var open = piles.filter(function (p) { return p.open; }), dist = function (p) { return here ? mi(p, here) : 0; };
+    $('cu-piles-title').textContent = 'Piles' + (open.length ? ' (' + open.length + ' to pick up)' : '');
+    $('cu-piles-say').textContent = c.pickup === 'pickup' ? 'You\'re the pickup: fetch each pile, weigh it, and press Picked up with what the scale shows.'
+      : c.pickup ? 'Picked up takes a pile\'s weight. A pile that isn\'t there: Not found, with a note.' : 'Where each crew left its bags.';
+    $('cu-piles-near').hidden = !open.length || !c.pickup;
+    // The pickup's list, nearest first once you're found (item 4); then the rest, as they were left.
+    if (c.pickup === 'pickup' && open.length && !here && !finding) findMe();
+    var order = open.slice().sort(function (x, y) { return here ? dist(x) - dist(y) : x.at - y.at; })
+      .concat(piles.filter(function (p) { return !p.open; }).sort(function (x, y) { return x.at - y.at; }));
+    list.textContent = '';
+    order.forEach(function (p) {
+      var row = el('div', 'lt-cu-pile' + (p.open ? '' : ' done'));
+      row.id = 'cu-pile-' + p.id;
+      row.appendChild(el('p', 'lt-cu-pile-head', pileSay(p) + (here && p.open ? ' · ' + miles(dist(p)) + ' away' : '')));
+      row.appendChild(el('p', 'muted small', 'Left ' + clock(p.at) + (p.by ? ' by ' + p.by : '') +
+        (p.added.length ? '; added to by ' + p.added.map(function (x) { return x.by || 'a volunteer'; }).join(', ') : '') + '.'));
+      [p].concat(p.added).forEach(function (x) { if (x.note) row.appendChild(el('p', 'small lt-cu-pile-note', x.note)); });
+      if (p.state) row.appendChild(el('p', 'small lt-cu-pile-state', p.state === 'Picked up'
+        ? 'Picked up ' + clock(p.pickedAt) + (p.pickedBy ? ' by ' + p.pickedBy : '') + ': ' + p.pounds + ' lb.'
+        : 'Not found' + (p.pickedBy ? ', said ' + p.pickedBy : '') + ': ' + p.stateNote));
+      // Its photos, one press away (item 10).
+      var shots = [];
+      [p].concat(p.added).forEach(function (x) { x.photos.forEach(function (f, n) { shots.push({ id: x.id, n: n }); }); });
+      if (shots.length) {
+        var pb = button('link-btn', shots.length > 1 ? 'See its photos (' + shots.length + ')' : 'See its photo', function () {
+          pb.disabled = true;
+          Promise.all(shots.map(function (s) { return app.api('cleanupPhoto', { token: app.myToken(), bagId: s.id, n: s.n }); })).then(function (rs) {
+            pb.hidden = true;
+            rs.forEach(function (r) { var im = el('img'); im.src = r.photo; im.alt = 'A photo of the pile'; row.appendChild(im); });
+          }, function (err) { pb.disabled = false; $('cu-piles-err').textContent = err.message; });
+        });
+        pb.id = 'cu-pile-photo-' + p.id;
+        row.appendChild(pb);
+      }
+      // Picked up, with its weight: the pickup, its team's leaders, an admin. Not found, with a note: its leaders or an admin (item 12).
+      var team = c.teams.filter(function (x) { return x.id === p.team; })[0], leads = admin() || !!(team && team.lead);
+      if (p.open && (c.pickup === 'pickup' || leads)) {
+        var acts = el('div', 'lt-cu-pile-acts');
+        var lb = el('input'); lb.inputMode = 'decimal'; lb.placeholder = 'Pounds'; lb.id = 'cu-pile-lb-' + p.id;
+        lb.setAttribute('aria-label', 'What the scale shows for this pile');
+        var up = button('btn btn-primary', 'Picked up', function () { send('cleanupPickup', { bagId: p.id, pounds: lb.value }, up, 'cu-piles-err'); });
+        up.id = 'cu-pile-up-' + p.id;
+        acts.appendChild(lb); acts.appendChild(up);
+        if (leads) {
+          var nf = button('btn btn-secondary', 'Not found…', function () { nf.hidden = true; nfNote.hidden = false; nfGo.hidden = false; nfNote.focus(); });
+          nf.id = 'cu-pile-nf-' + p.id;
+          var nfNote = el('input', 'lt-cu-nf-note'); nfNote.hidden = true; nfNote.maxLength = 300; nfNote.id = 'cu-pile-nfnote-' + p.id;
+          nfNote.placeholder = 'What you found there'; nfNote.setAttribute('aria-label', 'What you found where the pile should be');
+          var nfGo = button('btn btn-secondary', 'Mark not found', function () { send('cleanupNotFound', { bagId: p.id, note: nfNote.value }, nfGo, 'cu-piles-err'); });
+          nfGo.hidden = true; nfGo.id = 'cu-pile-nfgo-' + p.id;
+          acts.appendChild(nf); acts.appendChild(nfNote); acts.appendChild(nfGo);
+        }
+        row.appendChild(acts);
+      }
+      list.appendChild(row);
+    });
+  }
+  function findMe() {
+    if (!navigator.geolocation) return;
+    finding = true;
+    $('cu-piles-near').disabled = true; $('cu-piles-near').textContent = 'Finding where you are…';
+    navigator.geolocation.getCurrentPosition(function (p) {
+      finding = false; here = { lat: p.coords.latitude, lon: p.coords.longitude };
+      $('cu-piles-near').disabled = false; $('cu-piles-near').textContent = 'Nearest first';
+      if (current()) drawOne();
+    }, function () {
+      finding = false;
+      $('cu-piles-near').disabled = false; $('cu-piles-near').textContent = 'Nearest first';
+      $('cu-piles-err').textContent = 'Your location couldn\'t be found, so the piles are in the order they were left.';
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  }
+  $('cu-piles-near').addEventListener('click', function () { $('cu-piles-err').textContent = ''; findMe(); });
+  // From today's card, the pickup's list.
+  $('cu-today-piles').addEventListener('click', function () {
+    var t = day0;
+    if (!t) return;
+    return open().then(function () { openId = t.cleanup; drawOne(); $('cu-piles').scrollIntoView(); });
+  });
+
   /* ── A Team Leader's menu for a member (S7-P14 round 2, items 7 and 8) ── */
 
   var mm = null;
@@ -422,6 +518,8 @@ window.LitterCleanups = function (app) {
     if (setBy) act('Here after all', 'here');
     if (m.chip !== 'Not here today') act('Not here today', 'notHere');
     if (m.chip !== 'Gone home') act('Gone home', 'goneHome');
+    // The pickup (item 4): collects the piles and weighs them.
+    if (m.role === 'Pickup') act('Not the pickup', 'notPickup'); else act('Make them the pickup', 'pickup');
     if (m.chip !== 'Unknown') { var u = button('btn btn-secondary', 'Unknown…', function () { $('cu-mm-unknown').hidden = false; $('cu-mm-note').focus(); }); u.id = 'cu-mm-unknown-open'; acts.appendChild(u); }
     if (!m.leader && c.teams.length > 1) {
       var mv = button('btn btn-secondary', 'Move to another team', function () {
@@ -549,11 +647,20 @@ window.LitterCleanups = function (app) {
     // In Admin Mode only, until team mode's workflows are worked out (S7-P14, |M1221).
     box.hidden = !t || !$('cl-sim').checked;
     if (box.hidden) return;
+    // The pickup (S7-P14 round 2, item 4): with no segment of their own, the piles to fetch.
+    $('cu-today-piles').hidden = !t.pickup;
+    if (t.pickup && !t.segment) {
+      $('cu-today-title').textContent = 'Your cleanup: the pickup';
+      $('cu-today-say').textContent = t.name + '. ' + (t.pileCount ? t.pileCount + (t.pileCount === 1 ? ' pile' : ' piles') + ' to pick up.' : 'No piles to pick up yet.');
+      ['cu-today-word', 'cu-today-weighed', 'cu-today-weigh', 'cu-today-bag', 'cu-today-in', 'cu-today-out'].forEach(function (k) { $(k).hidden = true; });
+      $('cu-today-leave').hidden = t.chip === 'Gone home';
+      return;
+    }
     // Numbered, in the order they're done (S7-P14 item 7, |C1027).
     $('cu-today-title').textContent = 'Your cleanup: ' + (t.of > 1 ? t.number + '. ' : '') + t.segmentName;
     var next = t.left && t.left.length ? ' Then: ' + t.left.join(', ') + '.' : '';
     $('cu-today-say').textContent = t.done ? 'Checked out. Thank you: your team\'s pounds are in.' + next
-      : t.checkin ? 'Checked in at ' + clock(t.inAt) + '. Weigh as you go, and check out at its end.' + next
+      : t.checkin ? 'Checked in at ' + clock(t.inAt) + (t.weighs === 'pickup' ? '. Leave the bags with a pin and a photo as you go: the pickup weighs them. Check out at its end.' : '. Weigh as you go, and check out at its end.') + next
       : t.name + '. Check in when your team starts on ' + t.segmentName + '.' + next;
     $('cu-today-in').hidden = !!t.checkin || t.done;
     $('cu-today-out').hidden = !t.checkin;
@@ -564,7 +671,7 @@ window.LitterCleanups = function (app) {
     // Checked in: the word to the crew (item 6), its weighings (items 1, 2), Weigh, and the bags (item 4).
     var on = !!t.checkin, ws = t.weighings || [];
     $('cu-today-word').hidden = !on; $('cu-today-word').textContent = t.word || '';
-    $('cu-today-weigh').hidden = !on; $('cu-today-bag').hidden = !on;
+    $('cu-today-weigh').hidden = !on || t.weighs === 'pickup'; $('cu-today-bag').hidden = !on;
     $('cu-today-weighed').hidden = !on || (!ws.length && !t.withNext);
     $('cu-today-weighed').textContent = (ws.length ? 'Weighed here: ' + t.weighed + ' lb, from ' + ws.length + (ws.length === 1 ? ' weighing.' : ' weighings.') : '') +
       (t.withNext ? (ws.length ? ' ' : '') + 'Your last segment had no weighing: its pounds go in with this one\'s, and neither gets a rate.' : '');
@@ -584,37 +691,126 @@ window.LitterCleanups = function (app) {
     var t = day0;
     return send('cleanupWeigh', { checkinId: t.checkin, reading: $('cu-w-reading').value, fresh: $('cu-w-fresh').checked }, $('cu-w-go'), 'cu-w-err', function () { $('cu-w').hidden = true; });
   });
+  /* ── Leave the bags here (item 4; round 2, items 10 and 11) ── */
+  // Where you are is found first, so a pile near is offered: one on your segment to add to, and
+  // another segment's to keep yours apart from, saying where yours are. A new pile takes a photo,
+  // the skills' way, and more if you like. One press of Save, one pin (|C1171).
+  var bag = null;
+  function mi(a, b) { return G.dist(G.xy(a.lat, a.lon), G.xy(b.lat, b.lon)) / G.MILE_M; }
+  function miles(x) { return x < 0.01 ? 'under 0.01 mi' : x.toFixed(2) + ' mi'; }
   $('cu-today-bag').addEventListener('click', function () {
     var t = day0, box = $('cu-b-whys');
     if (!t) return;
+    bag = { pos: null, photos: [] };
     box.textContent = '';
     (t.bagWhys || []).forEach(function (w, i) {
       var lab = el('label', 'choice-row'), r = el('input');
       r.type = 'radio'; r.name = 'cu-b-why'; r.value = w; r.id = 'cu-b-why-' + i;
+      r.addEventListener('change', bagMode);
       lab.appendChild(r); lab.appendChild(document.createTextNode(' ' + w)); box.appendChild(lab);
     });
+    $('cu-b-near').textContent = ''; $('cu-b-near').hidden = true;
+    $('cu-b-apart').hidden = true; $('cu-b-note').value = '';
+    $('cu-b-photo').setAttribute('capture', 'environment');
     $('cu-b-err').textContent = '';
+    bagShots();
     $('cu-b').hidden = false;
+    bagFind();
   });
-  $('cu-b-cancel').addEventListener('click', function () { $('cu-b').hidden = true; });
-  // One press, one pin (|C1171): finding where you are can take a few
-  // seconds, so the button says so and takes no second press until it's saved.
-  var bagBusy = false;
+  function bagFind() {
+    var go = $('cu-b-go');
+    go.disabled = true; $('cu-b-find').hidden = true;
+    if (!navigator.geolocation) { $('cu-b-where').textContent = 'This phone can\'t give its location.'; return; }
+    $('cu-b-where').textContent = 'Finding where you are…';
+    navigator.geolocation.getCurrentPosition(function (p) {
+      if (!bag) return;
+      bag.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
+      $('cu-b-where').textContent = 'Found you' + (p.coords.accuracy ? ', within ' + Math.round(p.coords.accuracy) + ' m' : '') + ': the pin goes here.';
+      $('cu-b-find').hidden = false;
+      go.disabled = false;
+      bagNear();
+    }, function () {
+      if (!bag) return;
+      $('cu-b-where').textContent = 'Your location couldn\'t be found. Check that this page may use it, and try again outside.';
+      $('cu-b-find').hidden = false;
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }
+  $('cu-b-find').addEventListener('click', bagFind);
+  // Piles near (item 11): your segment's, to add to; another segment's, to keep apart from.
+  function bagNear() {
+    var t = day0, here = bag.pos, lim = t.nearMi || 0.1, near = $('cu-b-near');
+    var piles = (t.piles || []).map(function (p) { return Object.assign({ d: mi(p, here) }, p); }).filter(function (p) { return p.d <= lim; }).sort(function (x, y) { return x.d - y.d; });
+    var mine = piles.filter(function (p) { return p.segment === t.segment; });
+    bag.other = piles.filter(function (p) { return p.segment !== t.segment; })[0] || null;
+    near.textContent = '';
+    near.hidden = !mine.length;
+    if (mine.length) {
+      near.appendChild(el('p', 'lt-label', 'Bags left near here on ' + t.segmentName + '. Add yours to them?'));
+      mine.forEach(function (p) {
+        var lab = el('label', 'choice-row'), r = el('input');
+        r.type = 'radio'; r.name = 'cu-b-to'; r.value = p.id; r.id = 'cu-b-to-' + p.id;
+        r.addEventListener('change', bagMode);
+        lab.appendChild(r); lab.appendChild(document.createTextNode(' Bags left ' + miles(p.d) + ' away · ' + p.why + ' · ' + p.segmentName + (p.note ? ' · ' + p.note : '')));
+        near.appendChild(lab);
+      });
+      var lab0 = el('label', 'choice-row'), r0 = el('input');
+      r0.type = 'radio'; r0.name = 'cu-b-to'; r0.value = ''; r0.id = 'cu-b-to-new'; r0.checked = true;
+      r0.addEventListener('change', bagMode);
+      lab0.appendChild(r0); lab0.appendChild(document.createTextNode(' A new pile here'));
+      near.appendChild(lab0);
+    }
+    bagMode();
+  }
+  function bagTo() { var r = document.querySelector('input[name="cu-b-to"]:checked'); return r ? r.value : ''; }
+  function bagWhy() { var r = document.querySelector('input[name="cu-b-why"]:checked'); return r ? r.value : ''; }
+  // Adding to a pile takes its why, and a photo only if you like; another segment's pile near, bags
+  // left for pickup: keep them apart, and say where yours are (|Q988 (a)).
+  function bagMode() {
+    if (!bag) return;
+    var t = day0, to = bagTo(), why = bagWhy(), o = bag.other;
+    $('cu-b-whys').hidden = !!to;
+    var apart = !!o && (!!to || !why || why === 'Left for pickup');
+    $('cu-b-apart').hidden = !apart;
+    if (apart) $('cu-b-apart').textContent = o.segmentName + '\'s bags are ' + miles(o.d) + ' from here. Keep yours apart, and say where yours are, like "' + t.segmentName + ' by the sidewalk".';
+    $('cu-b-note-label').textContent = apart ? 'Where yours are (it goes on your pin and the pickup\'s list)' : 'Where exactly, if it helps';
+    var lab = $('cu-b-photo-btn');
+    lab.textContent = bag.photos.length ? 'Add another photo' : to ? 'Take a photo, if you like' : 'Take its photo';
+    lab.hidden = bag.photos.length >= 4;
+  }
+  function bagShots() {
+    var box = $('cu-b-shots');
+    box.textContent = '';
+    bag.photos.forEach(function (url, i) {
+      var sh = el('div', 'lt-cu-shot'), im = el('img');
+      im.src = url; im.alt = i ? 'Another photo' : 'The bags where you left them';
+      var x = button('lt-cu-seg-x', '×', function () { bag.photos.splice(i, 1); bagShots(); });
+      x.setAttribute('aria-label', 'Take this photo off');
+      sh.appendChild(im); sh.appendChild(x); box.appendChild(sh);
+    });
+    bagMode();
+  }
+  // More photos if you like (item 10): a selfie, or something you ran into, so the phone offers its choice after the first.
+  $('cu-b-photo').addEventListener('change', function () {
+    var f = this.files && this.files[0], inp = this;
+    if (!f || !bag) return;
+    app.shrinkPhoto(f).then(function (url) {
+      bag.photos.push(url); inp.value = ''; inp.removeAttribute('capture');
+      $('cu-b-err').textContent = '';
+      bagShots();
+    }, function () { inp.value = ''; $('cu-b-err').textContent = 'That photo couldn\'t be read. Take it again.'; });
+  });
+  $('cu-b-cancel').addEventListener('click', function () { $('cu-b').hidden = true; bag = null; });
   $('cu-b-go').addEventListener('click', function () {
-    var t = day0, pick = document.querySelector('input[name="cu-b-why"]:checked'), go = $('cu-b-go');
-    if (bagBusy) return;
-    if (!pick) { $('cu-b-err').textContent = 'Pick where the bags are.'; return; }
-    if (!navigator.geolocation) { $('cu-b-err').textContent = 'This phone can\'t give its location.'; return; }
-    $('cu-b-err').textContent = '';
-    var label = go.textContent, done = function () { bagBusy = false; go.disabled = false; go.textContent = label; };
-    bagBusy = true; go.disabled = true; go.textContent = 'Finding where you are…';
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      go.textContent = label;
-      Promise.resolve(send('cleanupBag', { checkinId: t.checkin, lat: pos.coords.latitude, lon: pos.coords.longitude, why: pick.value }, go, 'cu-b-err', function () {
-        $('cu-b').hidden = true;
-        if (app.notice) app.notice('Saved: where the bags are, ' + pick.value.toLowerCase() + '.');
-      })).then(done, done);
-    }, function () { done(); $('cu-b-err').textContent = 'Your location couldn\'t be found. Try again outside.'; }, { enableHighAccuracy: true, timeout: 15000 });
+    var t = day0, go = $('cu-b-go'), to = bagTo(), why = bagWhy(), note = $('cu-b-note').value.trim();
+    if (!bag || !bag.pos) { $('cu-b-err').textContent = 'Wait until you\'re found: the pin goes where you are.'; return; }
+    if (!to && !why) { $('cu-b-err').textContent = 'Pick where the bags are.'; return; }
+    if (!to && !bag.photos.length) { $('cu-b-err').textContent = 'Take a photo of the bags where you left them.'; return; }
+    if (!$('cu-b-apart').hidden && !note) { $('cu-b-err').textContent = 'Say where yours are, so they\'re kept apart.'; return; }
+    return send('cleanupBag', { checkinId: t.checkin, lat: bag.pos.lat, lon: bag.pos.lon, why: to ? '' : why, addTo: to, note: note,
+      photo: bag.photos[0] || '', photos: bag.photos.slice(1) }, go, 'cu-b-err', function () {
+      $('cu-b').hidden = true; bag = null;
+      if (app.notice) app.notice(to ? 'Saved: your bags, added to the pile there.' : 'Saved: where the bags are, ' + why.toLowerCase() + '.');
+    });
   });
   // Only in Admin Mode (S7-P2, item 12, with |S7-P14): players' pages don't ask.
   var asked = false;
@@ -670,9 +866,11 @@ window.LitterCleanups = function (app) {
     $('cu-out-title').textContent = 'Check out: ' + t.segmentName;
     // Its pounds are its weighings' (item 1); with none, it's weighed with the next segment (item 3, |Q892 (a)).
     var ws = t.weighings || [];
+    var byPickup = t.weighs === 'pickup' && !ws.length;
     $('cu-out-say').textContent = ws.length ? 'This segment: ' + t.weighed + ' lb, from ' + ws.length + (ws.length === 1 ? ' weighing.' : ' weighings.')
+      : byPickup ? 'Your team doesn\'t weigh: the pickup weighs your piles, and their pounds count for ' + t.segmentName + '.'
       : 'No weighing here yet. Weigh before you leave this segment. Check out without one, and its pounds go in with your next segment\'s weighing, and neither gets a rate.';
-    $('cu-out-go').textContent = ws.length ? 'Check out' : 'Check out without weighing';
+    $('cu-out-go').textContent = ws.length || byPickup ? 'Check out' : 'Check out without weighing';
     $('cu-out-err').textContent = '';
     $('cu-out').hidden = false;
   });
