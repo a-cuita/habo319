@@ -1012,6 +1012,13 @@ button.lt-rh-cmdchip:hover, button.lt-rh-cmdchip:focus-visible { border-color: #
 /* Watersheds (S7-P8, |C1263): each one's name inside the part of it on the screen; map.js places them. */
 .lt-shed-name { pointer-events: none; }
 .lt-shed-name span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 600 11px/1.2 system-ui, sans-serif; color: #1d4ed8; background: rgba(255,255,255,0.75); padding: 1px 4px; border-radius: 4px; }
+/* New cleanup in three steps (S7-P14 round 3): the step, Back / Next / Save, Find a segment's matches. */
+.lt-cu-step { margin: 0 0 8px; color: var(--primary); }
+.lt-cu-stepbtns { display: flex; gap: 8px; margin: 12px 0 6px; }
+.lt-cu-stepbtns .btn { flex: 1; margin: 0; }
+.lt-cu-matches { display: grid; gap: 4px; margin-top: 6px; }
+.lt-cu-match { text-align: left; padding: 8px 10px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; background: var(--surface, #fff); color: var(--text); font: inherit; cursor: pointer; }
+#cu-f-segs { margin: 4px 0 8px; }
 /* Cleanup templates (S7-P14 round 2) */
 .lt-cu-templates { display: grid; gap: 6px; }
 .lt-cu-tpl { align-items: flex-start; }

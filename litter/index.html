@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="litter.css?v=91">
+<link rel="stylesheet" href="litter.css?v=92">
 </head>
 <body>
 
@@ -1097,29 +1097,43 @@
     </section>
     <section class="card" id="cu-form" hidden>
       <h2 id="cu-form-title">New cleanup</h2>
-      <div class="ig"><label for="cu-f-name">Name</label><input id="cu-f-name" maxlength="80"></div>
-      <div class="ig"><label for="cu-f-day">Day</label><input id="cu-f-day" type="date"></div>
-      <div class="row2">
-        <div class="ig"><label for="cu-f-starts">Starts</label><input id="cu-f-starts" type="time"></div>
-        <div class="ig"><label for="cu-f-ends">Ends</label><input id="cu-f-ends" type="time"></div>
-      </div>
-      <div class="ig"><label for="cu-f-until">Teams can register until (blank: until it ends)</label><input id="cu-f-until" type="datetime-local"></div>
-      <div class="ig">
-        <span class="lt-label">Its area</span>
-        <p class="muted small">Tap a segment on the map to add it, or tap it again to take it off.</p>
-        <div class="lt-qb-map" id="cu-f-map" aria-label="Map of the public segments"></div>
-        <div class="lt-qb-segs" id="cu-f-segs"></div>
+      <!-- In three steps, each its own screen (S7-P14 round 3, |Q1035 (a)): When, How teams run it, Where. -->
+      <p class="lt-label lt-cu-step" id="cu-f-step-say">Step 1 of 3: When</p>
+      <div id="cu-f-step1">
+        <div class="ig"><label for="cu-f-name">Name</label><input id="cu-f-name" maxlength="80"></div>
+        <div class="ig"><label for="cu-f-day">Day</label><input id="cu-f-day" type="date"></div>
+        <div class="row2">
+          <div class="ig"><label for="cu-f-starts">Starts</label><input id="cu-f-starts" type="time"></div>
+          <div class="ig"><label for="cu-f-ends">Ends</label><input id="cu-f-ends" type="time"></div>
+        </div>
+        <div class="ig"><label for="cu-f-until">Teams can register until (blank: until it ends)</label><input id="cu-f-until" type="datetime-local"></div>
       </div>
       <!-- S7-P14 round 2: the templates a team may pick (item 1), and the Need button (|Q1021 (a)). -->
-      <div class="ig">
-        <span class="lt-label">Templates teams can pick</span>
-        <p class="muted small">How a team runs its day. Each Team Leader picks one of these when registering.</p>
-        <div class="lt-cu-templates" id="cu-f-templates"></div>
+      <div id="cu-f-step2" hidden>
+        <div class="ig">
+          <span class="lt-label">Templates teams can pick</span>
+          <p class="muted small">How a team runs its day. Each Team Leader picks one of these when registering.</p>
+          <div class="lt-cu-templates" id="cu-f-templates"></div>
+        </div>
+        <div class="ig"><label for="cu-f-need">The Need button</label>
+          <select class="lt-select" id="cu-f-need"><option value="">As each template has it</option><option value="On">On for every team</option><option value="Off">Off for every team</option></select>
+          <p class="muted small">A Team Leader can still turn it on or off on the day.</p></div>
       </div>
-      <div class="ig"><label for="cu-f-need">The Need button</label>
-        <select class="lt-select" id="cu-f-need"><option value="">As each template has it</option><option value="On">On for every team</option><option value="Off">Off for every team</option></select>
-        <p class="muted small">A Team Leader can still turn it on or off on the day.</p></div>
-      <button class="btn btn-primary" id="cu-f-save" type="button">Save</button>
+      <!-- Its area: find a segment by name or street (|Q1033 (a)), or tap it on the map; the ones ticked as chips with × (|Q1034 (a)). -->
+      <div id="cu-f-step3" hidden>
+        <div class="ig"><label for="cu-f-find">Find a segment</label>
+          <input id="cu-f-find" maxlength="60" autocomplete="off" placeholder="A segment's name or a street">
+          <div class="lt-cu-matches" id="cu-f-matches" hidden></div></div>
+        <p class="muted small">Or tap a segment on the map to add it, and again to take it off.</p>
+        <div class="lt-qb-map" id="cu-f-map" aria-label="Map of the public segments"></div>
+        <span class="lt-label">Its segments</span>
+        <div class="lt-cu-msegs" id="cu-f-segs"></div>
+      </div>
+      <div class="lt-cu-stepbtns">
+        <button class="btn btn-secondary" id="cu-f-back" type="button" hidden>Back</button>
+        <button class="btn btn-primary" id="cu-f-next" type="button">Next</button>
+        <button class="btn btn-primary" id="cu-f-save" type="button" hidden>Save</button>
+      </div>
       <button class="btn btn-secondary" id="cu-f-cancel" type="button">Cancel</button>
       <p class="err" id="cu-f-err" role="alert"></p>
     </section>
@@ -1172,6 +1186,10 @@
         <div class="ig"><label for="cu-reg-l2">Another leader's handle (if there is one)</label><input id="cu-reg-l2" maxlength="40" autocomplete="off"></div>
         <div class="ig"><label for="cu-reg-template">How your team runs its day</label><select class="lt-select" id="cu-reg-template"></select>
           <p class="muted small" id="cu-reg-template-says"></p></div>
+        <!-- Its Supply Mule, and for Truck pickup its pickup, as it registers (S7-P14 round 3, |Q1036 (a)); the roster can change them later. -->
+        <div class="ig"><label for="cu-reg-mule">Your Supply Mule's handle (if you have one)</label><input id="cu-reg-mule" maxlength="40" autocomplete="off"></div>
+        <div class="ig" id="cu-reg-pickup-row" hidden><label for="cu-reg-pickup">Your pickup's handle</label><input id="cu-reg-pickup" maxlength="40" autocomplete="off">
+          <p class="muted small">Whoever drives round to collect the piles and weigh them.</p></div>
         <button class="btn btn-primary" id="cu-reg-go" type="button">Register the team</button>
       </div>
       <!-- An admin's tools on the day and after (S6-P27 items 3, 4 and 8, |Q781 (a)). -->
@@ -1472,7 +1490,7 @@
 <script src="forum.js?v=8"></script>
 <script src="challenges.js?v=8"></script>
 <script src="wiki.js?v=8"></script>
-<script src="cleanups.js?v=9"></script>
+<script src="cleanups.js?v=10"></script>
 <script src="achievements.js?v=2"></script>
 <script src="bounties.js?v=2"></script>
 <script src="scroll.js?v=14"></script>

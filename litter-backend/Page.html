@@ -1159,6 +1159,13 @@ button.lt-rh-cmdchip:hover, button.lt-rh-cmdchip:focus-visible { border-color: #
 /* Watersheds (S7-P8, |C1263): each one's name inside the part of it on the screen; map.js places them. */
 .lt-shed-name { pointer-events: none; }
 .lt-shed-name span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 600 11px/1.2 system-ui, sans-serif; color: #1d4ed8; background: rgba(255,255,255,0.75); padding: 1px 4px; border-radius: 4px; }
+/* New cleanup in three steps (S7-P14 round 3): the step, Back / Next / Save, Find a segment's matches. */
+.lt-cu-step { margin: 0 0 8px; color: var(--primary); }
+.lt-cu-stepbtns { display: flex; gap: 8px; margin: 12px 0 6px; }
+.lt-cu-stepbtns .btn { flex: 1; margin: 0; }
+.lt-cu-matches { display: grid; gap: 4px; margin-top: 6px; }
+.lt-cu-match { text-align: left; padding: 8px 10px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; background: var(--surface, #fff); color: var(--text); font: inherit; cursor: pointer; }
+#cu-f-segs { margin: 4px 0 8px; }
 /* Cleanup templates (S7-P14 round 2) */
 .lt-cu-templates { display: grid; gap: 6px; }
 .lt-cu-tpl { align-items: flex-start; }
@@ -2274,29 +2281,43 @@ button.lt-rh-cmdchip:hover, button.lt-rh-cmdchip:focus-visible { border-color: #
     </section>
     <section class="card" id="cu-form" hidden>
       <h2 id="cu-form-title">New cleanup</h2>
-      <div class="ig"><label for="cu-f-name">Name</label><input id="cu-f-name" maxlength="80"></div>
-      <div class="ig"><label for="cu-f-day">Day</label><input id="cu-f-day" type="date"></div>
-      <div class="row2">
-        <div class="ig"><label for="cu-f-starts">Starts</label><input id="cu-f-starts" type="time"></div>
-        <div class="ig"><label for="cu-f-ends">Ends</label><input id="cu-f-ends" type="time"></div>
-      </div>
-      <div class="ig"><label for="cu-f-until">Teams can register until (blank: until it ends)</label><input id="cu-f-until" type="datetime-local"></div>
-      <div class="ig">
-        <span class="lt-label">Its area</span>
-        <p class="muted small">Tap a segment on the map to add it, or tap it again to take it off.</p>
-        <div class="lt-qb-map" id="cu-f-map" aria-label="Map of the public segments"></div>
-        <div class="lt-qb-segs" id="cu-f-segs"></div>
+      <!-- In three steps, each its own screen (S7-P14 round 3, |Q1035 (a)): When, How teams run it, Where. -->
+      <p class="lt-label lt-cu-step" id="cu-f-step-say">Step 1 of 3: When</p>
+      <div id="cu-f-step1">
+        <div class="ig"><label for="cu-f-name">Name</label><input id="cu-f-name" maxlength="80"></div>
+        <div class="ig"><label for="cu-f-day">Day</label><input id="cu-f-day" type="date"></div>
+        <div class="row2">
+          <div class="ig"><label for="cu-f-starts">Starts</label><input id="cu-f-starts" type="time"></div>
+          <div class="ig"><label for="cu-f-ends">Ends</label><input id="cu-f-ends" type="time"></div>
+        </div>
+        <div class="ig"><label for="cu-f-until">Teams can register until (blank: until it ends)</label><input id="cu-f-until" type="datetime-local"></div>
       </div>
       <!-- S7-P14 round 2: the templates a team may pick (item 1), and the Need button (|Q1021 (a)). -->
-      <div class="ig">
-        <span class="lt-label">Templates teams can pick</span>
-        <p class="muted small">How a team runs its day. Each Team Leader picks one of these when registering.</p>
-        <div class="lt-cu-templates" id="cu-f-templates"></div>
+      <div id="cu-f-step2" hidden>
+        <div class="ig">
+          <span class="lt-label">Templates teams can pick</span>
+          <p class="muted small">How a team runs its day. Each Team Leader picks one of these when registering.</p>
+          <div class="lt-cu-templates" id="cu-f-templates"></div>
+        </div>
+        <div class="ig"><label for="cu-f-need">The Need button</label>
+          <select class="lt-select" id="cu-f-need"><option value="">As each template has it</option><option value="On">On for every team</option><option value="Off">Off for every team</option></select>
+          <p class="muted small">A Team Leader can still turn it on or off on the day.</p></div>
       </div>
-      <div class="ig"><label for="cu-f-need">The Need button</label>
-        <select class="lt-select" id="cu-f-need"><option value="">As each template has it</option><option value="On">On for every team</option><option value="Off">Off for every team</option></select>
-        <p class="muted small">A Team Leader can still turn it on or off on the day.</p></div>
-      <button class="btn btn-primary" id="cu-f-save" type="button">Save</button>
+      <!-- Its area: find a segment by name or street (|Q1033 (a)), or tap it on the map; the ones ticked as chips with × (|Q1034 (a)). -->
+      <div id="cu-f-step3" hidden>
+        <div class="ig"><label for="cu-f-find">Find a segment</label>
+          <input id="cu-f-find" maxlength="60" autocomplete="off" placeholder="A segment's name or a street">
+          <div class="lt-cu-matches" id="cu-f-matches" hidden></div></div>
+        <p class="muted small">Or tap a segment on the map to add it, and again to take it off.</p>
+        <div class="lt-qb-map" id="cu-f-map" aria-label="Map of the public segments"></div>
+        <span class="lt-label">Its segments</span>
+        <div class="lt-cu-msegs" id="cu-f-segs"></div>
+      </div>
+      <div class="lt-cu-stepbtns">
+        <button class="btn btn-secondary" id="cu-f-back" type="button" hidden>Back</button>
+        <button class="btn btn-primary" id="cu-f-next" type="button">Next</button>
+        <button class="btn btn-primary" id="cu-f-save" type="button" hidden>Save</button>
+      </div>
       <button class="btn btn-secondary" id="cu-f-cancel" type="button">Cancel</button>
       <p class="err" id="cu-f-err" role="alert"></p>
     </section>
@@ -2349,6 +2370,10 @@ button.lt-rh-cmdchip:hover, button.lt-rh-cmdchip:focus-visible { border-color: #
         <div class="ig"><label for="cu-reg-l2">Another leader's handle (if there is one)</label><input id="cu-reg-l2" maxlength="40" autocomplete="off"></div>
         <div class="ig"><label for="cu-reg-template">How your team runs its day</label><select class="lt-select" id="cu-reg-template"></select>
           <p class="muted small" id="cu-reg-template-says"></p></div>
+        <!-- Its Supply Mule, and for Truck pickup its pickup, as it registers (S7-P14 round 3, |Q1036 (a)); the roster can change them later. -->
+        <div class="ig"><label for="cu-reg-mule">Your Supply Mule's handle (if you have one)</label><input id="cu-reg-mule" maxlength="40" autocomplete="off"></div>
+        <div class="ig" id="cu-reg-pickup-row" hidden><label for="cu-reg-pickup">Your pickup's handle</label><input id="cu-reg-pickup" maxlength="40" autocomplete="off">
+          <p class="muted small">Whoever drives round to collect the piles and weigh them.</p></div>
         <button class="btn btn-primary" id="cu-reg-go" type="button">Register the team</button>
       </div>
       <!-- An admin's tools on the day and after (S6-P27 items 3, 4 and 8, |Q781 (a)). -->
@@ -11274,7 +11299,12 @@ window.LitterCleanups = function (app) {
     ts.textContent = '';
     (c.templates || []).forEach(function (t) { var o = el('option', null, t.name); o.value = t.key; ts.appendChild(o); });
     if (keep && (c.templates || []).some(function (t) { return t.key === keep; })) ts.value = keep;
-    var says = function () { var t = (c.templates || []).filter(function (x) { return x.key === ts.value; })[0]; $('cu-reg-template-says').textContent = t ? t.says : ''; };
+    // What it is, and for Truck pickup the pickup's box (|Q1036 (a)).
+    var says = function () {
+      var t = (c.templates || []).filter(function (x) { return x.key === ts.value; })[0];
+      $('cu-reg-template-says').textContent = t ? t.says : '';
+      $('cu-reg-pickup-row').hidden = !t || t.key !== 'truck';
+    };
     ts.onchange = says;
     says();
     var me = app.me && app.me();
@@ -11722,8 +11752,10 @@ window.LitterCleanups = function (app) {
   }
   $('cu-reg-go').addEventListener('click', function () {
     var c = current();
-    return send('cleanupRegister', { cleanupId: c.id, name: $('cu-reg-name').value, leaders: [$('cu-reg-l1').value, $('cu-reg-l2').value], template: $('cu-reg-template').value }, $('cu-reg-go'), 'cu-one-err',
-      function () { $('cu-reg-name').value = ''; $('cu-reg-l2').value = ''; });
+    var truck = !$('cu-reg-pickup-row').hidden;
+    return send('cleanupRegister', { cleanupId: c.id, name: $('cu-reg-name').value, leaders: [$('cu-reg-l1').value, $('cu-reg-l2').value], template: $('cu-reg-template').value,
+      mule: $('cu-reg-mule').value, pickup: truck ? $('cu-reg-pickup').value : '' }, $('cu-reg-go'), 'cu-one-err',
+      function () { $('cu-reg-name').value = ''; $('cu-reg-l2').value = ''; $('cu-reg-mule').value = ''; $('cu-reg-pickup').value = ''; });
   });
   $('cu-join-go').addEventListener('click', function () { var c = current(); return send('cleanupJoin', { cleanupId: c.id, teamId: $('cu-join-team').value }, $('cu-join-go'), 'cu-one-err'); });
   $('cu-place-me').addEventListener('click', function () { var c = current(); return send('cleanupJoin', { cleanupId: c.id, teamId: '' }, $('cu-place-me'), 'cu-one-err'); });
@@ -11744,7 +11776,9 @@ window.LitterCleanups = function (app) {
     $('cu-f-until').value = u ? u.getFullYear() + '-' + two(u.getMonth() + 1) + '-' + two(u.getDate()) + 'T' + two(u.getHours()) + ':' + two(u.getMinutes()) : '';
     $('cu-f-err').textContent = '';
     picked = c ? c.segments.slice() : [];
-    drawPicker();
+    $('cu-f-find').value = '';
+    $('cu-f-matches').hidden = true;
+    step(1);
     // Its templates: all ticked for a new cleanup (item 1); its Need button (|Q1021 (a)).
     var box = $('cu-f-templates'), allowed = c ? (c.templates || []).map(function (t) { return t.key; }) : null;
     box.textContent = '';
@@ -11759,22 +11793,82 @@ window.LitterCleanups = function (app) {
       box.appendChild(lab);
     });
     $('cu-f-need').value = c ? (c.need || '') : '';
-    $('cu-f-name').focus();
   }
+  // New cleanup's three steps (S7-P14 round 3, |Q1035 (a)): When, How teams run it, Where. Next checks
+  // the step it leaves; the map is drawn when Where opens, so it has its size.
+  var STEPS = ['When', 'How teams run it', 'Where'], atStep = 1;
+  function step(n) {
+    atStep = n;
+    [1, 2, 3].forEach(function (k) { $('cu-f-step' + k).hidden = k !== n; });
+    $('cu-f-step-say').textContent = 'Step ' + n + ' of 3: ' + STEPS[n - 1];
+    $('cu-f-back').hidden = n === 1;
+    $('cu-f-next').hidden = n === 3;
+    $('cu-f-save').hidden = n !== 3;
+    $('cu-f-err').textContent = '';
+    if (n === 3) drawPicker();
+    if (n === 1) $('cu-f-name').focus();
+  }
+  function stepProblem(n) {
+    if (n === 1) {
+      if (!$('cu-f-name').value.trim()) return 'Give it a name.';
+      if (!$('cu-f-day').value) return 'Pick its day.';
+      if (!$('cu-f-starts').value || !$('cu-f-ends').value) return 'Give it a start and an end.';
+      if ($('cu-f-ends').value <= $('cu-f-starts').value) return 'It ends after it starts.';
+    }
+    if (n === 2 && !$('cu-f-templates').querySelector('input:checked')) return 'Tick at least one template.';
+    return '';
+  }
+  $('cu-f-next').addEventListener('click', function () {
+    var p = stepProblem(atStep);
+    if (p) { $('cu-f-err').textContent = p; return; }
+    step(atStep + 1);
+  });
+  $('cu-f-back').addEventListener('click', function () { step(atStep - 1); });
   function drawPicker() {
     var all = data.segments.map(function (g) { return g.id; });
     drawMap('pick', 'cu-f-map', all, function (g) { var on = picked.indexOf(g.id) !== -1; return { color: on ? '#b45309' : '#64748b', on: on }; }, toggle);
+    // The ones ticked, as chips with × (|Q1034 (a)), in the order they were added.
     var box = $('cu-f-segs');
     box.textContent = '';
-    data.segments.forEach(function (g) {
-      var lab = el('label', 'choice-row'), cb = el('input');
-      cb.type = 'checkbox'; cb.checked = picked.indexOf(g.id) !== -1; cb.value = g.id;
-      cb.addEventListener('change', function () { toggle(g.id); });
-      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + g.name));
-      box.appendChild(lab);
+    if (!picked.length) box.appendChild(el('p', 'muted small', 'None yet: find one above, or tap one on the map.'));
+    picked.forEach(function (id) {
+      var g = seg(id);
+      if (!g) return;
+      var chip = el('span', 'lt-cu-seg', g.name);
+      chip.id = 'cu-f-chip-' + id;
+      var x = button('lt-cu-seg-x', '×', function () { toggle(id); });
+      x.setAttribute('aria-label', 'Take ' + g.name + ' off');
+      chip.appendChild(x);
+      box.appendChild(chip);
     });
   }
   function toggle(id) { var i = picked.indexOf(id); if (i === -1) picked.push(id); else picked.splice(i, 1); drawPicker(); }
+  // Find a segment (|Q1033 (a)): its name or a street in it; picking one ticks it and takes the map to it.
+  function findMatches(text) {
+    var words = String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(String);
+    if (!words.length) return [];
+    return data.segments.filter(function (g) { var n = g.name.toLowerCase(); return words.every(function (w) { return n.indexOf(w) !== -1; }); }).slice(0, 8);
+  }
+  $('cu-f-find').addEventListener('input', function () {
+    var box = $('cu-f-matches'), found = findMatches(this.value);
+    box.textContent = '';
+    box.hidden = !this.value.trim();
+    if (box.hidden) return;
+    if (!found.length) { box.appendChild(el('p', 'muted small', 'No segment\'s name has that. Try a street, like Felder.')); return; }
+    found.forEach(function (g) {
+      var on = picked.indexOf(g.id) !== -1;
+      var b = button('lt-cu-match', g.name + (on ? ' · added' : ''), function () {
+        if (picked.indexOf(g.id) === -1) picked.push(g.id);
+        $('cu-f-find').value = '';
+        box.hidden = true;
+        drawPicker();
+        var m = maps.pick, pts = g.squares.map(function (x) { var p = G.cellCenter(x); return [p.lat, p.lon]; });
+        if (m && pts.length) m.fitBounds(pts, { padding: [24, 24], maxZoom: 17 });
+      });
+      b.id = 'cu-f-match-' + g.id;
+      box.appendChild(b);
+    });
+  });
   $('cu-new').addEventListener('click', function () { edit(null); });
   $('cu-change').addEventListener('click', function () { edit(current()); });
   $('cu-retire').addEventListener('click', function () {

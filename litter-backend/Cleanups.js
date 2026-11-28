@@ -461,14 +461,34 @@ function cleanupRegister_(req) {
     if (teams.some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); })) throw new Error('A team in this cleanup is called ' + name + ' already.');
     var busy = teams.filter(function (t) { return t.leaders.some(function (l) { return leaders.indexOf(l) !== -1; }); })[0];
     if (busy) throw new Error('One of those leaders leads ' + busy.name + ' already.');
+    // Its Supply Mule and its pickup, named as it registers (S7-P14 round 3, |Q1036 (a)): each a handle,
+    // on the team from now, with the role; both can change later from the roster.
+    var named = [['mule', 'Supply Mule'], ['pickup', 'Pickup']].map(function (r) {
+      var h = String(req[r[0]] || '').trim().replace(/^@/, '');
+      if (!h) return null;
+      var a = accounts.filter(function (x) { return x.handle && x.handle.toLowerCase() === h.toLowerCase(); })[0];
+      if (!a) throw new Error('Nobody has the handle "' + h + '".');
+      var elsewhere = cleanupPeopleAll_().filter(function (p) { return p.cleanup === c.id && p.account === a.id && p.team && p.state !== 'Removed'; })[0];
+      var other = elsewhere && teams.filter(function (t) { return t.id === elsewhere.team; })[0];
+      // A team's leaders are on it, so this covers anyone leading another team too.
+      if (other) throw new Error(a.handle + ' is in ' + other.name + ' already: they can be ' + (r[1] === 'Pickup' ? 'its pickup' : 'its Supply Mule') + ' there.');
+      return { account: a.id, role: r[1] };
+    }).filter(Boolean);
     var sheet = getDb_().getSheetByName(TABS.cleanupTeams.name), row = blankRow_(TABS.cleanupTeams);
     var id = nextId_('TM', cleanupTeamsAll_().map(function (t) { return t.id; }));
     row[TEAM_COL.id - 1] = id; row[TEAM_COL.cleanup - 1] = c.id; row[TEAM_COL.name - 1] = safeCell_(name); row[TEAM_COL.leaders - 1] = leaders.join(' ');
     row[TEAM_COL.by - 1] = account.id; row[TEAM_COL.made - 1] = new Date(); row[TEAM_COL.template - 1] = template;
     sheet.getRange(lastRowWith_(sheet, TEAM_COL.id) + 1, 1, 1, row.length).setValues([row]);
-    // Its leaders are its first members, and so is whoever registered it.
-    leaders.concat(leaders.indexOf(account.id) === -1 ? [account.id] : []).forEach(function (a) { cleanupPersonSet_(c.id, a, id, ''); });
-    logChange_(account.email, 'Cleanup team', id, 'Registered', '', name + ' for ' + c.id + ', led by ' + leaders.join(' ') + ', ' + cleanupTemplate_(template).name);
+    // Its leaders are its first members, and so is whoever registered it, its Supply Mule and its pickup.
+    var members = leaders.concat(leaders.indexOf(account.id) === -1 ? [account.id] : []);
+    named.forEach(function (n) { if (members.indexOf(n.account) === -1) members.push(n.account); });
+    members.forEach(function (a) { cleanupPersonSet_(c.id, a, id, ''); });
+    named.forEach(function (n) {
+      var p = cleanupPeopleAll_().filter(function (x) { return x.cleanup === c.id && x.account === n.account; })[0];
+      if (p && p.roles.indexOf(n.role) === -1) cleanupPersonPut_(p, { roles: p.roles.concat([n.role]) });
+    });
+    logChange_(account.email, 'Cleanup team', id, 'Registered', '', name + ' for ' + c.id + ', led by ' + leaders.join(' ') + ', ' + cleanupTemplate_(template).name +
+      named.map(function (n) { return '; ' + n.role + ' ' + n.account; }).join(''));
     return cleanupsFor_(account);
   });
 }

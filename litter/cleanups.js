@@ -284,7 +284,12 @@ window.LitterCleanups = function (app) {
     ts.textContent = '';
     (c.templates || []).forEach(function (t) { var o = el('option', null, t.name); o.value = t.key; ts.appendChild(o); });
     if (keep && (c.templates || []).some(function (t) { return t.key === keep; })) ts.value = keep;
-    var says = function () { var t = (c.templates || []).filter(function (x) { return x.key === ts.value; })[0]; $('cu-reg-template-says').textContent = t ? t.says : ''; };
+    // What it is, and for Truck pickup the pickup's box (|Q1036 (a)).
+    var says = function () {
+      var t = (c.templates || []).filter(function (x) { return x.key === ts.value; })[0];
+      $('cu-reg-template-says').textContent = t ? t.says : '';
+      $('cu-reg-pickup-row').hidden = !t || t.key !== 'truck';
+    };
     ts.onchange = says;
     says();
     var me = app.me && app.me();
@@ -732,8 +737,10 @@ window.LitterCleanups = function (app) {
   }
   $('cu-reg-go').addEventListener('click', function () {
     var c = current();
-    return send('cleanupRegister', { cleanupId: c.id, name: $('cu-reg-name').value, leaders: [$('cu-reg-l1').value, $('cu-reg-l2').value], template: $('cu-reg-template').value }, $('cu-reg-go'), 'cu-one-err',
-      function () { $('cu-reg-name').value = ''; $('cu-reg-l2').value = ''; });
+    var truck = !$('cu-reg-pickup-row').hidden;
+    return send('cleanupRegister', { cleanupId: c.id, name: $('cu-reg-name').value, leaders: [$('cu-reg-l1').value, $('cu-reg-l2').value], template: $('cu-reg-template').value,
+      mule: $('cu-reg-mule').value, pickup: truck ? $('cu-reg-pickup').value : '' }, $('cu-reg-go'), 'cu-one-err',
+      function () { $('cu-reg-name').value = ''; $('cu-reg-l2').value = ''; $('cu-reg-mule').value = ''; $('cu-reg-pickup').value = ''; });
   });
   $('cu-join-go').addEventListener('click', function () { var c = current(); return send('cleanupJoin', { cleanupId: c.id, teamId: $('cu-join-team').value }, $('cu-join-go'), 'cu-one-err'); });
   $('cu-place-me').addEventListener('click', function () { var c = current(); return send('cleanupJoin', { cleanupId: c.id, teamId: '' }, $('cu-place-me'), 'cu-one-err'); });
@@ -754,7 +761,9 @@ window.LitterCleanups = function (app) {
     $('cu-f-until').value = u ? u.getFullYear() + '-' + two(u.getMonth() + 1) + '-' + two(u.getDate()) + 'T' + two(u.getHours()) + ':' + two(u.getMinutes()) : '';
     $('cu-f-err').textContent = '';
     picked = c ? c.segments.slice() : [];
-    drawPicker();
+    $('cu-f-find').value = '';
+    $('cu-f-matches').hidden = true;
+    step(1);
     // Its templates: all ticked for a new cleanup (item 1); its Need button (|Q1021 (a)).
     var box = $('cu-f-templates'), allowed = c ? (c.templates || []).map(function (t) { return t.key; }) : null;
     box.textContent = '';
@@ -769,22 +778,82 @@ window.LitterCleanups = function (app) {
       box.appendChild(lab);
     });
     $('cu-f-need').value = c ? (c.need || '') : '';
-    $('cu-f-name').focus();
   }
+  // New cleanup's three steps (S7-P14 round 3, |Q1035 (a)): When, How teams run it, Where. Next checks
+  // the step it leaves; the map is drawn when Where opens, so it has its size.
+  var STEPS = ['When', 'How teams run it', 'Where'], atStep = 1;
+  function step(n) {
+    atStep = n;
+    [1, 2, 3].forEach(function (k) { $('cu-f-step' + k).hidden = k !== n; });
+    $('cu-f-step-say').textContent = 'Step ' + n + ' of 3: ' + STEPS[n - 1];
+    $('cu-f-back').hidden = n === 1;
+    $('cu-f-next').hidden = n === 3;
+    $('cu-f-save').hidden = n !== 3;
+    $('cu-f-err').textContent = '';
+    if (n === 3) drawPicker();
+    if (n === 1) $('cu-f-name').focus();
+  }
+  function stepProblem(n) {
+    if (n === 1) {
+      if (!$('cu-f-name').value.trim()) return 'Give it a name.';
+      if (!$('cu-f-day').value) return 'Pick its day.';
+      if (!$('cu-f-starts').value || !$('cu-f-ends').value) return 'Give it a start and an end.';
+      if ($('cu-f-ends').value <= $('cu-f-starts').value) return 'It ends after it starts.';
+    }
+    if (n === 2 && !$('cu-f-templates').querySelector('input:checked')) return 'Tick at least one template.';
+    return '';
+  }
+  $('cu-f-next').addEventListener('click', function () {
+    var p = stepProblem(atStep);
+    if (p) { $('cu-f-err').textContent = p; return; }
+    step(atStep + 1);
+  });
+  $('cu-f-back').addEventListener('click', function () { step(atStep - 1); });
   function drawPicker() {
     var all = data.segments.map(function (g) { return g.id; });
     drawMap('pick', 'cu-f-map', all, function (g) { var on = picked.indexOf(g.id) !== -1; return { color: on ? '#b45309' : '#64748b', on: on }; }, toggle);
+    // The ones ticked, as chips with × (|Q1034 (a)), in the order they were added.
     var box = $('cu-f-segs');
     box.textContent = '';
-    data.segments.forEach(function (g) {
-      var lab = el('label', 'choice-row'), cb = el('input');
-      cb.type = 'checkbox'; cb.checked = picked.indexOf(g.id) !== -1; cb.value = g.id;
-      cb.addEventListener('change', function () { toggle(g.id); });
-      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + g.name));
-      box.appendChild(lab);
+    if (!picked.length) box.appendChild(el('p', 'muted small', 'None yet: find one above, or tap one on the map.'));
+    picked.forEach(function (id) {
+      var g = seg(id);
+      if (!g) return;
+      var chip = el('span', 'lt-cu-seg', g.name);
+      chip.id = 'cu-f-chip-' + id;
+      var x = button('lt-cu-seg-x', '×', function () { toggle(id); });
+      x.setAttribute('aria-label', 'Take ' + g.name + ' off');
+      chip.appendChild(x);
+      box.appendChild(chip);
     });
   }
   function toggle(id) { var i = picked.indexOf(id); if (i === -1) picked.push(id); else picked.splice(i, 1); drawPicker(); }
+  // Find a segment (|Q1033 (a)): its name or a street in it; picking one ticks it and takes the map to it.
+  function findMatches(text) {
+    var words = String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(String);
+    if (!words.length) return [];
+    return data.segments.filter(function (g) { var n = g.name.toLowerCase(); return words.every(function (w) { return n.indexOf(w) !== -1; }); }).slice(0, 8);
+  }
+  $('cu-f-find').addEventListener('input', function () {
+    var box = $('cu-f-matches'), found = findMatches(this.value);
+    box.textContent = '';
+    box.hidden = !this.value.trim();
+    if (box.hidden) return;
+    if (!found.length) { box.appendChild(el('p', 'muted small', 'No segment\'s name has that. Try a street, like Felder.')); return; }
+    found.forEach(function (g) {
+      var on = picked.indexOf(g.id) !== -1;
+      var b = button('lt-cu-match', g.name + (on ? ' · added' : ''), function () {
+        if (picked.indexOf(g.id) === -1) picked.push(g.id);
+        $('cu-f-find').value = '';
+        box.hidden = true;
+        drawPicker();
+        var m = maps.pick, pts = g.squares.map(function (x) { var p = G.cellCenter(x); return [p.lat, p.lon]; });
+        if (m && pts.length) m.fitBounds(pts, { padding: [24, 24], maxZoom: 17 });
+      });
+      b.id = 'cu-f-match-' + g.id;
+      box.appendChild(b);
+    });
+  });
   $('cu-new').addEventListener('click', function () { edit(null); });
   $('cu-change').addEventListener('click', function () { edit(current()); });
   $('cu-retire').addEventListener('click', function () {
