@@ -224,12 +224,12 @@ function walkLines_(accountId) {
 function scrollLines_(account, admin) {
   var mine = xpLines_(account.id), shown = shownNames_();
   var lines = levelLines_(shown).map(function (l) { return { at: l.at, who: l.who, text: l.text, mine: l.account === account.id, kind: 'level' }; });
-  lines = lines.concat(walkLines_(account.id)).concat(sharedLines_(account, shown, admin)).concat(reportLines_(account.id));   // your reports' changes (S7-P26)
+  lines = lines.concat(walkLines_(account.id)).concat(sharedLines_(account, shown, admin)).concat(reportLines_(account.id)).concat(cleanupLines_(account.id));   // your reports' changes (S7-P26); a cleanup's lines to you (S7-P14)
   mine.forEach(function (e, i) {
     lines.push({ at: e.at, mine: true, kind: 'xp', walk: e.walk, text: (e.xp < 0 ? '' : '+') + e.xp + ' XP: ' + e.say, seq: i });
   });
   // At the same moment: a walk's summary, then its XP, then any level it reached.
-  var rank = { start: 0, gchat: 0, tell: 0, qm: 0, quest: 0, end: 0, walk: 0, report: 0, xp: 1, level: 2, badge: 3 };
+  var rank = { start: 0, gchat: 0, tell: 0, qm: 0, quest: 0, end: 0, walk: 0, report: 0, cleanup: 0, xp: 1, level: 2, badge: 3 };
   lines.sort(function (a, b) { return a.at - b.at || rank[a.kind] - rank[b.kind] || (a.seq || 0) - (b.seq || 0); });
   return { lines: lines.slice(-SCROLL_LINES).map(scrollOut_), events: mine };
 }

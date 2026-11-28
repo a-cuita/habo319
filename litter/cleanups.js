@@ -166,6 +166,7 @@ window.LitterCleanups = function (app) {
       return { color: isMine(g.id) ? '#b45309' : assigned[g.id] ? '#15803d' : '#64748b', on: on };
     }, pick ? function (id) { assign(pick, id); } : null);
     drawPiles(c);
+    drawNeeds(c);
     // The teams, each with its members and their segments.
     var box = $('cu-teams');
     box.textContent = '';
@@ -198,7 +199,7 @@ window.LitterCleanups = function (app) {
         // Their chip (item 8), and anyone under 18 with them (item 9).
         if (m.chip) { var ch = el('span', 'lt-cu-chip lt-cu-chip-' + m.chip.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), m.chip); ch.id = 'cu-chip-' + m.id; li.appendChild(ch); }
         if (m.minors) li.appendChild(el('span', 'muted small lt-cu-minors', '+' + m.minors + ' under 18'));
-        if (m.role) li.appendChild(el('span', 'lt-cu-role', m.role));
+        (m.roles || []).forEach(function (r) { li.appendChild(el('span', 'lt-cu-role', r)); });
         // Their segments, numbered in the order they'll be done, each with × (item 6); a list to add one.
         var segRow = el('div', 'lt-cu-msegs');
         (m.numbered || []).forEach(function (x) {
@@ -470,6 +471,28 @@ window.LitterCleanups = function (app) {
       list.appendChild(row);
     });
   }
+  // Needs (|Q1023 (a)): each crew's, where it went, and Met for whoever it went to, its leaders or an admin.
+  function drawNeeds(c) {
+    var ns = c.needs || [], list = $('cu-needs-list');
+    $('cu-needs').hidden = !ns.length;
+    list.textContent = '';
+    var open = ns.filter(function (n) { return !n.done; });
+    $('cu-needs-title').textContent = 'Needs' + (open.length ? ' (' + open.length + ' open)' : '');
+    open.concat(ns.filter(function (n) { return n.done; })).forEach(function (n) {
+      var row = el('div', 'lt-cu-stop');
+      row.id = 'cu-need-row-' + n.id;
+      row.appendChild(el('p', null, n.teamName + ' · ' + n.segmentName + ' · ' + n.what.join(', ') + (n.note ? ' · ' + n.note : '') + ' · ' + clock(n.at) +
+        (n.by ? ', ' + n.by : '') + ' → ' + (n.as === 'Stop' ? n.to.join(' and ') + '\'s list' : n.to.join(' and ') + ' in Street Talk') +
+        (n.done ? '. Met' + (n.doneBy ? ', ' + n.doneBy : '') + ' at ' + clock(n.doneAt) + '.' : '')));
+      var team = c.teams.filter(function (x) { return x.id === n.team; })[0];
+      if (!n.done && (n.mine || admin() || (team && team.lead))) {
+        var b = button('btn btn-secondary', 'Met', function () { send('cleanupNeedDone', { needId: n.id }, b, 'cu-needs-err'); });
+        b.id = 'cu-need-met-' + n.id;
+        row.appendChild(b);
+      }
+      list.appendChild(row);
+    });
+  }
   function findMe() {
     if (!navigator.geolocation) return;
     finding = true;
@@ -519,7 +542,10 @@ window.LitterCleanups = function (app) {
     if (m.chip !== 'Not here today') act('Not here today', 'notHere');
     if (m.chip !== 'Gone home') act('Gone home', 'goneHome');
     // The pickup (item 4): collects the piles and weighs them.
-    if (m.role === 'Pickup') act('Not the pickup', 'notPickup'); else act('Make them the pickup', 'pickup');
+    var has = function (r) { return (m.roles || []).indexOf(r) !== -1; };
+    if (has('Pickup')) act('Not the pickup', 'notPickup'); else act('Make them the pickup', 'pickup');
+    // The Supply Mule (item 13): drives round with supplies; told to note their odometer.
+    if (has('Supply Mule')) act('Not the Supply Mule', 'notMule'); else act('Make them the Supply Mule', 'mule');
     if (m.chip !== 'Unknown') { var u = button('btn btn-secondary', 'Unknown…', function () { $('cu-mm-unknown').hidden = false; $('cu-mm-note').focus(); }); u.id = 'cu-mm-unknown-open'; acts.appendChild(u); }
     if (!m.leader && c.teams.length > 1) {
       var mv = button('btn btn-secondary', 'Move to another team', function () {
@@ -647,12 +673,14 @@ window.LitterCleanups = function (app) {
     // In Admin Mode only, until team mode's workflows are worked out (S7-P14, |M1221).
     box.hidden = !t || !$('cl-sim').checked;
     if (box.hidden) return;
-    // The pickup (S7-P14 round 2, item 4): with no segment of their own, the piles to fetch.
-    $('cu-today-piles').hidden = !t.pickup;
-    if (t.pickup && !t.segment) {
-      $('cu-today-title').textContent = 'Your cleanup: the pickup';
-      $('cu-today-say').textContent = t.name + '. ' + (t.pileCount ? t.pileCount + (t.pileCount === 1 ? ' pile' : ' piles') + ' to pick up.' : 'No piles to pick up yet.');
-      ['cu-today-word', 'cu-today-weighed', 'cu-today-weigh', 'cu-today-bag', 'cu-today-in', 'cu-today-out'].forEach(function (k) { $(k).hidden = true; });
+    // Whoever goes round (S7-P14 round 2, items 4 and 13, |Q1023 (a)): the pickup's piles, the stops, the Supply Mule's miles.
+    goesRound(t);
+    if (t.roleCard) {
+      var who = [t.pickup ? 'the pickup' : '', t.mule ? 'the Supply Mule' : '', t.floats && !t.pickup && !t.mule ? t.teamName + '\'s Team Leader' : ''].filter(String);
+      $('cu-today-title').textContent = 'Your cleanup: ' + who.join(' and ');
+      $('cu-today-say').textContent = t.name + '.' + (t.pickup ? ' ' + (t.pileCount ? t.pileCount + (t.pileCount === 1 ? ' pile' : ' piles') + ' to pick up.' : 'No piles to pick up yet.') : '') +
+        (t.mule || t.floats ? ' ' + (t.stops.length ? t.stops.length + (t.stops.length === 1 ? ' stop' : ' stops') + ' to make.' : 'No stops yet.') : '');
+      ['cu-today-word', 'cu-today-weighed', 'cu-today-weigh', 'cu-today-bag', 'cu-today-in', 'cu-today-out', 'cu-today-need', 'cu-today-asked'].forEach(function (k) { $(k).hidden = true; });
       $('cu-today-leave').hidden = t.chip === 'Gone home';
       return;
     }
@@ -675,7 +703,97 @@ window.LitterCleanups = function (app) {
     $('cu-today-weighed').hidden = !on || (!ws.length && !t.withNext);
     $('cu-today-weighed').textContent = (ws.length ? 'Weighed here: ' + t.weighed + ' lb, from ' + ws.length + (ws.length === 1 ? ' weighing.' : ' weighings.') : '') +
       (t.withNext ? (ws.length ? ' ' : '') + 'Your last segment had no weighing: its pounds go in with this one\'s, and neither gets a rate.' : '');
+    // The Need button (|Q1021 (a)), and what the crew asked for that isn't met yet.
+    $('cu-today-need').hidden = !t.needOn || t.done || gone;
+    var asked = $('cu-today-asked');
+    asked.textContent = '';
+    (t.asked || []).forEach(function (n) {
+      asked.appendChild(el('p', null, 'Asked for ' + n.what.join(', ') + ' at ' + clock(n.at) + ': ' +
+        (n.as === 'Stop' ? 'on ' + n.to.join(' and ') + '\'s list.' : 'sent to ' + n.to.join(' and ') + ' in Street Talk.')));
+    });
+    asked.hidden = !asked.childNodes.length;
   }
+  // The stops for whoever goes round (|Q1023 (a)), each with Met; the Supply Mule's word and miles (item 13).
+  function goesRound(t) {
+    var box = $('cu-today-stops'), stops = t.stops || [];
+    $('cu-today-piles').hidden = !t.pickup;
+    box.textContent = '';
+    if (stops.length) box.appendChild(el('p', 'lt-label', 'Stops'));
+    stops.forEach(function (n) {
+      var row = el('div', 'lt-cu-stop');
+      row.id = 'cu-stop-' + n.id;
+      row.appendChild(el('p', null, n.teamName + ' · ' + n.segmentName + ' · ' + n.what.join(', ') + (n.note ? ' · ' + n.note : '') + ' · ' + clock(n.at) + (n.by ? ', ' + n.by : '')));
+      var b = button('btn btn-secondary', 'Met', function () { send('cleanupNeedDone', { needId: n.id }, b, 'cu-today-say'); });
+      b.id = 'cu-stop-met-' + n.id;
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+    box.hidden = !stops.length;
+    $('cu-today-mule').hidden = !t.mule; $('cu-today-mule').textContent = t.mule ? t.muleWord : '';
+    $('cu-today-miles').hidden = !t.mule;
+    if (t.mule) {
+      var m = t.miles || {}, legs = ['to', 'during', 'back'].filter(function (k) { return m[k] != null; });
+      $('cu-today-miles').textContent = legs.length ? 'Your miles: ' + legs.map(function (k) { return m[k] + ' ' + { to: 'to', during: 'during', back: 'back' }[k]; }).join(', ') : 'Your miles';
+    }
+  }
+  /* ── Need (|Q1022 (a)): what the template offers, a note, and where the crew is if the phone says ── */
+  $('cu-today-need').addEventListener('click', function () {
+    var t = day0, box = $('cu-need-list');
+    if (!t) return;
+    box.textContent = '';
+    (t.needs || []).forEach(function (x, i) {
+      var lab = el('label', 'choice-row'), cb = el('input');
+      cb.type = 'checkbox'; cb.value = x; cb.id = 'cu-need-' + i;
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + x)); box.appendChild(lab);
+    });
+    $('cu-need-note').value = ''; $('cu-need-err').textContent = '';
+    $('cu-need').hidden = false;
+  });
+  $('cu-need-cancel').addEventListener('click', function () { $('cu-need').hidden = true; });
+  $('cu-need-go').addEventListener('click', function () {
+    var t = day0, go = $('cu-need-go');
+    var what = Array.prototype.filter.call($('cu-need-list').querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+    if (!what.length) { $('cu-need-err').textContent = 'Pick what your crew needs.'; return; }
+    var sendIt = function (pos) {
+      return send('cleanupNeed', { cleanupId: t.cleanup, what: what, note: $('cu-need-note').value, lat: pos ? pos.coords.latitude : '', lon: pos ? pos.coords.longitude : '' }, go, 'cu-need-err', function (d) {
+        $('cu-need').hidden = true;
+        var n = ((d.today || {}).asked || []).slice(-1)[0];
+        if (app.notice && n) app.notice('Sent: ' + n.what.join(', ') + (n.as === 'Stop' ? ', on ' + n.to.join(' and ') + '\'s list.' : ', to ' + n.to.join(' and ') + ' in Street Talk.'));
+      });
+    };
+    // Where you are helps whoever drives round; without it, the need goes with your segment.
+    if (!navigator.geolocation) return sendIt(null);
+    go.disabled = true;
+    navigator.geolocation.getCurrentPosition(function (p) { go.disabled = false; sendIt(p); }, function () { go.disabled = false; sendIt(null); }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  });
+  /* ── The Supply Mule's miles (item 13, |Q989 (a)) ── */
+  function miMode() { var odo = $('cu-mi-mode-odo').checked; $('cu-mi-odo').hidden = !odo; $('cu-mi-miles').hidden = odo; miSum(); }
+  function miSum() {
+    var r = [0, 1, 2, 3].map(function (i) { var v = $('cu-mi-o' + i).value.trim().replace(/,/g, ''); return v === '' || isNaN(Number(v)) ? null : Number(v); });
+    var legs = [['To the cleanup', 0], ['During it', 1], ['Back', 2]].filter(function (x) { return r[x[1]] != null && r[x[1] + 1] != null; })
+      .map(function (x) { return x[0] + ': ' + Math.round((r[x[1] + 1] - r[x[1]]) * 10) / 10 + ' mi'; });
+    $('cu-mi-sum').textContent = legs.join(' · ');
+  }
+  $('cu-mi-mode-miles').addEventListener('change', miMode);
+  $('cu-mi-mode-odo').addEventListener('change', miMode);
+  [0, 1, 2, 3].forEach(function (i) { $('cu-mi-o' + i).addEventListener('input', miSum); });
+  $('cu-today-miles').addEventListener('click', function () {
+    var t = day0, m = (t && t.miles) || {}, o = m.odometer || [];
+    if (!t) return;
+    $('cu-mi-to').value = m.to != null ? m.to : ''; $('cu-mi-during').value = m.during != null ? m.during : ''; $('cu-mi-back').value = m.back != null ? m.back : '';
+    [0, 1, 2, 3].forEach(function (i) { $('cu-mi-o' + i).value = o[i] != null ? o[i] : ''; });
+    $('cu-mi-mode-odo').checked = o.some(function (x) { return x != null; }); $('cu-mi-mode-miles').checked = !$('cu-mi-mode-odo').checked;
+    $('cu-mi-err').textContent = '';
+    miMode();
+    $('cu-mi').hidden = false;
+  });
+  $('cu-mi-cancel').addEventListener('click', function () { $('cu-mi').hidden = true; });
+  $('cu-mi-go').addEventListener('click', function () {
+    var t = day0, odo = $('cu-mi-mode-odo').checked;
+    return send('cleanupMiles', { cleanupId: t.cleanup, mode: odo ? 'odometer' : 'miles',
+      miles: { to: $('cu-mi-to').value, during: $('cu-mi-during').value, back: $('cu-mi-back').value },
+      odometer: [0, 1, 2, 3].map(function (i) { return $('cu-mi-o' + i).value; }) }, $('cu-mi-go'), 'cu-mi-err', function () { $('cu-mi').hidden = true; });
+  });
   function last(t) { var ws = (t && t.weighings) || []; return ws.length ? ws[ws.length - 1] : null; }
   $('cu-today-weigh').addEventListener('click', function () {
     var t = day0, l = last(t);

@@ -338,8 +338,10 @@ var TABS = {
     name: 'Cleanup people',
     // S7-P14 round 2 (items 7 to 9): each member's state on the day and its note, when they were last
     // seen in the app, where their hours stop if changed (and why), and anyone under 18 with them.
-    header: ['Cleanup ID', 'Account ID', 'Team ID', 'Segment', 'Joined', 'State', 'State note', 'State at', 'Last seen', 'Hours to', 'Hours why', 'Under 18 with them', 'Role'],
-    widths: [90, 90, 80, 90, 150, 110, 220, 150, 150, 150, 220, 90, 100],
+    // Its roles, the pickup and the Supply Mule (items 4, 13); the Supply Mule's miles, each typed or from odometer readings.
+    header: ['Cleanup ID', 'Account ID', 'Team ID', 'Segment', 'Joined', 'State', 'State note', 'State at', 'Last seen', 'Hours to', 'Hours why', 'Under 18 with them', 'Role',
+      'Miles to', 'Miles during', 'Miles back', 'Odometer readings'],
+    widths: [90, 90, 80, 90, 150, 110, 220, 150, 150, 150, 220, 90, 140, 80, 80, 80, 220],
     formats: { 5: 'yyyy-mm-dd h:mm', 6: '@', 7: '@', 8: 'yyyy-mm-dd h:mm', 9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm', 11: '@' }
   },
   cleanupCheckins: {
@@ -363,6 +365,14 @@ var TABS = {
     header: ['Bag ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'By', 'At', 'Latitude', 'Longitude', 'Why', 'Check-in ID', 'Photos', 'Note', 'Added to', 'State', 'Picked up by', 'Picked up at', 'Pounds', 'State note'],
     widths: [80, 90, 80, 90, 90, 150, 90, 90, 200, 90, 220, 260, 80, 90, 90, 150, 70, 220],
     formats: { 6: 'yyyy-mm-dd h:mm', 11: '@', 12: '@', 16: 'yyyy-mm-dd h:mm', 18: '@' }
+  },
+  // What a crew asked for with its Need button (S7-P14 round 2, |Q1022 (a), |Q1023 (a)), and where it went:
+  // a stop on the list of whoever goes round (the Supply Mule, or a floating Team Leader), else a Street Talk line to the leaders.
+  cleanupNeeds: {
+    name: 'Cleanup needs',
+    header: ['Need ID', 'Cleanup ID', 'Team ID', 'Segment ID', 'By', 'At', 'What', 'Note', 'Latitude', 'Longitude', 'Sent to', 'Sent as', 'Done by', 'Done at'],
+    widths: [80, 90, 80, 90, 90, 150, 200, 260, 90, 90, 160, 100, 90, 150],
+    formats: { 6: 'yyyy-mm-dd h:mm', 7: '@', 8: '@', 11: '@', 14: 'yyyy-mm-dd h:mm' }
   },
   // Every account set up or changed, by whom, with what it was before.
   changes: {
@@ -481,7 +491,10 @@ function actions_() {
     cleanupLeave: cleanupLeave_,   // I'm leaving, on a member's own phone (S7-P14 round 2)
     cleanupPickup: cleanupPickup_,   // the pickup picks a pile up and weighs it (S7-P14 round 2)
     cleanupNotFound: cleanupNotFound_,   // a pile not found, with a note (S7-P14 round 2)
-    cleanupPhoto: cleanupPhoto_,   // a pile's photo, for the team, its leaders, the pickup and admins (S7-P14 round 2)
+    cleanupPhoto: cleanupPhoto_,   // a pile's photo, for the cleanup's teams, its leaders and admins (S7-P14 round 2)
+    cleanupNeed: cleanupNeed_,   // a crew's Need: a stop for whoever goes round, or a Street Talk line to its leaders (S7-P14 round 2)
+    cleanupNeedDone: cleanupNeedDone_,   // a stop made: off the list (S7-P14 round 2)
+    cleanupMiles: cleanupMiles_,   // the Supply Mule's miles, typed or from odometer readings (S7-P14 round 2, item 13)
     questState: questState_,
     // The Wiki (S6-P9).
     wikiLoad: wikiLoad_,

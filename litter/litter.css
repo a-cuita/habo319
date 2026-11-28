@@ -605,6 +605,11 @@ body.lt-sheet-open { overflow: hidden; }
 .lt-cu-pile-acts .lt-cu-nf-note { flex: 1 1 12em; width: auto; }
 .lt-cu-pile img { max-width: 100%; border-radius: 8px; margin-top: 4px; }
 .lt-cu-pile.done { opacity: 0.75; }
+.lt-cu-stops, .lt-cu-asked { margin: 8px 0; }
+.lt-cu-stop { border-top: 1px solid var(--border, #e7e5e4); padding: 6px 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.lt-cu-stop p { margin: 0; flex: 1 1 14em; }
+.lt-cu-needs .choice-row { display: inline-flex; align-items: center; gap: 4px; margin: 4px 10px 4px 0; }
+.lt-cu-mule { margin: 8px 0; }
 .lt-cu-role { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: 0.8em; }
 .lt-challenge-shot, .lt-review-photo { display: block; max-width: 100%; max-height: 320px; margin: 8px 0; border-radius: var(--radius-sm); }
 .lt-challenge-shot[hidden], .lt-review-photo[hidden] { display: none; }

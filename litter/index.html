@@ -605,6 +605,43 @@
       <div class="center"><button class="link-btn" id="cu-out-cancel" type="button">Cancel</button></div>
     </div>
   </div>
+  <!-- Need (S7-P14 round 2, |Q1022 (a)): what the team's template offers, and a note; where it goes is said after. -->
+  <div class="lt-scrim" id="cu-need" role="dialog" aria-modal="true" aria-labelledby="cu-need-title" hidden>
+    <div class="lt-scrim-box">
+      <p class="lt-scrim-title" id="cu-need-title">What does your crew need?</p>
+      <div class="lt-cu-needs" id="cu-need-list"></div>
+      <div class="ig"><label for="cu-need-note">Anything to add</label><textarea id="cu-need-note" maxlength="300" rows="2"></textarea></div>
+      <button class="btn btn-primary" id="cu-need-go" type="button">Send</button>
+      <p class="err" id="cu-need-err" role="alert"></p>
+      <div class="center"><button class="link-btn" id="cu-need-cancel" type="button">Cancel</button></div>
+    </div>
+  </div>
+  <!-- The Supply Mule's miles (item 13, |Q989 (a)): each leg typed, or odometer readings with the miles worked out. -->
+  <div class="lt-scrim" id="cu-mi" role="dialog" aria-modal="true" aria-labelledby="cu-mi-title" hidden>
+    <div class="lt-scrim-box">
+      <p class="lt-scrim-title" id="cu-mi-title">Your miles</p>
+      <p class="muted small">Each is optional: give what you have.</p>
+      <div class="lt-cu-mi-mode">
+        <label class="choice-row"><input type="radio" name="cu-mi-mode" id="cu-mi-mode-miles" value="miles" checked> Type the miles</label>
+        <label class="choice-row"><input type="radio" name="cu-mi-mode" id="cu-mi-mode-odo" value="odometer"> Odometer readings</label>
+      </div>
+      <div id="cu-mi-miles">
+        <div class="ig"><label for="cu-mi-to">To the cleanup</label><input id="cu-mi-to" inputmode="decimal"></div>
+        <div class="ig"><label for="cu-mi-during">During it</label><input id="cu-mi-during" inputmode="decimal"></div>
+        <div class="ig"><label for="cu-mi-back">Back</label><input id="cu-mi-back" inputmode="decimal"></div>
+      </div>
+      <div id="cu-mi-odo" hidden>
+        <div class="ig"><label for="cu-mi-o0">Leaving home or work</label><input id="cu-mi-o0" inputmode="decimal"></div>
+        <div class="ig"><label for="cu-mi-o1">Arriving at the cleanup</label><input id="cu-mi-o1" inputmode="decimal"></div>
+        <div class="ig"><label for="cu-mi-o2">Leaving the cleanup</label><input id="cu-mi-o2" inputmode="decimal"></div>
+        <div class="ig"><label for="cu-mi-o3">Back home or at work</label><input id="cu-mi-o3" inputmode="decimal"></div>
+        <p class="small" id="cu-mi-sum"></p>
+      </div>
+      <button class="btn btn-primary" id="cu-mi-go" type="button">Save</button>
+      <p class="err" id="cu-mi-err" role="alert"></p>
+      <div class="center"><button class="link-btn" id="cu-mi-cancel" type="button">Cancel</button></div>
+    </div>
+  </div>
   <!-- A crew's weighing (S7-P14 items 1, 2): all its bags together, as a walk's litter pulse. -->
   <div class="lt-scrim" id="cu-w" role="dialog" aria-modal="true" aria-labelledby="cu-w-title" hidden>
     <div class="lt-scrim-box">
@@ -861,6 +898,13 @@
       <button class="btn btn-secondary" id="cu-today-bag" type="button" hidden>Leave the bags here</button>
       <!-- The pickup, with no segment of their own (S7-P14 round 2, item 4): the piles to fetch. -->
       <button class="btn btn-primary" id="cu-today-piles" type="button" hidden>Piles to pick up</button>
+      <!-- The Need button (|Q1021 to |Q1023 (a)): what the crew asked for, and whoever goes round's stops. -->
+      <button class="btn btn-secondary" id="cu-today-need" type="button" hidden>Need</button>
+      <div class="lt-cu-asked small" id="cu-today-asked" hidden></div>
+      <div class="lt-cu-stops" id="cu-today-stops" hidden></div>
+      <!-- The Supply Mule (item 13): the word about the odometer, and their miles. -->
+      <p class="small lt-cu-mule" id="cu-today-mule" hidden></p>
+      <button class="btn btn-secondary" id="cu-today-miles" type="button" hidden>Your miles</button>
       <button class="btn btn-accent" id="cu-today-in" type="button">Check in</button>
       <button class="btn btn-accent" id="cu-today-out" type="button" hidden>Check out</button>
       <!-- S7-P14 round 2, item 8: on your own phone, you're going home. -->
@@ -1082,6 +1126,12 @@
         <button class="btn btn-secondary" id="cu-piles-near" type="button">Nearest first</button>
         <p class="err" id="cu-piles-err" role="alert"></p>
         <div id="cu-piles-list"></div>
+      </div>
+      <!-- Needs (|Q1023 (a)): each crew's, where it went, and Met. -->
+      <div class="lt-cu-needlist" id="cu-needs" hidden>
+        <h3 id="cu-needs-title">Needs</h3>
+        <p class="err" id="cu-needs-err" role="alert"></p>
+        <div id="cu-needs-list"></div>
       </div>
       <h3>Teams</h3>
       <div id="cu-teams"></div>
