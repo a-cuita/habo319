@@ -533,6 +533,16 @@ body.lt-sheet-open { overflow: hidden; }
 .lt-ft-history summary { font-weight: 800; cursor: pointer; }
 .lt-ft-move { margin: 4px 0; }
 .lt-review-forum { margin-top: 8px; }
+/* Your reports (S7-P26, |Q1031 (a)): a row each, open ones first; one open, its story in order. */
+.lt-yr-list { display: grid; gap: 8px; }
+.lt-yr-row { padding: 10px 12px; border: 1px solid var(--border, #d1d5db); border-radius: 10px; background: var(--surface, #fff); }
+.lt-yr-row .lt-forum-title { overflow-wrap: anywhere; }
+.lt-yr-sub { margin: 14px 0 6px; font-size: 1.05rem; }
+.lt-yr-steps { list-style: none; margin: 0 0 10px; padding: 0 0 0 12px; border-left: 3px solid var(--border, #d1d5db); }
+.lt-yr-steps li { margin: 0 0 10px; }
+.lt-yr-step-when { font-size: 0.85rem; color: var(--text-dim); }
+.lt-yr-step-what { font-weight: 700; }
+.lt-yr-step-mine { border-left: 3px solid var(--primary); margin-left: -15px; padding-left: 12px; }
 /* The Forum's email digest (S5-P28 round 2): asked first, then under the topics. */
 .lt-forum-ask { border: 2px solid var(--primary); }
 .lt-forum-cadence { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0; font-weight: 700; }

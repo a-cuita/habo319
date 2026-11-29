@@ -149,6 +149,8 @@ window.LitterForum = function (app) {
     head.appendChild(el('h2', 'lt-ft-title', t.title));
     head.appendChild(el('p', 'muted small', 'Opened by ' + t.by + (t.byRank ? ' (' + t.byRank + ')' : '') + ' · ' + when(t.opened)));
     if (t.text) head.appendChild(el('p', 'lt-ft-text', t.text));
+    // What the player sees of it (S7-P26, |Q1031 (a)): its state and your notes, not the replies here.
+    if (t.kind === 'Report') head.appendChild(el('p', 'muted small', 'The player sees, in Your reports, its state and the note you move it with. Replies here are for admins; what the player adds shows here too.'));
     // Linked both ways: a review, the idea a Decision came from, the Decision an idea became.
     if (t.kind === 'Review') {
       head.appendChild(el('p', 'small', 'A review in Reviews: ' + (t.linkName || t.link) + '. It moves there; talk it through here.'));
@@ -162,7 +164,7 @@ window.LitterForum = function (app) {
     box.textContent = '';
     t.replies.forEach(function (r) {
       var c = el('section', 'card lt-ft-reply');
-      c.appendChild(el('p', 'muted small', r.by + (r.rank ? ' (' + r.rank + ')' : '') + ' · ' + when(r.written)));
+      c.appendChild(el('p', 'muted small', r.by + (r.rank ? ' (' + r.rank + ')' : '') + ' · ' + when(r.written) + (r.fromReport ? ' · added from Your reports' : '')));
       c.appendChild(el('p', 'lt-ft-text', r.text));
       box.appendChild(c);
     });
@@ -327,17 +329,78 @@ window.LitterForum = function (app) {
   $('ft-send').addEventListener('click', reply);
   $('me-report-issue').addEventListener('click', function () { openReport('Issue'); });
   $('me-report-idea').addEventListener('click', function () { openReport('Idea'); });
-  // Your reports (S7-P26, |Q983, |Q1000): each one you've sent, newest first, and where it stands.
-  $('me-reports').addEventListener('click', function () {
-    var b = $('me-reports');
-    b.disabled = true;
-    app.api('reportsMine', { token: app.myToken() }).then(function (d) {
-      b.disabled = false;
-      var rs = d.reports || [];
-      var lines = rs.length ? rs.map(function (r) { return [r.state + ':', ' "' + r.title + '"' + (r.note ? '. ' + r.note : '')]; })
-        : ['No reports from you yet. Report an Issue and Submit an Idea are just above.'];
-      return app.askPop('my-reports', 'Your reports', lines, [['ok', 'OK', 'btn btn-primary']]);
-    }, function (err) { b.disabled = false; if (err.code === 'signed-out') return app.signedOut(); app.notice(err.message); });
+  /* ── Your reports (S7-P26, |Q983, |Q1000; its own screen, |Q1031 (a)) ──
+   * Each one you've sent, open ones first (New, Seen, Planned, Active), then
+   * closed ones, each newest first. Tap one for its whole text, each change with
+   * its note and when, what you've added, and a box to add more: the admins see
+   * it in the Forum, under your report. */
+  var mine = null, mineOpen = '';
+  function reportsScreen() {
+    mine = null; mineOpen = '';
+    app.show('v-reports');
+    window.scrollTo(0, 0);
+    drawMine();
+    return app.api('reportsMine', { token: app.myToken() }).then(function (d) { mine = d.reports || []; drawMine(); }, function (err) { failed(err, 'yr-err'); });
+  }
+  function ofWord(r) { return r.of === 'Submit an Idea' ? 'Idea' : 'Issue'; }
+  function drawMine() {
+    var one = mine && mine.filter(function (r) { return r.id === mineOpen; })[0];
+    $('yr-all').hidden = !!one;
+    $('yr-one').hidden = !one;
+    if (one) return drawOneReport(one);
+    var open = $('yr-open'), closed = $('yr-closed');
+    open.textContent = ''; closed.textContent = ''; $('yr-err').textContent = '';
+    $('yr-none').hidden = !mine || mine.length > 0;
+    $('yr-closed-head').hidden = !mine || !mine.some(function (r) { return r.closed; });
+    if (!mine) { open.appendChild(el('p', 'muted small', 'Loading…')); return; }
+    mine.forEach(function (r) {
+      var b = button('', 'lt-forum-row lt-yr-row', function () { mineOpen = r.id; drawMine(); window.scrollTo(0, 0); });
+      b.id = 'yr-row-' + r.id;
+      var top = el('div', 'lt-forum-top');
+      top.appendChild(el('span', 'lt-forum-kind lt-forum-kind-report', ofWord(r)));
+      top.appendChild(el('span', 'lt-forum-state', r.state));
+      b.appendChild(top);
+      b.appendChild(el('div', 'lt-forum-title', r.title));
+      b.appendChild(el('div', 'muted small', 'Sent ' + when(r.opened) + (r.updated > r.opened ? ' · last change ' + when(r.updated) : '')));
+      (r.closed ? closed : open).appendChild(b);
+    });
+  }
+  function drawOneReport(r) {
+    $('yr-one-of').className = 'lt-forum-kind lt-forum-kind-report';
+    $('yr-one-of').textContent = ofWord(r);
+    $('yr-one-state').textContent = r.state;
+    $('yr-one-title').textContent = r.title;
+    $('yr-one-sent').textContent = 'You sent it ' + when(r.opened) + ', from ' + r.of + '.';
+    $('yr-one-text').textContent = r.text;
+    // Its story in order: sent, each change with its note, and what you added.
+    var steps = [{ at: r.opened, what: 'You sent it' }].concat(r.moves.map(function (m) { return { at: m.at, what: m.to, text: m.note }; }))
+      .concat(r.adds.map(function (x) { return { at: x.at, what: 'You added', text: x.text, mine: true }; }))
+      .sort(function (a, b) { return a.at - b.at; });
+    var ol = $('yr-one-steps');
+    ol.textContent = '';
+    steps.forEach(function (x) {
+      var li = el('li', x.mine ? 'lt-yr-step-mine' : null);
+      li.appendChild(el('div', 'lt-yr-step-when', when(x.at)));
+      li.appendChild(el('div', 'lt-yr-step-what', x.what));
+      if (x.text) li.appendChild(el('p', 'lt-ft-text', x.text));
+      ol.appendChild(li);
+    });
+    $('yr-one-err').textContent = '';
+  }
+  $('me-reports').addEventListener('click', function () { if (app.closePanel) app.closePanel(); reportsScreen(); });
+  $('yr-add-go').addEventListener('click', function () {
+    var b = $('yr-add-go'), id = mineOpen;
+    app.busy(b, 'yr-one-err', function () {
+      return app.api('reportAdd', { token: app.myToken(), topicId: id, text: $('yr-add').value }).then(function (d) {
+        mine = d.reports || [];
+        $('yr-add').value = '';
+        drawMine();
+      });
+    });
+  });
+  $('yr-back').addEventListener('click', function () {
+    if (mineOpen) { mineOpen = ''; $('yr-add').value = ''; drawMine(); window.scrollTo(0, 0); return; }
+    app.back();
   });
   $('v-report').addEventListener('submit', sendReport);
   $('rp-cancel').addEventListener('click', function () { $('v-report').hidden = true; });

@@ -463,6 +463,7 @@ function actions_() {
     forumDigestSave: forumDigestSave_,
     reportSend: reportSend_,
     reportsMine: reportsMine_,   // Your reports, a player's (S7-P26)
+    reportAdd: reportAdd_,   // adding to one of them (S7-P26, |Q1031 (a))
     adminWaiting: adminWaiting_,   // the Questmaster's greeting in Admin Mode (S7-P26)
     // Challenges (S6-P8).
     challengesLoad: challengesLoad_,

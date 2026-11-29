@@ -159,6 +159,13 @@ function reviewStates_() {
   return out;
 }
 
+// A reply that's news to this admin since `read`: someone else's, or a player's
+// addition to their own report from Your reports (S7-P26, |Q1031 (a)), even when
+// that player is this admin (|Q982: your own reach you too). A reply written in
+// the Forum marks its topic read for its writer, so it never counts for them.
+function replyNews_(account, t, r, read) {
+  return r.written > read && (r.by !== account.id || (!!t && t.kind === 'Report' && r.by === t.by));
+}
 function forumView_(account) {
   closeVotes_();
   var people = {}, reads = forumReads_(account.id), replies = forumReplies_(), reviews = null;
@@ -170,7 +177,7 @@ function forumView_(account) {
     var state = t.state;
     if (t.kind === 'Review') { reviews = reviews || reviewStates_(); state = (reviews[t.link] || {}).state || 'Closed'; }
     return { id: t.id, kind: t.kind, title: t.title, state: state, by: handleOf_(people[t.by], t.by), opened: t.opened, active: last, of: t.of, link: t.link,
-      closes: t.closes, replies: mine.length, unread: mine.filter(function (r) { return r.by !== account.id && r.written > read; }).length, seen: !!reads[t.id] };
+      closes: t.closes, replies: mine.length, unread: mine.filter(function (r) { return replyNews_(account, t, r, read); }).length, seen: !!reads[t.id] };
   });
   list.sort(function (a, b) { return b.active - a.active; });
   return { topics: list, rank: account.rank, canVote: rankAtLeast_(account.rank, 'Builder'), canMove: rankAtLeast_(account.rank, 'Builder'), states: FORUM_STATES,
@@ -186,7 +193,8 @@ function topicView_(account, id) {
   var who = function (aid) { var a = people[aid]; return { name: handleOf_(a, aid), rank: a ? a.rank : '' }; };
   var out = { id: t.id, kind: t.kind, title: t.title, state: t.state, by: who(t.by).name, byRank: who(t.by).rank, mine: t.by === account.id,
     opened: t.opened, text: t.text, of: t.of, ofWords: REPORT_OF[t.of] || '', link: t.link, closes: t.closes,
-    replies: forumReplies_().filter(function (r) { return r.topic === t.id; }).map(function (r) { var p = who(r.by); return { by: p.name, rank: p.rank, written: r.written, text: r.text }; }),
+    replies: forumReplies_().filter(function (r) { return r.topic === t.id; }).map(function (r) { var p = who(r.by); return { by: p.name, rank: p.rank, written: r.written, text: r.text,
+      fromReport: t.kind === 'Report' && r.by === t.by }; }),
     history: forumHistory_().filter(function (h) { return h.topic === t.id; }).map(function (h) { return { time: h.time, by: h.by ? who(h.by).name : 'HABO', move: h.move, from: h.from, to: h.to, note: h.note }; }),
     canVote: rankAtLeast_(account.rank, 'Builder'), canMove: rankAtLeast_(account.rank, 'Builder') };
   if (t.kind === 'Review') {
@@ -262,6 +270,13 @@ function forumOpen_(req) {
   });
 }
 
+// One reply written under a topic, from the Forum or from Your reports.
+function replyWrite_(t, account, text) {
+  var sheet = getDb_().getSheetByName(TABS.forumReplies.name), now = new Date();
+  var rid = nextId_('FR', forumReplies_().map(function (r) { return r.id; }));
+  sheet.getRange(lastRowWith_(sheet, 1) + 1, 1, 1, 5).setValues([[rid, t.id, account.id, now, safeCell_(text)]]);
+  topicSet_(t, { updated: now });
+}
 // A reply, by any admin, on any topic.
 function forumReply_(req) {
   ensureSchema_();
@@ -272,10 +287,7 @@ function forumReply_(req) {
   return forumLock_(function () {
     var t = forumTopics_().filter(function (x) { return x.id === id; })[0];
     if (!t) throw new Error('That topic isn\'t here any more.');
-    var sheet = getDb_().getSheetByName(TABS.forumReplies.name), now = new Date();
-    var rid = nextId_('FR', forumReplies_().map(function (r) { return r.id; }));
-    sheet.getRange(lastRowWith_(sheet, 1) + 1, 1, 1, 5).setValues([[rid, t.id, account.id, now, safeCell_(text)]]);
-    topicSet_(t, { updated: now });
+    replyWrite_(t, account, text);
     markRead_(account.id, t.id);
     return { topic: topicView_(account, t.id) };
   });
@@ -390,7 +402,7 @@ function forumUnread_(req) {
   var news = replies.filter(function (r) { return mine[r.topic] && r.by !== account.id && r.written > (reads[r.topic] ? reads[r.topic].read : 0); });
   var topics = {};
   news.forEach(function (r) { topics[r.topic] = true; });
-  return { replies: news.length, topics: Object.keys(topics).length };
+  return { replies: news.length, topics: Object.keys(topics).length, ids: Object.keys(topics) };
 }
 
 /* ── A player's reports (S7-P26) ──
@@ -401,18 +413,40 @@ function forumUnread_(req) {
  * own history, so nothing new is kept for them.
  */
 function reportsOf_(accountId) {
-  var hist = forumHistory_();
+  var hist = forumHistory_(), replies = forumReplies_();
   return forumTopics_().filter(function (t) { return t.kind === 'Report' && t.by === accountId; }).map(function (t) {
     var moves = hist.filter(function (h) { return h.topic === t.id && h.move === 'Moved' && h.to; });
     var last = moves[moves.length - 1];
-    return { id: t.id, of: REPORT_OF[t.of] || t.of, title: t.title, state: t.state, opened: t.opened, updated: t.updated,
-      note: last && last.note ? last.note : '', moves: moves.map(function (h) { return { at: h.time, to: h.to === 'Won\'t do' ? 'No Action Taken' : h.to, note: h.note || '' }; }) };
+    // Its whole text, and what they've added since from Your reports (|Q1031 (a)). Admins' replies stay in the Forum.
+    return { id: t.id, of: REPORT_OF[t.of] || t.of, title: t.title, state: t.state, opened: t.opened, updated: t.updated, text: String(t.text || ''),
+      closed: FORUM_CLOSED.indexOf(t.state) !== -1, note: last && last.note ? last.note : '',
+      moves: moves.map(function (h) { return { at: h.time, to: h.to === 'Won\'t do' ? 'No Action Taken' : h.to, note: h.note || '' }; }),
+      adds: replies.filter(function (r) { return r.topic === t.id && r.by === accountId; }).map(function (r) { return { at: r.written, text: r.text }; }) };
   }).sort(function (a, b) { return b.opened - a.opened; });
 }
 function reportsMine_(req) {
   ensureSchema_();
   var account = requireAccount_(req.token);
   return { reports: reportsOf_(account.id) };
+}
+// Adding to one of your reports (S7-P26, |Q1031 (a)): the admins see it in the
+// Forum as your reply under it, and the Questmaster tells them in Street Talk.
+// It doesn't mark the topic read, so if you're an admin too it reaches you there.
+var REPORT_ADDS_AN_HOUR = 10;
+function reportAdd_(req) {
+  ensureSchema_();
+  var account = requireAccount_(req.token);
+  var text = textOf_(req.text, 'what you want to add');
+  var id = clean_(req.topicId, 20);
+  return forumLock_(function () {
+    var t = forumTopics_().filter(function (x) { return x.id === id; })[0];
+    if (!t || t.kind !== 'Report' || t.by !== account.id) throw new Error('That isn\'t one of your reports.');
+    var hour = Date.now() - 3600000, mine = {};
+    forumTopics_().forEach(function (x) { if (x.kind === 'Report' && x.by === account.id) mine[x.id] = true; });
+    if (forumReplies_().filter(function (r) { return mine[r.topic] && r.by === account.id && r.written > hour; }).length >= REPORT_ADDS_AN_HOUR) throw new Error('That\'s ' + REPORT_ADDS_AN_HOUR + ' this hour. Try again later.');
+    replyWrite_(t, account, text);
+    return { reports: reportsOf_(account.id) };
+  });
 }
 // Street Talk's lines for one player: each change to a report of theirs.
 function reportLines_(accountId) {
@@ -430,10 +464,19 @@ var REPORT_LINE_DAYS = 14;
 function reportArrivedLines_(account, admin) {
   if (!admin || !account.rank) return [];
   var since = Date.now() - REPORT_LINE_DAYS * DAY_MS, names = handlesById_(), qm = qmName_();
-  return forumTopics_().filter(function (t) { return t.kind === 'Report' && t.opened > since; }).map(function (t) {
+  var topics = forumTopics_().filter(function (t) { return t.kind === 'Report'; }), byId = {};
+  topics.forEach(function (t) { byId[t.id] = t; });
+  var arrived = topics.filter(function (t) { return t.opened > since; }).map(function (t) {
     return { at: t.opened, kind: 'qm', who: qm, id: 'qm-report-' + t.id, mine: false,
       text: 'tells you, "A new report from ' + (names[t.by] || 'a player') + ': "' + t.title + '" (' + (REPORT_OF[t.of] || 'a report') + ')."', actions: [{ label: 'Forum', open: 'forum' }] };
   });
+  // What a player adds to their report from Your reports (|Q1031 (a)).
+  var added = forumReplies_().filter(function (r) { var t = byId[r.topic]; return t && r.by === t.by && r.written > since; }).map(function (r) {
+    var t = byId[r.topic], say = r.text.length > 80 ? r.text.slice(0, 79).replace(/\s+\S*$/, '') + '…' : r.text;
+    return { at: r.written, kind: 'qm', who: qm, id: 'qm-report-add-' + r.id, mine: false,
+      text: 'tells you, "' + (names[r.by] || 'A player') + ' added to their report "' + t.title + '": ' + say + '"', actions: [{ label: 'Forum', open: 'forum' }] };
+  });
+  return arrived.concat(added);
 }
 // What waits on an admin, for the Questmaster's greeting when Admin Mode
 // turns on (S7-P26, |Q984 (a)): topics not opened yet and new replies in the
@@ -446,18 +489,24 @@ function adminWaiting_(req) {
   var reads = forumReads_(account.id), topics = forumTopics_();
   var ids = topicsUnopened_(account, topics, reads, null).map(function (t) { return t.id; });
   topics.forEach(function (t) { if (t.kind === 'Report' && t.state === 'New' && ids.indexOf(t.id) === -1) ids.push(t.id); });
-  var fresh = ids.length;
-  var u = forumUnread_(req);
+  // A report its player has added to since you last read it (|Q1031 (a)), and new replies in your own topics: each topic once.
+  var byId = {};
+  topics.forEach(function (t) { byId[t.id] = t; });
+  forumReplies_().forEach(function (r) {
+    var t = byId[r.topic];
+    if (t && t.kind === 'Report' && r.by === t.by && replyNews_(account, t, r, reads[t.id] ? reads[t.id].read : 0) && ids.indexOf(t.id) === -1) ids.push(t.id);
+  });
+  forumUnread_(req).ids.forEach(function (tid) { if (ids.indexOf(tid) === -1) ids.push(tid); });
   var reviews = 0;
   try { reviews = (reviewsView_(account).reviews || []).filter(function (r) { return r.open; }).length; } catch (e) { reviews = 0; }
-  return { forum: fresh + u.topics, reviews: reviews, rank: account.rank };
+  return { forum: ids.length, reviews: reviews, rank: account.rank };
 }
 
 /* ── The email digest (S5-P28 round 2, |Q634 to |Q638, all (a)) ──
  * Each admin's digest is Off, Daily or Weekly, asked the first time they
  * open the Forum, and changed there (no link in the email changes it, since
- * mail scanners open links). It holds the new replies by others, in topics
- * the admin hasn't read since, grouped by topic with a link to each. It goes
+ * mail scanners open links). It holds the new replies by others (and what a
+ * player adds to their report, the admin's own too), in topics the admin hasn't read since, grouped by topic with a link to each. It goes
  * at one hour of the day, set in Settings (Monday at that hour for Weekly),
  * from an hourly trigger you add once in the Apps Script editor. Coalition
  * Builder's advice (|M817): the cutoff moves only after a send that worked,
@@ -586,9 +635,11 @@ function digestItems_(account, since, topics, replies, people) {
     return { id: t.id, title: t.title, kind: t.kind, last: t.opened, isNew: true, older: t.opened <= since, by: p ? (p.handle || p.first) : t.by, opened: t.opened,
       text: text.length > 300 ? text.slice(0, 299) + '…' : text, replies: [] };
   }).sort(function (a, b) { return b.last - a.last; });
+  var topicOf = {};
+  topics.forEach(function (t) { topicOf[t.id] = t; });
   replies.forEach(function (r) {
     var read = reads[r.topic] ? reads[r.topic].read : 0;
-    if (r.by === account.id || r.written <= since || r.written <= read) return;
+    if (r.written <= since || !replyNews_(account, topicOf[r.topic], r, read)) return;
     (byTopic[r.topic] = byTopic[r.topic] || []).push(r);
   });
   var olds = Object.keys(byTopic).map(function (id) {
@@ -613,7 +664,8 @@ function digestMail_(account, groups) {
   if (waiting) parts.push((waiting === 1 ? '1 topic' : waiting + ' topics') + ' not opened yet');
   if (n) parts.push((n === 1 ? '1 new reply' : n + ' new replies') + (fresh || waiting ? '' : ' in ' + (groups.length === 1 ? '1 topic' : groups.length + ' topics')));
   var subject = 'HABO Forum: ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]);
-  var head = fresh || waiting ? 'New in the HABO Forum: topics you haven\'t opened, then new replies by others in topics you haven\'t read since.' : 'New replies in the HABO Forum, by others, in topics you haven\'t read since.';
+  // Not "by others" since S7-P26 (|Q1031 (a)): what you add to your own report from Your reports comes too.
+  var head = fresh || waiting ? 'New in the HABO Forum: topics you haven\'t opened, then new replies in topics you haven\'t read since.' : 'New replies in the HABO Forum, in topics you haven\'t read since.';
   var kindOf = function (g) { return (g.kind || 'topic').toLowerCase(); };
   var topicLine = function (g) { return !g.isNew ? '' : (g.older ? kindOf(g).charAt(0).toUpperCase() + kindOf(g).slice(1) : 'New ' + kindOf(g)) + ' by ' + g.by + ', ' + when(g.opened) + ': ' + g.text; };
   var tagOf = function (g) { return (g.older ? 'not opened yet' : 'new topic') + (g.replies.length ? ', ' + g.replies.length + ' new ' + (g.replies.length === 1 ? 'reply' : 'replies') : ''); };
