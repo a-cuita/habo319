@@ -129,7 +129,11 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 
 /* Signature pad. */
 .sig-box { position: relative; }
-.sig-pad { display: block; width: 100%; height: 160px; border: 1.5px dashed var(--border-hi); border-radius: var(--radius-sm); background: #fff; touch-action: none; cursor: crosshair; }
+/* It looks like the place to sign on a paper form (Dec 12, |C1369: a swipe meant to scroll kept signing it):
+   pale yellow, with an X and a line. Only the ink is saved: the X and the line are the page's, not the picture's. */
+.sig-pad { display: block; width: 100%; height: 160px; border: 1.5px solid #d4b106; border-radius: var(--radius-sm); background: #fffbe0; touch-action: none; cursor: crosshair; }
+.sig-x { position: absolute; left: 16px; bottom: 26px; font-size: 1.5rem; font-weight: 700; color: #a8870a; pointer-events: none; }
+.sig-line { position: absolute; left: 40px; right: 18px; bottom: 32px; border-bottom: 2px solid #c9a227; pointer-events: none; }
 .sig-clear { position: absolute; top: 4px; right: 6px; font-size: 0.85rem; }
 
 /* Admin tools on the public site: full screen. */
