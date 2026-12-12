@@ -69,14 +69,14 @@ body { max-width: 480px; margin: 0 auto; padding: 24px 18px 40px; }
    screen; the right one scrolls when the form is open. */
 body.kiosk { max-width: 1180px; padding: 20px 24px; }
 body.kiosk .brand { margin-bottom: 14px; }
-.kiosk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: calc(100vh - 150px); min-height: 560px; }
+.kiosk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 560px; }
 .kiosk-left { display: flex; flex-direction: column; min-height: 0; }
 .kiosk-left .event-card { flex-shrink: 0; }
 .kiosk-banner { flex: 1; min-height: 220px; padding: 0; overflow: hidden; position: relative; margin-bottom: 0; }
 .kiosk-banner .rot-slide { position: absolute; inset: 0; }
 .kiosk-banner .bn-dots { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; }
 .kiosk-banner .bn-dots span { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }
-.kiosk-right { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.kiosk-right { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .kiosk-qr { text-align: center; }
 .kiosk-qr #ci-qr { width: min(100%, 52vh, 440px); margin: 4px auto 12px; }
 .kiosk-qr #ci-qr svg { display: block; width: 100%; height: auto; }
@@ -89,7 +89,12 @@ body.kiosk .brand { margin-bottom: 14px; }
    and a bar at the foot that says what to do next while Check in is out of sight. */
 body.kiosk .waiver-text { max-height: none; overflow: visible; }
 .kiosk-back { display: block; margin: 0 0 8px; padding: 8px 0; font-size: 1rem; font-weight: 700; color: var(--primary); text-decoration: none; }
+/* The page fits the screen as the iPad shows it (dvh), and the right side keeps its swipes to itself
+   (overscroll-behavior), so reaching its end doesn't hand the swipe to the page (Dec 12, |C1360: it
+   seemed stuck at the bottom). The bar keeps its place when it's out of sight, so the form's length
+   never changes mid-swipe. */
 .kiosk-step { position: sticky; bottom: 0; padding: 14px 0 4px; background: linear-gradient(rgba(242, 242, 247, 0), var(--bg) 35%); }
+.kiosk-step.is-off { visibility: hidden; pointer-events: none; }
 .kiosk-step .btn { background: var(--accent); color: #fff; font-size: 1.1rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
 @media (max-width: 800px) {
   .kiosk-grid { grid-template-columns: 1fr; height: auto; min-height: 0; }
