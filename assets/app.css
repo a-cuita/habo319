@@ -68,8 +68,9 @@ body { max-width: 480px; margin: 0 auto; padding: 24px 18px 40px; }
    the right, with the sign-in form opening below it. Both columns fit the
    screen; the right one scrolls when the form is open. */
 body.kiosk { max-width: 1180px; padding: 20px 24px; }
-body.kiosk .brand { margin-bottom: 14px; }
-.kiosk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 560px; }
+/* No "Volunteer Check-in" header on the iPad (your Dec 12 note): its room goes to the cards and the form. */
+body.kiosk .brand { display: none; }
+.kiosk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: calc(100vh - 96px); height: calc(100dvh - 96px); min-height: 560px; }
 .kiosk-left { display: flex; flex-direction: column; min-height: 0; }
 .kiosk-left .event-card { flex-shrink: 0; }
 .kiosk-banner { flex: 1; min-height: 220px; padding: 0; overflow: hidden; position: relative; margin-bottom: 0; }

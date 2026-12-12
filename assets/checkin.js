@@ -167,7 +167,7 @@ window.CheckIn = { start: function () {
   function field(id, label, autocomplete, value, type) {
     return '<div class="ig"><label for="' + id + '">' + esc(label) + '</label>' +
       '<input id="' + id + '" type="' + (type || 'text') + '" autocomplete="' + (kiosk ? 'off' : autocomplete) + '" value="' + esc(value || '') + '"' +
-      (type === 'tel' ? ' inputmode="tel"' : '') + '></div>';
+      (type === 'tel' ? ' inputmode="tel"' : '') + (kiosk ? ' enterkeyhint="next"' : '') + '></div>';
   }
 
   function renderForm() {
@@ -323,6 +323,29 @@ window.CheckIn = { start: function () {
       if (to.tagName === 'INPUT') to.focus({ preventScroll: true });   // the name step: straight to typing
     });
     if (!watchSteps.bound) { window.addEventListener('resize', updateStep); watchSteps.bound = true; }
+    // The keyboard (Dec 12, |S9-P29): its return key goes to the next empty box, not Check in; once the name
+    // and an email or phone are in, it closes the keyboard and brings the next step into view.
+    var boxes = ['ci-first', 'ci-last', 'ci-email', 'ci-phone'];
+    var named = function () { var v = function (id) { return document.getElementById(id).value.trim(); }; return v('ci-first') && v('ci-last') && (v('ci-email') || v('ci-phone')); };
+    var hints = function () { var k = named() ? 'done' : 'next'; boxes.forEach(function (id) { document.getElementById(id).enterKeyHint = k; }); };
+    form.addEventListener('input', hints);
+    form.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || boxes.indexOf(e.target.id) === -1) return;
+      e.preventDefault();
+      if (named()) {
+        e.target.blur();
+        setTimeout(function () { updateStep(); var to = updateStep.target; if (to && to.tagName !== 'INPUT') to.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 350);
+        return;
+      }
+      var at = boxes.indexOf(e.target.id), order = boxes.slice(at + 1).concat(boxes.slice(0, at));
+      var next = order.map(function (id) { return document.getElementById(id); }).filter(function (el) { return !el.value.trim() && !(el.id === 'ci-phone' && document.getElementById('ci-email').value.trim()); })[0];
+      if (next) next.focus();
+    });
+    // When the keyboard closes, the iPad can leave the page itself pushed up: put it back.
+    form.addEventListener('focusout', function () {
+      setTimeout(function () { if (boxes.indexOf((document.activeElement || {}).id) === -1) { window.scrollTo(0, 0); updateStep(); } }, 150);
+    });
+    hints();
     updateStep();
   }
   function updateStep() {
@@ -372,6 +395,7 @@ window.CheckIn = { start: function () {
         return '<span class="' + (k === i ? 'on' : '') + '"></span>';
       }).join('') + '</div>' : '';
       box.innerHTML = '<div class="rot-slide">' + draw(items[i]) + '</div>' + dots;
+      if (timer === 'banner') fitCard(box);
       var video = items[i].layout === 'video' && items[i].video;
       if (items.length > 1) {
         timers[timer] = setTimeout(next, video ? (video.kind === 'drive' ? video.seconds : 15 * 60) * 1000 : event.banner.seconds * 1000);
@@ -379,6 +403,22 @@ window.CheckIn = { start: function () {
       if (video && video.kind === 'youtube') onVideoEnd(box, items.length > 1 ? next : null);
     };
     paint();
+  }
+
+  // A card whose words don't fit its box has them made smaller until they do, down to 70% at most
+  // (Dec 12, 2026: on Sam's iPad a long card was cut off, top and bottom).
+  function fitCard(box) {
+    var body = box.querySelector('.bv-body');
+    if (!body) return;
+    var parts = [].slice.call(body.querySelectorAll('.bv-title, .bv-text'));
+    parts.forEach(function (p) { p.style.fontSize = ''; p.dataset.base = parseFloat(getComputedStyle(p).fontSize); });
+    for (var k = 0.95; k >= 0.7 && body.scrollHeight > body.clientHeight + 1; k -= 0.05) {
+      parts.forEach(function (p) { p.style.fontSize = (p.dataset.base * k).toFixed(1) + 'px'; });
+    }
+    if (!fitCard.bound) {
+      fitCard.bound = true;
+      window.addEventListener('resize', function () { var b = document.getElementById('ci-banner'); if (b) fitCard(b); });
+    }
   }
 
   // When the YouTube video in this box ends: the next card, or, when it's the
