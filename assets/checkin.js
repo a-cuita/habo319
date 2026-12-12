@@ -157,6 +157,7 @@ window.CheckIn = { start: function () {
       waivers +
       (event.waivers.length ? '<section class="card" id="ci-sig-card"><div class="ig"><label>Sign here with your finger</label>' +
         '<div class="sig-box"><canvas id="ci-sig" class="sig-pad" aria-label="Signature box"></canvas>' +
+        '<span class="sig-x" aria-hidden="true">X</span><span class="sig-line" aria-hidden="true"></span>' +
         '<button type="button" class="link-btn sig-clear" id="ci-sig-clear">Clear</button></div>' +
         '<p class="muted small">Your signature applies to the waivers above.</p></div></section>' : '') +
       '<button class="btn btn-accent" type="submit" id="ci-submit"' + (preview ? ' disabled' : '') + '>Check in</button>' +
