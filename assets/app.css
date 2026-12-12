@@ -85,6 +85,12 @@ body.kiosk .brand { margin-bottom: 14px; }
 .kiosk-toggle { font-size: 1.1rem; }
 .kiosk-toggle[aria-expanded="true"] { background: var(--primary-dim); color: var(--primary); }
 .kiosk-manual { padding-top: 2px; }
+/* The sign-in form on the iPad (Dec 12, 2026): one scroll, not two, with the waiver's words in full,
+   and a bar at the foot that says what to do next while Check in is out of sight. */
+body.kiosk .waiver-text { max-height: none; overflow: visible; }
+.kiosk-back { display: block; margin: 0 0 8px; padding: 8px 0; font-size: 1rem; font-weight: 700; color: var(--primary); text-decoration: none; }
+.kiosk-step { position: sticky; bottom: 0; padding: 14px 0 4px; background: linear-gradient(rgba(242, 242, 247, 0), var(--bg) 35%); }
+.kiosk-step .btn { background: var(--accent); color: #fff; font-size: 1.1rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
 @media (max-width: 800px) {
   .kiosk-grid { grid-template-columns: 1fr; height: auto; min-height: 0; }
   .kiosk-banner { flex: none; height: 360px; }
