@@ -178,7 +178,7 @@ window.CheckIn = { start: function () {
       // sign-in form takes the right side, open from the start.
       var qrOn = event.qrOnIpad !== false;
       // What to do next, at the foot of the right side while there's more below (Dec 12, 2026).
-      var stepBar = '<div class="kiosk-step" id="ci-step" hidden><button type="button" class="btn" id="ci-step-btn"></button></div>';
+      var stepBar = '<div class="kiosk-step is-off" id="ci-step" aria-hidden="true"><button type="button" class="btn" id="ci-step-btn" tabindex="-1"></button></div>';
       var right = qrOn
         ? '<section class="card kiosk-qr"><div id="ci-qr"></div>' +
             '<p class="kiosk-scan">Scan QR code to check in</p>' +
@@ -318,7 +318,9 @@ window.CheckIn = { start: function () {
     form.addEventListener('pointerup', updateStep);
     document.getElementById('ci-step-btn').addEventListener('click', function () {
       var to = updateStep.target;
-      if (to) to.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!to) return;
+      to.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (to.tagName === 'INPUT') to.focus({ preventScroll: true });   // the name step: straight to typing
     });
     if (!watchSteps.bound) { window.addEventListener('resize', updateStep); watchSteps.bound = true; }
     updateStep();
@@ -330,12 +332,18 @@ window.CheckIn = { start: function () {
     var submitBtn = document.getElementById('ci-submit');
     if (!bar || !box || !panel || !submitBtn) return;
     var view = box.getBoundingClientRect();
-    if (panel.hidden || submitBtn.getBoundingClientRect().bottom <= view.bottom + 1) { bar.hidden = true; return; }
-    var steps = event.waivers.map(function (w) {
+    var off = function (yes) { bar.classList.toggle('is-off', yes); bar.setAttribute('aria-hidden', String(yes)); document.getElementById('ci-step-btn').tabIndex = yes ? -1 : 0; };
+    if (panel.hidden || submitBtn.getBoundingClientRect().bottom <= view.bottom + 1) { off(true); return; }
+    // First, the name and an email or phone (|C1361): until then, the bar asks for them.
+    var val = function (id) { var e = document.getElementById(id); return e && e.value.trim() ? e : null; };
+    var named = val('ci-first') && val('ci-last') && (val('ci-email') || val('ci-phone'));
+    var firstEmpty = ['ci-first', 'ci-last', 'ci-email'].map(function (id) { return document.getElementById(id); }).filter(function (e) { return e && !e.value.trim(); })[0];
+    var steps = [{ el: firstEmpty || document.getElementById('ci-first'), done: !!named, say: 'Enter your name and email OR phone number' }];
+    steps = steps.concat(event.waivers.map(function (w) {
       var card = panel.querySelector('.waiver[data-w="' + w.id.replace(/"/g, '') + '"]');
       return { el: card && (card.querySelector('.choice-row') || card), done: !!panel.querySelector('input[name="w-' + w.id + '"]:checked'),
         say: w.type === 'Optional' ? 'Next: ' + w.title + ' (optional)' : 'Next: agree to the ' + w.title };
-    });
+    }));
     var sigCard = document.getElementById('ci-sig-card');
     if (sigCard) steps.push({ el: sigCard, done: !!(sig && sig.ink > 40), say: 'Next: sign' });
     // The first one not done, in order; the arrow says where it is: below, above, or on screen.
@@ -344,7 +352,7 @@ window.CheckIn = { start: function () {
     var arrow = at.top > view.bottom - 70 ? '↓ ' : at.bottom < view.top ? '↑ ' : '';
     updateStep.target = to;
     document.getElementById('ci-step-btn').textContent = arrow + (next ? next.say : 'Check in');
-    bar.hidden = false;
+    off(false);
   }
 
   /* ── iPad: rotating hosts and banner cards ── */
