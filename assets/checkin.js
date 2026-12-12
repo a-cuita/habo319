@@ -139,7 +139,7 @@ window.CheckIn = { start: function () {
         ? '<label class="choice-row"><input type="radio" name="w-' + esc(w.id) + '" value="agree"> I agree</label>' +
           '<label class="choice-row"><input type="radio" name="w-' + esc(w.id) + '" value="decline"> No thanks</label>'
         : '<label class="choice-row"><input type="checkbox" name="w-' + esc(w.id) + '" value="agree"> I agree</label>';
-      return '<section class="card waiver"><h3>' + esc(w.title) + (w.type === 'Optional' ? ' <span class="muted">(optional)</span>' : '') + '</h3>' +
+      return '<section class="card waiver" data-w="' + esc(w.id) + '"><h3>' + esc(w.title) + (w.type === 'Optional' ? ' <span class="muted">(optional)</span>' : '') + '</h3>' +
         '<div class="waiver-text">' + esc(w.text) + '</div>' + controls + '</section>';
     }).join('');
     return '<form id="ci-form" novalidate>' +
@@ -155,11 +155,11 @@ window.CheckIn = { start: function () {
         '<p class="muted small">Email or phone, at least one, so we can recognize you next time.</p>' +
       '</section>' +
       waivers +
-      (event.waivers.length ? '<section class="card"><div class="ig"><label>Sign here with your finger</label>' +
+      (event.waivers.length ? '<section class="card" id="ci-sig-card"><div class="ig"><label>Sign here with your finger</label>' +
         '<div class="sig-box"><canvas id="ci-sig" class="sig-pad" aria-label="Signature box"></canvas>' +
         '<button type="button" class="link-btn sig-clear" id="ci-sig-clear">Clear</button></div>' +
         '<p class="muted small">Your signature applies to the waivers above.</p></div></section>' : '') +
-      '<button class="btn btn-accent" type="submit"' + (preview ? ' disabled' : '') + '>Check in</button>' +
+      '<button class="btn btn-accent" type="submit" id="ci-submit"' + (preview ? ' disabled' : '') + '>Check in</button>' +
       '<p class="err" id="ci-err" role="alert"></p>' +
       '</form>';
   }
@@ -177,6 +177,8 @@ window.CheckIn = { start: function () {
       // The event's iPad QR code turned off (admin tools, the event): the
       // sign-in form takes the right side, open from the start.
       var qrOn = event.qrOnIpad !== false;
+      // What to do next, at the foot of the right side while there's more below (Dec 12, 2026).
+      var stepBar = '<div class="kiosk-step" id="ci-step" hidden><button type="button" class="btn" id="ci-step-btn"></button></div>';
       var right = qrOn
         ? '<section class="card kiosk-qr"><div id="ci-qr"></div>' +
             '<p class="kiosk-scan">Scan QR code to check in</p>' +
@@ -184,8 +186,9 @@ window.CheckIn = { start: function () {
             '<button type="button" class="btn btn-primary kiosk-toggle" id="ci-manual-toggle" aria-expanded="false" aria-controls="ci-manual">' +
               'Tap here to sign-in on this device</button>' +
           '</section>' +
-          '<div class="kiosk-manual" id="ci-manual" hidden>' + formHtml() + '</div>'
-        : '<div class="kiosk-manual kiosk-form-only" id="ci-manual">' + formHtml() + '</div>';
+          '<div class="kiosk-manual" id="ci-manual" hidden>' +
+            '<button type="button" class="link-btn kiosk-back" id="ci-back">← Back to the QR code</button>' + formHtml() + stepBar + '</div>'
+        : '<div class="kiosk-manual kiosk-form-only" id="ci-manual">' + formHtml() + stepBar + '</div>';
       show('form', '<div class="kiosk-grid">' +
         '<div class="kiosk-left">' + eventHeader(hosts) + cards + '</div>' +
         '<div class="kiosk-right" id="ci-right">' + right + '</div>' +
@@ -195,9 +198,11 @@ window.CheckIn = { start: function () {
       if (qrOn) {
         drawQr();
         document.getElementById('ci-manual-toggle').addEventListener('click', toggleManual);
+        document.getElementById('ci-back').addEventListener('click', toggleManual);
       } else {
         setupSignature();
       }
+      watchSteps();
     } else {
       show('form', eventHeader() + formHtml(), true);
       setupSignature();
@@ -282,17 +287,64 @@ window.CheckIn = { start: function () {
     });
   }
 
-  /* ── iPad: sign-in form below the QR code ── */
+  /* ── iPad: the sign-in form, in place of the QR code ── */
 
+  // "Tap here to sign-in on this device" puts the QR code away, so the form has the whole right side;
+  // "Back to the QR code" brings it back (Dec 12, 2026: on Sam's iPad, the form below the QR code,
+  // with a waiver in its own scroll box, left people unsure what to do after filling in their name).
   function toggleManual() {
     var panel = document.getElementById('ci-manual');
     var button = document.getElementById('ci-manual-toggle');
+    var qr = document.querySelector('.kiosk-qr');
     panel.hidden = !panel.hidden;
+    if (qr) qr.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
+    document.getElementById('ci-right').scrollTop = 0;
+    updateStep();
     if (panel.hidden) return;
     if (!sig) setupSignature();   // the signature box can only be measured once it's showing
-    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     document.getElementById('ci-first').focus({ preventScroll: true });
+  }
+
+  // The bar at the foot of the right side: while Check in is out of sight, it names the next thing
+  // to do below (agree to a waiver, sign, Check in), and a tap scrolls to it.
+  function watchSteps() {
+    var box = document.getElementById('ci-right');
+    var form = document.getElementById('ci-form');
+    if (!box || !form) return;
+    box.addEventListener('scroll', updateStep, { passive: true });
+    form.addEventListener('change', updateStep);
+    form.addEventListener('input', updateStep);
+    form.addEventListener('pointerup', updateStep);
+    document.getElementById('ci-step-btn').addEventListener('click', function () {
+      var to = updateStep.target;
+      if (to) to.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    if (!watchSteps.bound) { window.addEventListener('resize', updateStep); watchSteps.bound = true; }
+    updateStep();
+  }
+  function updateStep() {
+    var bar = document.getElementById('ci-step');
+    var box = document.getElementById('ci-right');
+    var panel = document.getElementById('ci-manual');
+    var submitBtn = document.getElementById('ci-submit');
+    if (!bar || !box || !panel || !submitBtn) return;
+    var view = box.getBoundingClientRect();
+    if (panel.hidden || submitBtn.getBoundingClientRect().bottom <= view.bottom + 1) { bar.hidden = true; return; }
+    var steps = event.waivers.map(function (w) {
+      var card = panel.querySelector('.waiver[data-w="' + w.id.replace(/"/g, '') + '"]');
+      return { el: card && (card.querySelector('.choice-row') || card), done: !!panel.querySelector('input[name="w-' + w.id + '"]:checked'),
+        say: w.type === 'Optional' ? 'Next: ' + w.title + ' (optional)' : 'Next: agree to the ' + w.title };
+    });
+    var sigCard = document.getElementById('ci-sig-card');
+    if (sigCard) steps.push({ el: sigCard, done: !!(sig && sig.ink > 40), say: 'Next: sign' });
+    // The first one not done, in order; the arrow says where it is: below, above, or on screen.
+    var next = steps.filter(function (s) { return s.el && !s.done; })[0];
+    var to = next ? next.el : submitBtn, at = to.getBoundingClientRect();
+    var arrow = at.top > view.bottom - 70 ? '↓ ' : at.bottom < view.top ? '↑ ' : '';
+    updateStep.target = to;
+    document.getElementById('ci-step-btn').textContent = arrow + (next ? next.say : 'Check in');
+    bar.hidden = false;
   }
 
   /* ── iPad: rotating hosts and banner cards ── */
