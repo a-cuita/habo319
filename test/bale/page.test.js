@@ -71,6 +71,16 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   check('nothing runs off the side', await wide(pg) <= 390, await wide(pg));
   await shot(pg, '2-garden');
 
+  // A bale added over time, at the end of row 1 (|Q1115 (a)).
+  await pg.click('#add-open');
+  check('adding a bale offers each row, or a new row', (await pg.locator('#add-row option').allTextContents()).join('|') === 'At the end of row 1 (2 bales)|At the end of row 2 (2 bales)|In a new row', await pg.locator('#add-row option').allTextContents());
+  await pg.selectOption('#add-row', '1');
+  await pg.click('#add-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelectorAll('#diagram .bg-cell').length === 5);
+  const b5 = await pg.locator('#diagram .bg-cell >> nth=2').evaluate(e => [e.textContent, e.style.gridRow, e.style.gridColumn]);
+  check('Bale 5 sits at the end of row 1', /Bale 5/.test(b5[0]) && b5[1].startsWith('1') && b5[2].startsWith('3'), b5);
+  check('the row of three still fits the phone', await wide(pg) <= 390, await wide(pg));
+
   // Bale 1: organic, earthworm castings. Today is day 7.
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.waitForSelector('#v-bale:not([hidden])');
@@ -94,13 +104,29 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   await pg.locator('#bale-top').scrollIntoViewIfNeeded();
   const top = await pg.locator('#bale-top svg').boundingBox();
   await pg.mouse.click(top.x + top.width * 0.25, top.y + top.height * 0.5);
-  check('a tap opens the planting form, with the spot', await visible(pg, 'plant-form') && (await pg.textContent('#plant-where')).includes('% along'), await pg.textContent('#plant-where'));
+  check('a tap opens the planting form, with the spot', await visible(pg, 'plant-form') && (await pg.textContent('#plant-where')).includes('on the top: 24% across, 50% down'), await pg.textContent('#plant-where'));
   await pg.fill('#p-what', 'Roma tomato');
   await pg.click('#plant-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
   check('the planting is listed, and drawn as dot 1', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato') && await pg.locator('#bale-top text.bg-dot-n').count() === 1, '');
-  const spot = g.__run('load').data.plantings[0];
-  check('its spot is kept: a quarter along, halfway across', Math.abs(spot.along - 0.25) < 0.03 && Math.abs(spot.across - 0.5) < 0.05, spot);
+  // Turning the bale to plant on a side (|Q1114 (a)).
+  await pg.click('[data-face="Front side"]');
+  check('the front side is drawn for tapping, in proportion', (await pg.getAttribute('#bale-top svg', 'viewBox')) === '0 0 360 180' && await pg.locator('#bale-top text.bg-dot-n').count() === 0, await pg.getAttribute('#bale-top svg', 'viewBox'));
+  await pg.locator('#bale-top').scrollIntoViewIfNeeded();
+  const front = await pg.locator('#bale-top svg').boundingBox();
+  await pg.mouse.click(front.x + front.width * 0.6, front.y + front.height * 0.4);
+  check('a tap on the side says so', (await pg.textContent('#plant-where')).includes('on the front side'), await pg.textContent('#plant-where'));
+  await pg.fill('#p-what', 'Marigold');
+  await pg.click('#plant-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 2);
+  check('the side planting is listed with its face, and drawn as dot 2 on that face', (await pg.textContent('#bale-plantings')).includes('2. Marigold · Front side') && (await pg.textContent('#bale-top text.bg-dot-n')) === '2', await pg.textContent('#bale-plantings'));
+  await pg.click('[data-face="Left end"]');
+  check('an end is drawn narrower, in proportion', (await pg.getAttribute('#bale-top svg', 'viewBox')) === '0 0 140 180' && (await pg.getAttribute('#bale-top', 'class')).includes('is-end'), '');
+  await pg.click('[data-face="Top"]');
+  await shot(pg, '3b-faces');
+  const spot = g.__run('load').data.plantings.find(p => p.what === 'Roma tomato');
+  check('its spot is kept: a quarter along, halfway across, on the top', Math.abs(spot.along - 0.25) < 0.03 && Math.abs(spot.across - 0.5) < 0.05 && spot.face === 'Top', spot);
+  check('the side planting kept its face', g.__run('load').data.plantings.find(p => p.what === 'Marigold').face === 'Front side', '');
 
   // A note on the bale.
   await pg.fill('#n-text', 'Smells earthy.');
@@ -117,6 +143,22 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   await pg.waitForFunction(() => document.querySelector('#cond-today').textContent.includes('Day 5'));
   check('its own start: day 5, traditional, ½ cup', (await pg.textContent('#cond-today')).includes('Fertilizer: ½ cup · Water (warm is best)'), await pg.textContent('#cond-today'));
   check('traditional plants on day 12', await pg.locator('#cond-days li').count() === 12 && (await pg.textContent('#cond-days li >> nth=11')).includes('Plant today'), '');
+
+  // Its details (|Q1116), and a detail added as you go, keeping what's typed.
+  check('the bale asks where it came from, its cost and its watering', (await pg.locator('#b-details label').allTextContents()).join('|') === 'Came from|Cost ($)|Watering', await pg.locator('#b-details label').allTextContents());
+  await pg.fill('[data-detail="Came from"]', 'Hwy 31 farm');
+  await pg.fill('[data-detail="Cost"]', '7.50');
+  await pg.click('#bale-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelector('#bale-sub').textContent.includes('Came from'));
+  check('the details show under its name', (await pg.textContent('#bale-sub')).includes('Came from: Hwy 31 farm · Cost: $7.50'), await pg.textContent('#bale-sub'));
+  await pg.fill('[data-detail="Watering"]', 'by hand');
+  await pg.click('#field-open');
+  await pg.fill('#f-name', 'Bale size');
+  await pg.click('#field-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelectorAll('#b-details [data-detail]').length === 4);
+  check('a new detail is added for every bale', (await pg.locator('#b-details label >> nth=3').textContent()) === 'Bale size' && g.__run('load').data.fields.length === 4, '');
+  check('what was typed but not saved is kept', (await pg.inputValue('[data-detail="Watering"]')) === 'by hand', await pg.inputValue('[data-detail="Watering"]'));
+  await shot(pg, '3c-details');
 
   // Ticking off today, from the garden.
   await pg.click('#v-bale [data-back]');
@@ -141,7 +183,7 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   check('four readings saved in a row', g.__run('load').data.readings.length === 4, g.__run('load').data.readings.length);
   check('each to the next bale in turn', g.__run('load').data.readings.map(r => r.temp).join() === '118,121,99.5,95', g.__run('load').data.readings.map(r => r.temp));
   check('the date and time stay; the temperature clears', (await pg.inputValue('#e-day')) === '2026-12-15' && (await pg.inputValue('#e-time')) === '09:00' && (await pg.inputValue('#e-temp')) === '', '');
-  check('back round to the first bale', (await pg.getAttribute('[data-entry] >> nth=0', 'aria-pressed')) === 'true', '');
+  check('the fifth bale is picked next', (await pg.getAttribute('[data-entry] >> nth=4', 'aria-pressed')) === 'true', await pg.locator('[data-entry][aria-pressed="true"]').textContent());
   check('the temperature box is ready for the next', await pg.evaluate(() => document.activeElement.id) === 'e-temp', await pg.evaluate(() => document.activeElement.id));
   const card = await pg.locator('#entry-form').boundingBox(), time = await pg.locator('#e-time').boundingBox();
   check('the time box stays inside its card', time.x + time.width <= card.x + card.width + 0.5, [time, card]);
@@ -169,10 +211,10 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   await pg.click('#go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   const log = await pg.locator('#log-list li').allTextContents();
-  check('the log lists readings, the planting, the note and the tick', log.length === 7, log);
+  check('the log lists readings, the plantings, the note and the tick', log.length === 8, log);
   check('newest first', /Note/.test(log[0]) && /Reading/.test(log[log.length - 1]), log);
   await pg.click('#log-list [data-remove="readingRemove"] >> nth=0');
-  await pg.waitForFunction(() => document.querySelectorAll('#log-list li').length === 6);
+  await pg.waitForFunction(() => document.querySelectorAll('#log-list li').length === 7);
   check('a removed reading leaves the log', g.__run('load').data.readings.length === 3, '');
   check('the log fits the phone', await wide(pg) <= 390, await wide(pg));
   await shot(pg, '6-log');
@@ -182,7 +224,7 @@ const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
   // The public site, connected: the same garden, through POST.
   ({ pg, errs, ctx } = await open(b, { connected: true }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('public page, connected: the same garden', (await pg.textContent('#garden-name')) === 'ASU greenhouse' && await pg.locator('#diagram .bg-cell').count() === 4, '');
+  check('public page, connected: the same garden', (await pg.textContent('#garden-name')) === 'ASU greenhouse' && await pg.locator('#diagram .bg-cell').count() === 5, '');
   check('no errors on the public page', errs.length === 0, errs);
   await ctx.close();
 

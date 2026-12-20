@@ -20,12 +20,12 @@
 .bg-legend { margin-top: 6px; text-align: center; }
 
 /* The diagram: the garden's bales in their rows, each drawn at its stage. */
-.bg-diagram { display: grid; gap: 8px; }
+.bg-diagram { display: grid; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .bg-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 8px 6px 10px; border: 1.5px solid var(--border);
   border-radius: var(--radius-sm); background: linear-gradient(#fffdf6, #f7efd9); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
 .bg-cell:active { transform: scale(0.98); }
 .bg-cell:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
-.bg-cell .bg-art { width: 100%; max-width: 150px; height: auto; aspect-ratio: 520 / 400; }
+.bg-cell .bg-art { width: 100%; max-width: 150px; height: auto; aspect-ratio: 520 / 360; }
 .bg-cell strong { font-size: 0.95rem; line-height: 1.2; overflow-wrap: anywhere; }
 .bg-cell-line { font-size: 0.76rem; color: var(--text-dim); line-height: 1.25; overflow-wrap: anywhere; }
 .bg-cell-temp { font-size: 0.76rem; font-weight: 700; color: #b45309; }
@@ -77,7 +77,7 @@
 
 /* Setting up: the grid as it will stand */
 .bg-grid-preview { display: grid; gap: 6px; margin: 4px 0 14px; max-width: 280px; }
-.bg-grid-preview span { aspect-ratio: 520 / 400; border-radius: 8px; background: #f5d56e; border: 2px solid #55350f; }
+.bg-grid-preview span { aspect-ratio: 2 / 1; border-radius: 8px; background: #f5d56e; border: 2px solid #55350f; }
 
 /* Graphs */
 .bg-chart { display: block; width: 100%; height: auto; }
@@ -85,3 +85,12 @@
 .bg-axis { font-size: 11px; fill: var(--text-label); }
 .bg-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 0.82rem; }
 .bg-key span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+/* Round 2: bales added over time, faces to plant in, details */
+.bg-select { width: 100%; padding: 12px 14px; border: 1px solid var(--border-hi); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; background: var(--surface); color: var(--text); min-height: 50px; }
+#add-open { margin-top: 10px; }
+.bg-faces { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.bg-faces .choice { width: auto; margin: 0; padding: 8px 12px; font-size: 0.88rem; }
+.bg-top.is-end { max-width: 200px; margin-left: auto; margin-right: auto; }
+.bg-sub { font-size: 0.95rem; font-weight: 800; margin: 16px 0 8px; }
+.bg-details-line { margin-top: 2px; }

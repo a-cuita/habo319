@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener Class</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=2">
+<link rel="stylesheet" href="bale.css?v=3">
 </head>
 <body>
 
@@ -35,6 +35,7 @@
       <form id="setup-form" novalidate>
         <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="ASU greenhouse" autocomplete="off"></div>
         <div class="ig"><label for="g-place">Where it is</label><input id="g-place" maxlength="120" placeholder="Optional" autocomplete="off"></div>
+        <div id="setup-grid">
         <div class="row2">
           <div class="ig"><label for="g-rows">Rows</label><input id="g-rows" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
           <div class="ig"><label for="g-cols">Bales in a row</label><input id="g-cols" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
@@ -42,6 +43,8 @@
         <div class="ig"><label for="g-start">Conditioning starts</label><input id="g-start" type="date"></div>
         <p class="muted small">Each bale can have its own start date too, on its page.</p>
         <div class="bg-grid-preview" id="setup-preview" aria-hidden="true"></div>
+        <p class="muted small">You can add bales one at a time later, to a row or in a new row.</p>
+        </div>
         <p class="err" id="setup-err"></p>
         <button class="btn btn-primary" type="submit" id="setup-save">Save</button>
         <button class="btn btn-secondary" type="button" id="setup-cancel" hidden>Cancel</button>
@@ -61,6 +64,13 @@
       </div>
       <div class="bg-diagram" id="diagram"></div>
       <p class="muted small bg-legend">Tap a bale to open it.</p>
+      <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+      <form id="add-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="add-row">Where</label><select id="add-row" class="bg-select"></select></div>
+        <p class="err" id="add-err"></p>
+        <button class="btn btn-primary" type="submit">Add the bale</button>
+        <button class="btn btn-secondary" type="button" id="add-cancel">Cancel</button>
+      </form>
     </div>
     <div class="card">
       <h2>Today</h2>
@@ -111,8 +121,15 @@
 
     <div class="card">
       <h2>Plantings</h2>
-      <p class="muted small">Tap the bale where you planted something.</p>
-      <div class="bg-top" id="bale-top" role="button" tabindex="0" aria-label="The bale, from above: tap where you planted"></div>
+      <p class="muted small">Turn the bale to the face you planted in, then tap where.</p>
+      <div class="bg-faces" id="faces" role="group" aria-label="Face of the bale">
+        <button type="button" class="choice" data-face="Top" aria-pressed="true">Top</button>
+        <button type="button" class="choice" data-face="Front side" aria-pressed="false">Front side</button>
+        <button type="button" class="choice" data-face="Back side" aria-pressed="false">Back side</button>
+        <button type="button" class="choice" data-face="Left end" aria-pressed="false">Left end</button>
+        <button type="button" class="choice" data-face="Right end" aria-pressed="false">Right end</button>
+      </div>
+      <div class="bg-top" id="bale-top" role="button" tabindex="0" aria-label="The bale's face: tap where you planted"></div>
       <form id="plant-form" class="bg-inline" novalidate hidden>
         <p class="small" id="plant-where"></p>
         <div class="ig"><label for="p-what">What you planted</label><input id="p-what" maxlength="80" placeholder="e.g. Roma tomato" autocomplete="off"></div>
@@ -150,8 +167,19 @@
         <p class="muted small" id="b-start-hint"></p>
         <div class="ig"><label for="b-finished">Finished for the season</label><input id="b-finished" type="date"></div>
         <p class="muted small">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <h3 class="bg-sub">Details</h3>
+        <div id="b-details"></div>
         <p class="err" id="b-err"></p>
         <button class="btn btn-primary" type="submit">Save</button>
+      </form>
+      <button class="link-btn" type="button" id="field-open">Add a detail every bale keeps</button>
+      <form id="field-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="f-name">Detail</label><input id="f-name" maxlength="40" placeholder="e.g. Bale size" autocomplete="off"></div>
+        <div class="ig"><label for="f-kind">Kind</label>
+          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option></select></div>
+        <p class="err" id="f-err"></p>
+        <button class="btn btn-primary" type="submit">Add the detail</button>
+        <button class="btn btn-secondary" type="button" id="field-cancel">Cancel</button>
       </form>
     </div>
   </section>
@@ -191,7 +219,7 @@
 </main>
 
 <script src="config.js?v=1"></script>
-<script src="art.js?v=1"></script>
-<script src="bale.js?v=2"></script>
+<script src="art.js?v=2"></script>
+<script src="bale.js?v=3"></script>
 </body>
 </html>

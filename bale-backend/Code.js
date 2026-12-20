@@ -42,8 +42,17 @@ var TABS = {
   steps: { name: 'Steps', head: ['Bale ID', 'Day', 'Done', 'At', 'Note'], text: ['At'] },
   readings: { name: 'Readings', head: ['Reading ID', 'Bale ID', 'Taken', 'Temperature (°F)', 'Note', 'Added', 'Removed'],
     text: ['Taken', 'Added', 'Removed'] },
-  plantings: { name: 'Plantings', head: ['Planting ID', 'Bale ID', 'What', 'Planted', 'Along', 'Across', 'Note', 'Added', 'Removed'],
-    text: ['Planted', 'Added', 'Removed'] },
+  // A planting at a spot on one face of a bale (|Q1114 (a)): Along and Across run 0 to 1 over that face.
+  plantings: { name: 'Plantings', head: ['Planting ID', 'Bale ID', 'What', 'Planted', 'Along', 'Across', 'Note', 'Added', 'Removed', 'Face'],
+    text: ['Planted', 'Added', 'Removed', 'Face'] },
+  // The details each bale keeps, beyond its fertilizer and dates (|Q1116): one row for each, and a
+  // column of the same name in Bales. More can be added from the page, or here by hand with its column.
+  fields: { name: 'Bale fields', head: ['Field', 'Kind', 'Order'], text: ['Field', 'Kind'],
+    seed: [
+      ['Came from', 'Text', 1],
+      ['Cost', 'Money', 2],
+      ['Watering', 'Text', 3]
+    ] },
   notes: { name: 'Notes', head: ['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed'], text: ['At', 'Added', 'Removed'] },
   settings: { name: 'Settings', head: ['Setting', 'Value'],
     seed: [
@@ -54,7 +63,10 @@ var TABS = {
 };
 
 var FERTILIZERS = ['Traditional', 'Organic'];
-var MAX_GRID = 12;   // rows or columns in one garden
+var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
+var KINDS = ['Text', 'Number', 'Money', 'Date'];
+var MAX_GRID = 12;   // rows or bales in a row, when a garden is first set up
+var MAX_PLACE = 60;  // rows, or bales in one row, as bales are added over time
 
 /* ── The web app ── */
 
@@ -112,6 +124,8 @@ function actions_() {
     load: load_,
     gardenSave: gardenSave_,
     baleSave: baleSave_,
+    baleAdd: baleAdd_,
+    fieldAdd: fieldAdd_,
     stepSet: stepSet_,
     readingAdd: readingAdd_,
     readingRemove: function (req) { return remove_('readings', 'Reading ID', req.id); },
@@ -168,6 +182,15 @@ function ensureSchema_() {
       }
     });
   });
+}
+
+// Adds a column to a tab's header if it isn't there yet; a text column is kept as plain text.
+function ensureCol_(key, name, asText) {
+  var sh = sheet_(key);
+  var head = header_(sh);
+  if (head.indexOf(name) !== -1) return;
+  sh.getRange(1, head.length + 1).setValue(name);
+  if (asText) sh.getRange(1, head.length + 1, sh.getMaxRows(), 1).setNumberFormat('@');
 }
 
 function header_(sh) {
@@ -266,13 +289,17 @@ function load_() {
   var live = function (r) { return !r.Removed; };
   var settings = {};
   rows_('settings').forEach(function (r) { settings[r.Setting] = r.Value; });
+  var fields = fields_();
   return {
+    fields: fields,
     gardens: rows_('gardens').map(function (r) {
       return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1, start: r['Start date'] };
     }),
     bales: rows_('bales').map(function (r) {
+      var details = {};
+      fields.forEach(function (f) { details[f.name] = r[f.name] === undefined ? '' : r[f.name]; });
       return { id: r['Bale ID'], garden: r['Garden ID'], name: r.Name, row: Number(r.Row), col: Number(r.Column),
-        fertilizer: r.Fertilizer, fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished };
+        fertilizer: r.Fertilizer, fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details };
     }),
     schedule: rows_('schedule').map(function (r) {
       return { day: Number(r.Day), Traditional: String(r.Traditional), Organic: String(r.Organic), water: String(r.Water) };
@@ -288,7 +315,8 @@ function load_() {
       return { id: r['Reading ID'], bale: r['Bale ID'], taken: r.Taken, temp: Number(r['Temperature (°F)']), note: r.Note };
     }),
     plantings: rows_('plantings').filter(live).map(function (r) {
-      return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note };
+      return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note,
+        face: FACES.indexOf(r.Face) === -1 ? 'Top' : r.Face };
     }),
     notes: rows_('notes').filter(live).map(function (r) {
       return { id: r['Note ID'], garden: r['Garden ID'], bale: r['Bale ID'], at: r.At, text: r.Text };
@@ -296,41 +324,51 @@ function load_() {
   };
 }
 
-// A garden: its name, place, grid and start date. A new garden gets a bale for
-// each place in its grid; a grid made larger later gets bales for the new
-// places. A grid is never made smaller here, so no bale is ever lost.
+// A garden: its name, place and start date. A new garden is set up with a bale
+// for each place in its rows; after that, bales are added one at a time
+// (baleAdd), so a garden can grow to a lot of bales over time (|Q1113, |Q1115).
 function gardenSave_(req) {
   var g = req.garden || {};
   var name = text_(g.name, 80, 'The garden\'s name');
   if (!name) throw new Error('Give the garden a name.');
-  var rows = whole_(g.rows, 1, MAX_GRID, 'Rows');
-  var cols = whole_(g.cols, 1, MAX_GRID, 'Columns');
-  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), Rows: rows, Columns: cols,
-    'Start date': day_(g.start, 'The start date', true), Updated: now_() };
-  var id = g.id, at = null;
-  if (id) {
-    var old = find_('gardens', 'Garden ID', id);
+  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), 'Start date': day_(g.start, 'The start date', true), Updated: now_() };
+  if (g.id) {
+    var old = find_('gardens', 'Garden ID', g.id);
     if (!old) throw new Error('That garden isn\'t in the Sheet.');
-    if (rows < Number(old.Rows) || cols < Number(old.Columns)) throw new Error('A garden\'s rows and columns can only grow here, so no bale is lost. Remove a bale in the Sheet itself.');
-    at = old._row;
-  } else {
-    id = newId_('G');
-    fields['Garden ID'] = id;
-    fields.Created = now_();
+    put_('gardens', fields, old._row);
+    return load_();
   }
-  put_('gardens', fields, at);
-  var have = {};
-  rows_('bales').forEach(function (b) { if (b['Garden ID'] === id) have[b.Row + ',' + b.Column] = true; });
-  var count = rows_('bales').filter(function (b) { return b['Garden ID'] === id; }).length;
+  var rows = whole_(g.rows, 1, MAX_GRID, 'Rows');
+  var cols = whole_(g.cols, 1, MAX_GRID, 'Bales in a row');
+  var id = newId_('G');
+  fields['Garden ID'] = id; fields.Rows = rows; fields.Columns = cols; fields.Created = now_();
+  put_('gardens', fields);
+  var n = 0;
   for (var r = 1; r <= rows; r++) {
-    for (var c = 1; c <= cols; c++) {
-      if (have[r + ',' + c]) continue;
-      count++;
-      put_('bales', { 'Bale ID': newId_('B'), 'Garden ID': id, Name: 'Bale ' + count, Row: r, Column: c, Fertilizer: '', 'Fertilizer name': '',
-        'Start date': '', Finished: '', Created: now_(), Updated: now_() });
-    }
+    for (var c = 1; c <= cols; c++) newBale_(id, r, c, 'Bale ' + (++n));
   }
   return load_();
+}
+
+function newBale_(garden, row, col, name) {
+  var id = newId_('B');
+  put_('bales', { 'Bale ID': id, 'Garden ID': garden, Name: name, Row: row, Column: col, Fertilizer: '', 'Fertilizer name': '',
+    'Start date': '', Finished: '', Created: now_(), Updated: now_() });
+  return id;
+}
+
+// One more bale: at the end of a row, or in a new row after the last.
+function baleAdd_(req) {
+  var garden = find_('gardens', 'Garden ID', req.garden);
+  if (!garden) throw new Error('That garden isn\'t in the Sheet.');
+  var mine = rows_('bales').filter(function (b) { return b['Garden ID'] === req.garden; });
+  var last = mine.reduce(function (m, b) { return Math.max(m, Number(b.Row) || 0); }, 0);
+  var row = req.row === 'new' ? last + 1 : whole_(req.row, 1, last || 1, 'The row');
+  if (row > MAX_PLACE) throw new Error('A garden can have ' + MAX_PLACE + ' rows at most.');
+  var col = mine.filter(function (b) { return Number(b.Row) === row; }).reduce(function (m, b) { return Math.max(m, Number(b.Column) || 0); }, 0) + 1;
+  if (col > MAX_PLACE) throw new Error('A row can have ' + MAX_PLACE + ' bales at most.');
+  var id = newBale_(req.garden, row, col, 'Bale ' + (mine.length + 1));
+  return { id: id, data: load_() };
 }
 
 // A bale: its name, its fertilizer (traditional or organic, and the fertilizer's
@@ -342,8 +380,48 @@ function baleSave_(req) {
   if (!name) throw new Error('Give the bale a name.');
   var fert = String(b.fertilizer || '');
   if (fert && FERTILIZERS.indexOf(fert) === -1) throw new Error('Fertilizer is Traditional or Organic.');
-  put_('bales', { Name: name, Fertilizer: fert, 'Fertilizer name': text_(b.fertilizerName, 80, 'The fertilizer\'s name'),
-    'Start date': day_(b.start, 'The bale\'s start date', true), Finished: day_(b.finished, 'The day it finished', true), Updated: now_() }, old._row);
+  var row = { Name: name, Fertilizer: fert, 'Fertilizer name': text_(b.fertilizerName, 80, 'The fertilizer\'s name'),
+    'Start date': day_(b.start, 'The bale\'s start date', true), Finished: day_(b.finished, 'The day it finished', true), Updated: now_() };
+  var details = b.details || {};
+  fields_().forEach(function (f) {
+    if (!Object.prototype.hasOwnProperty.call(details, f.name)) return;
+    ensureCol_('bales', f.name, f.kind === 'Text' || f.kind === 'Date');
+    row[f.name] = detail_(f, details[f.name]);
+  });
+  put_('bales', row, old._row);
+  return load_();
+}
+
+// The details a bale keeps, in order.
+function fields_() {
+  return rows_('fields').filter(function (r) { return String(r.Field).trim(); }).map(function (r) {
+    return { name: String(r.Field).trim(), kind: KINDS.indexOf(r.Kind) === -1 ? 'Text' : r.Kind, order: Number(r.Order) || 0 };
+  }).sort(function (a, b) { return a.order - b.order; }).map(function (f) { return { name: f.name, kind: f.kind }; });
+}
+
+// One detail's value, checked by its kind.
+function detail_(f, v) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (f.kind === 'Number' || f.kind === 'Money') {
+    var n = Number(s.replace(/[$,]/g, ''));
+    if (!isFinite(n)) throw new Error(f.name + ' needs a number.');
+    return f.kind === 'Money' ? Math.round(n * 100) / 100 : n;
+  }
+  if (f.kind === 'Date') return day_(s, f.name);
+  return text_(s, 300, f.name);
+}
+
+// A new detail for every bale: a row in Bale fields, and its column in Bales.
+function fieldAdd_(req) {
+  var name = text_(req.name, 40, 'The detail\'s name');
+  if (!name) throw new Error('Name the detail first.');
+  var kind = KINDS.indexOf(req.kind) === -1 ? 'Text' : req.kind;
+  var taken = TABS.bales.head.concat(fields_().map(function (f) { return f.name; }));
+  if (taken.some(function (h) { return h.toLowerCase() === name.toLowerCase(); })) throw new Error('A bale already keeps "' + name + '".');
+  var order = fields_().length + 1;
+  put_('fields', { Field: name, Kind: kind, Order: order });
+  ensureCol_('bales', name, kind === 'Text' || kind === 'Date');
   return load_();
 }
 
@@ -368,16 +446,19 @@ function readingAdd_(req) {
   return { id: id, data: load_() };
 }
 
-// A planting at a spot on a bale: along (0 to 1, end to end) and across (0 to 1, side to side).
+// A planting at a spot on one face of a bale: the top, a side or an end; along (0 to 1, left to
+// right as the face is drawn) and across (0 to 1, top to bottom).
 function plantingAdd_(req) {
   bale_(req.bale);
   var what = text_(req.what, 80, 'What was planted');
   if (!what) throw new Error('Say what was planted.');
   var along = Number(req.along), across = Number(req.across);
   if (!(along >= 0 && along <= 1 && across >= 0 && across <= 1)) throw new Error('The planting needs a spot on the bale.');
+  var face = req.face || 'Top';
+  if (FACES.indexOf(face) === -1) throw new Error('A planting goes on the top, a side or an end of the bale.');
   var id = newId_('P');
   put_('plantings', { 'Planting ID': id, 'Bale ID': req.bale, What: what, Planted: day_(req.planted, 'The day it was planted'),
-    Along: Math.round(along * 1000) / 1000, Across: Math.round(across * 1000) / 1000, Note: text_(req.note, 300, 'The note'), Added: now_(), Removed: '' });
+    Along: Math.round(along * 1000) / 1000, Across: Math.round(across * 1000) / 1000, Note: text_(req.note, 300, 'The note'), Added: now_(), Removed: '', Face: face });
   return { id: id, data: load_() };
 }
 

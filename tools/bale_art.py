@@ -10,7 +10,7 @@ Usage: python3 tools/bale_art.py            (writes bale/art.js)
 """
 import json, math, os, random, re, sys
 
-W, H = 520, 400
+W, H = 520, 360
 
 def draw(STAGE):
   random.seed(11)
@@ -34,12 +34,13 @@ def draw(STAGE):
   }[STAGE]
 
   # Geometry: the front face, slumped by h and spread at the base
-  base_y = 336
-  A0, B0 = (80, 172), (348, 172)
+  # Longer and lower than a cube, like a real bale on its edge (Jeremy, |M1833: "a little more rectangular").
+  base_y = 318
+  A0, B0 = (46, 178), (392, 178)
   height = (base_y - A0[1]) * S['h']
   A = (A0[0] + S['spread'] * 0.4, base_y - height); B = (B0[0] - S['spread'] * 0.2, base_y - height)
   C = (B0[0] + S['spread'] * 0.5, base_y); D = (A0[0] - S['spread'], base_y)
-  DX, DY = 108, -70 * (0.9 + 0.1 * S['h'])
+  DX, DY = 84, -54 * (0.9 + 0.1 * S['h'])
   A2 = (A[0] + DX, A[1] + DY); B2 = (B[0] + DX, B[1] + DY); C2 = (C[0] + DX + S['spread'] * 0.4, C[1] + DY)
   BULGE, SAG = S['bulge'], S['sag']
   T1, T2 = 0.33, 0.69
@@ -51,7 +52,7 @@ def draw(STAGE):
   out = []
   add = out.append
   add('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">' % (W, H, W, H))
-  add('<ellipse cx="%.1f" cy="%.1f" rx="%d" ry="24" fill="#000" opacity="0.18"/>' % ((D[0] + C2[0]) / 2 + 8, base_y + 8, 232 + S['spread'] * 2))
+  add('<ellipse cx="%.1f" cy="%.1f" rx="%d" ry="20" fill="#000" opacity="0.18"/>' % ((D[0] + C2[0]) / 2 + 8, base_y + 8, 250 + S['spread'] * 2))
 
   def soft_face(ps, normals):
     d = 'M%.1f %.1f' % ps[0]
