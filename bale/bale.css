@@ -1,0 +1,87 @@
+/* The Bale Gardener Class (S12-U1), on top of the site's shared look (assets/app.css). */
+
+/* Date and time boxes keep to their column on a phone. */
+.row2 > * { min-width: 0; }
+.ig input[type=date], .ig input[type=time], .ig input[type=datetime-local] { min-width: 0; max-width: 100%; }
+
+/* Notices and the working bar, at the top while the page talks to HABO. */
+.bg-notice { position: sticky; top: 8px; z-index: 20; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between;
+  background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 12px; font-size: 0.92rem; }
+.bg-notice.ok { background: var(--accent-dim); color: #14532d; border-color: #bbf7d0; }
+.bg-notice button { background: none; border: none; font-size: 1.2rem; line-height: 1; color: inherit; cursor: pointer; padding: 0 2px; }
+.bg-working { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 30; overflow: hidden; background: var(--primary-dim); }
+.bg-working span { position: absolute; top: 0; bottom: 0; width: 40%; background: var(--primary); animation: bg-slide 1s ease-in-out infinite; }
+@keyframes bg-slide { from { left: -40%; } to { left: 100%; } }
+
+.bg-back { padding: 4px 0 10px; text-decoration: none; font-weight: 600; color: var(--primary); }
+.bg-head { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+.bg-pick { font: inherit; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-hi); background: var(--surface); color: var(--text); max-width: 45%; }
+.bg-actions { margin-bottom: 14px; }
+.bg-legend { margin-top: 6px; text-align: center; }
+
+/* The diagram: the garden's bales in their rows, each drawn at its stage. */
+.bg-diagram { display: grid; gap: 8px; }
+.bg-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 8px 6px 10px; border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm); background: linear-gradient(#fffdf6, #f7efd9); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
+.bg-cell:active { transform: scale(0.98); }
+.bg-cell:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.bg-cell .bg-art { width: 100%; max-width: 150px; height: auto; aspect-ratio: 520 / 400; }
+.bg-cell strong { font-size: 0.95rem; line-height: 1.2; overflow-wrap: anywhere; }
+.bg-cell-line { font-size: 0.76rem; color: var(--text-dim); line-height: 1.25; overflow-wrap: anywhere; }
+.bg-cell-temp { font-size: 0.76rem; font-weight: 700; color: #b45309; }
+
+/* Today, and the days of conditioning */
+.bg-today { list-style: none; }
+.bg-today li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--border); }
+.bg-today li:first-child { border-top: none; }
+.bg-today li > div { display: flex; flex-direction: column; min-width: 0; }
+.bg-today li span { font-size: 0.9rem; color: var(--text-dim); }
+.bg-tick { flex: none; min-width: 74px; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.bg-tick[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.bg-tick:disabled { opacity: 0.4; cursor: not-allowed; }
+.bg-tick.small { min-width: 56px; min-height: 34px; font-size: 0.85rem; }
+.bg-step { display: flex; gap: 10px; align-items: center; background: #fbf4df; border: 1px solid #e3cf9d; border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; }
+.bg-step > span:nth-child(2) { flex: 1; min-width: 0; }
+.bg-step-day { flex: none; font-weight: 800; color: #6b4e16; }
+.bg-days { list-style: none; }
+.bg-days li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+.bg-days li.is-today { background: var(--primary-dim); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.bg-days li.is-missed .bg-day-n { background: #fde68a; }
+.bg-days li.is-done .bg-day-n { background: var(--accent); color: #fff; }
+.bg-day-n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; }
+.bg-day-what { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.9rem; }
+
+/* One bale */
+.bg-bale-top { display: flex; gap: 12px; align-items: center; }
+.bg-bale-art { flex: none; width: 120px; }
+.bg-bale-art .bg-art { width: 100%; height: auto; display: block; }
+.bg-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bg-seg .choice { margin: 0; text-align: center; }
+.bg-inline { margin-top: 12px; }
+.bg-top { margin: 8px 0 4px; cursor: crosshair; border-radius: 14px; }
+.bg-top:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.bg-top-svg { display: block; width: 100%; height: auto; }
+.bg-dot-n { font-size: 13px; font-weight: 800; fill: #fff; }
+
+/* Lists of what's recorded */
+.bg-list { list-style: none; margin-top: 8px; }
+.bg-list li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); font-size: 0.92rem; }
+.bg-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.bg-list .link-btn { flex: none; padding: 2px 4px; }
+.bg-kind { display: inline-block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-label); margin-right: 4px; }
+
+/* Entering readings: the bales to pick from, in their rows */
+.bg-pickgrid { display: grid; gap: 6px; margin: 10px 0 14px; }
+.bg-pickgrid .choice { margin: 0; text-align: center; padding: 12px 6px; overflow-wrap: anywhere; }
+
+/* Setting up: the grid as it will stand */
+.bg-grid-preview { display: grid; gap: 6px; margin: 4px 0 14px; max-width: 280px; }
+.bg-grid-preview span { aspect-ratio: 520 / 400; border-radius: 8px; background: #f5d56e; border: 2px solid #55350f; }
+
+/* Graphs */
+.bg-chart { display: block; width: 100%; height: auto; }
+.bg-grid-line { stroke: var(--border); stroke-width: 1; }
+.bg-axis { font-size: 11px; fill: var(--text-label); }
+.bg-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 0.82rem; }
+.bg-key span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
