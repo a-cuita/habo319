@@ -37,9 +37,10 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
     constructor(...a) { super(...(a.length ? a : [clock])); }
     static now() { return clock; }
   }
-  const book = { sheets: {} };
+  const book = { sheets: {} }, cache = {};
   book.getSheetByName = n => book.sheets[n] || null;
   book.insertSheet = n => (book.sheets[n] = sheet(n));
+  book.getSheets = () => Object.values(book.sheets);
   const fmt = (d, zone, f) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(d).map(x => [x.type, x.value]));
@@ -52,6 +53,8 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
     SpreadsheetApp: { getActiveSpreadsheet: () => book },
     Session: { getScriptTimeZone: () => tz },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    // The script's cache, in memory; __cache lets a test empty it, as six hours would.
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     HtmlService: { createHtmlOutputFromFile: n => {
       const f = path.join(__dirname, '..', '..', 'bale-backend', n + '.html');
@@ -68,6 +71,7 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
   fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort()
     .forEach(f => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f }));
   ctx.__book = book;
+  ctx.__cache = cache;
   ctx.__errors = [];
   ctx.__clock = ms => { clock = ms; };
   // An action, as the public page sends it (doPost), and as the dev link's page does (api through google.script.run).

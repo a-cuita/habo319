@@ -135,11 +135,47 @@ check('a planting on a side keeps its face (|Q1114 (a))', r.success && r.data.da
 r = g.__run('noteAdd', { garden: G, bale: B1, at: '2026-12-20T10:00', text: 'Castings smell earthy.' });
 check('a note is saved', r.success && r.data.data.notes.length === 1, r);
 
+// Round 4: rows saved in batches, each answer carrying back only what was saved.
+r = g.__run('logSaveMany', { rows: [
+  { key: 'a', bale: B2, date: '2026-12-18', temp: 101.24, treatment: '½ cup', notes: '' },
+  { key: 'b', bale: 'Bnope', date: '2026-12-18', temp: 90 },
+  { key: 'c', bale: B2, date: '2026-12-19', temp: '', treatment: '', notes: 'smells sweet' }] });
+check('a batch of rows saves together', r.success && r.data.results.length === 3 && r.data.results[0].id && r.data.results[2].id, r);
+check('a row refused doesn\'t stop the others, and says why', /isn't in the Sheet/.test(r.data.results[1].error) && r.data.results[1].key === 'b', r.data.results);
+check('the answer carries back only the saved rows, not everything', r.data.log.length === 2 && !('plans' in r.data) && r.data.log.find(x => x.id === r.data.results[0].id).temp === 101.2, r.data);
+const LA = r.data.results[0].id;
+r = g.__run('logSaveMany', { rows: [{ key: 'a', id: LA, bale: B2, date: '2026-12-18', temp: 102, treatment: '½ cup', notes: 'rising' }] });
+check('a row of the batch is changed in place', r.success && r.data.log[0].temp === 102 && r.data.log[0].notes === 'rising' && g.__run('load').data.log.filter(x => x.id === LA).length === 1, r.data);
+refused('a batch needs rows', g.__run('logSaveMany', { rows: [] }), 'Nothing to save');
+r = g.__run('planStepSaveMany', { plan: M, steps: [{ key: 1, day: 30, treatment: 'Check', water: '', note: '' }, { key: 2, day: 0, treatment: 'x' }] });
+check('a plan\'s steps save in a batch too, with the plan\'s steps back', r.success && r.data.results[0].id && /day/i.test(r.data.results[1].error) && r.data.steps.slice(-1)[0].day === 30, r.data.results);
+refused('a template\'s steps aren\'t saved in a batch either', g.__run('planStepSaveMany', { plan: 'T-organic', steps: [{ key: 1, day: 1, treatment: 'x' }] }), 'Make your own copy');
+
+// The greenhouse: its daily low and high, read off the thermostat; a garden can say it isn't in one.
+check('a garden is in a greenhouse unless it says not', g.__run('load').data.gardens[0].greenhouse === true, g.__run('load').data.gardens[0]);
+r = g.__run('greenhouseSaveMany', { garden: G, rows: [{ key: 1, date: '2026-12-18', lo: 48, hi: 81.5, notes: 'vents open' }, { key: 2, date: '2026-12-19', lo: 70, hi: 60 }] });
+check('a greenhouse day is saved: date, low, high, notes', r.success && r.data.greenhouse.length === 1 && r.data.greenhouse[0].lo === 48 && r.data.greenhouse[0].hi === 81.5 && tab('Greenhouse').data[1].slice(0, 4).join('|') === '2026-12-18|48|81.5|vents open', [r, tab('Greenhouse').data[1]]);
+check('a low above the high is refused', /low is above the high/.test(r.data.results[1].error), r.data.results);
+const H1 = r.data.results[0].id;
+r = g.__run('greenhouseRemove', { id: H1 });
+check('a greenhouse day is removed, and stays in the Sheet marked removed', r.success && r.data.greenhouse.length === 0 && tab('Greenhouse').data[1][col('Greenhouse', 'Removed')] !== '', r.success);
+r = g.__run('gardenSave', { garden: { id: G, name: 'Greenhouse garden', place: 'The greenhouse', greenhouse: false } });
+check('a garden outdoors says so', r.data.gardens[0].greenhouse === false && tab('Gardens').data[1][col('Gardens', 'Greenhouse')] === 'No', r.data.gardens[0]);
+g.__run('gardenSave', { garden: { id: G, name: 'Greenhouse garden', place: 'The greenhouse', greenhouse: true } });
+
+// The weather outside, at the place in Settings: Montgomery, from Open-Meteo.
+r = g.__run('load');
+check('Settings has the weather\'s place: Montgomery', r.data.settings.weather.place === 'Montgomery, AL' && Math.abs(r.data.settings.weather.lat - 32.37) < 0.01 && Math.abs(r.data.settings.weather.lon + 86.3) < 0.01, r.data.settings);
+r = g.__run('weatherSave', { rows: [{ date: '2026-12-18', lo: 38.2, hi: 61.6 }, { date: '2026-12-19', lo: 41, hi: 64 }, { date: '2026-12-20', lo: '', hi: 60 }] });
+check('days of weather are kept; a day missing its low or high isn\'t', r.success && r.data.added === 2 && r.data.weather.length === 2 && tab('Weather').data[1].slice(0, 5).join('|') === '2026-12-18|38.2|61.6|Montgomery, AL|Open-Meteo', [r, tab('Weather').data[1]]);
+r = g.__run('weatherSave', { rows: [{ date: '2026-12-18', lo: 0, hi: 1 }] });
+check('a day already kept is left as it was', r.data.added === 0 && g.__run('load').data.weather.find(w => w.date === '2026-12-18').hi === 61.6, r.data);
+
 // The web app's own link serves the page; health sets up and counts.
 const page = g.doGet({ parameter: {} });
 check('the dev link serves the page', /HABO Bale Gardener Class/.test(page.html) && page.title === 'HABO Bale Gardener Class', page.title);
 const health = JSON.parse(g.doGet({ parameter: { health: '1' } }).s);
-check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 3 && health.data.tabs.Log === 3, health);
+check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 3 && health.data.tabs.Log === 5 && health.data.tabs.Weather === 2, health);
 check('an unknown action is refused', g.__run('nope').success === false, '');
 
 // Round 3 on a Sheet from round 2, shaped like the real one: the templates are made, each bale
@@ -176,6 +212,8 @@ check('upgrade: only once', r.data.log.length === 1 && r.data.plans.length === 2
 delete u.__book.sheets.Plans;
 r = u.__run('load');
 check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 2 && r.data.log.length === 1, [r.data.plans.length, r.data.log.length]);
+check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 7, u.__book.getSheetByName('Settings').data);
+check('upgrade: a garden from before is in a greenhouse', r.data.gardens[0].greenhouse === true, r.data.gardens[0]);
 check('no errors logged by the upgrade', u.__errors.length === 0, u.__errors);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

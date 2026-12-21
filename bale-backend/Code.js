@@ -21,6 +21,14 @@
  * templates, gives each bale the template for the fertilizer it had, and copies
  * its readings into the log. The Readings tab and the gardens' Start date
  * column stay in the Sheet as they were.
+ *
+ * Round 4 (Dec 21): rows of the log, a plan's steps and the greenhouse's
+ * readings are saved in batches (logSaveMany and the like), each answer
+ * carrying back only what was saved, so typing never waits; the Sheet's setup
+ * is checked once in a while, not on every request. Montgomery's daily low and
+ * high (the page fetches them from Open-Meteo) are kept in a Weather tab, and
+ * a garden in a greenhouse keeps the greenhouse's daily low and high, read off
+ * its thermostat, in a Greenhouse tab.
  */
 
 var SERVICE_NAME = 'HABO Bale Gardener Class';
@@ -29,8 +37,8 @@ var SERVICE_NAME = 'HABO Bale Gardener Class';
 // by their header, so a column added by hand doesn't break anything. `text`
 // lists the columns kept as plain text (dates and times).
 var TABS = {
-  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated'],
-    text: ['Start date', 'Created', 'Updated'] },
+  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse'],
+    text: ['Start date', 'Created', 'Updated', 'Greenhouse'] },
   bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
     text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
@@ -75,11 +83,19 @@ var TABS = {
   // name, for reading here; Bale ID is what the page goes by.
   log: { name: 'Log', head: ['Date', 'Time', 'Bale', 'Temperature (°F)', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'],
     text: ['Date', 'Time', 'Bale', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'] },
+  // The greenhouse's daily low and high, read off its thermostat, for a garden in a greenhouse.
+  greenhouse: { name: 'Greenhouse', head: ['Date', 'Low (°F)', 'High (°F)', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'],
+    text: ['Date', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'] },
+  // The day's low and high outside, at the place in Settings, from Open-Meteo (open-meteo.com).
+  weather: { name: 'Weather', head: ['Date', 'Low (°F)', 'High (°F)', 'Place', 'Source', 'Added'], text: ['Date', 'Place', 'Source', 'Added'] },
   settings: { name: 'Settings', head: ['Setting', 'Value'],
     seed: [
       ['Traditional planting day', 12],
       ['Organic planting day', 17],
-      ['Book credit', '']
+      ['Book credit', ''],
+      ['Weather place', 'Montgomery, AL'],
+      ['Weather latitude', 32.3668],
+      ['Weather longitude', -86.2999]
     ] }
 };
 
@@ -89,6 +105,8 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
+var SCHEMA = 'r4';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date'];
 var MAX_GRID = 12;   // rows or bales in a row, when a garden is first set up
@@ -154,10 +172,15 @@ function actions_() {
     fieldAdd: fieldAdd_,
     stepSet: stepSet_,
     logSave: logSave_,
+    logSaveMany: logSaveMany_,
     logRemove: function (req) { return remove_('log', 'Log ID', req.id); },
+    greenhouseSaveMany: greenhouseSaveMany_,
+    greenhouseRemove: function (req) { return remove_('greenhouse', 'Row ID', req.id); },
+    weatherSave: weatherSave_,
     planCopy: planCopy_,
     planSave: planSave_,
     planStepSave: planStepSave_,
+    planStepSaveMany: planStepSaveMany_,
     planStepRemove: planStepRemove_,
     plantingAdd: plantingAdd_,
     plantingRemove: function (req) { return remove_('plantings', 'Planting ID', req.id); },
@@ -191,6 +214,10 @@ function sheet_(key) {
 // seed rows; adds any header column that's missing at the end of the row.
 function ensureSchema_() {
   var b = book_();
+  // Checked in full once every few hours: in between, only that every tab is still there.
+  var cache = CacheService.getScriptCache(), names = b.getSheets().map(function (sh) { return sh.getName(); });
+  var all = Object.keys(TABS).every(function (k) { return names.indexOf(TABS[k].name) !== -1; });
+  if (all && cache.get('schema') === SCHEMA) return;
   var round3 = !b.getSheetByName(TABS.plans.name), newLog = !b.getSheetByName(TABS.log.name);
   Object.keys(TABS).forEach(function (key) {
     var t = TABS[key];
@@ -214,6 +241,10 @@ function ensureSchema_() {
     });
   });
   if (round3) upgrade_(newLog);
+  // Settings added in a later round, for a Sheet that had its Settings tab already.
+  var have = rows_('settings').map(function (r) { return String(r.Setting); });
+  TABS.settings.seed.forEach(function (row) { if (have.indexOf(row[0]) === -1) put_('settings', { Setting: row[0], Value: row[1] }); });
+  cache.put('schema', SCHEMA, 21600);
 }
 
 // Once, the first time round 3 runs on a Sheet: the book's two charts become templates; each
@@ -387,7 +418,8 @@ function load_() {
   return {
     fields: fields,
     gardens: rows_('gardens').map(function (r) {
-      return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1 };
+      return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1,
+        greenhouse: String(r.Greenhouse || '') !== 'No' };
     }),
     bales: rows_('bales').map(function (r) {
       var details = {};
@@ -400,19 +432,14 @@ function load_() {
       return { id: id, name: String(r.Name), kind: r.Kind === 'Template' ? 'Template' : 'Mine', from: String(r['Copied from'] || ''),
         steps: steps.filter(function (s) { return s.plan === id; }).sort(function (a, b) { return a.day - b.day; }) };
     }),
-    settings: { credit: String(settings['Book credit'] || '') },
+    settings: { credit: String(settings['Book credit'] || ''),
+      weather: { place: String(settings['Weather place'] || ''), lat: Number(settings['Weather latitude']), lon: Number(settings['Weather longitude']) } },
+    weather: weather_(String(settings['Weather place'] || '')),
+    greenhouse: rows_('greenhouse').filter(live).map(ghOut_),
     steps: rows_('steps').filter(function (r) { return r.Done === true || String(r.Done).toUpperCase() === 'TRUE'; }).map(function (r) {
       return { bale: r['Bale ID'], day: Number(r.Day), at: r.At, note: r.Note };
     }),
-    log: rows_('log').filter(live).filter(function (r) { return r['Bale ID']; }).map(function (r) {
-      // A time typed by hand comes back from rows_ with a date before it (1899-12-30T09:30).
-      var t = String(r.Time || ''), temp = r['Temperature (°F)'];
-      var hm = /(\d{1,2}):(\d{2})$/.exec(t);
-      t = hm ? (hm[1].length === 1 ? '0' : '') + hm[1] + ':' + hm[2] : '';
-      return { id: r['Log ID'], bale: r['Bale ID'], date: String(r.Date).slice(0, 10), time: t,
-        temp: temp === '' || temp == null || !isFinite(Number(temp)) ? '' : Number(temp), treatment: String(r.Treatment || ''), notes: String(r.Notes || ''),
-        added: String(r.Added || '') };
-    }),
+    log: rows_('log').filter(live).filter(function (r) { return r['Bale ID']; }).map(logOut_),
     plantings: rows_('plantings').filter(live).map(function (r) {
       return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note,
         face: FACES.indexOf(r.Face) === -1 ? 'Top' : r.Face };
@@ -423,6 +450,27 @@ function load_() {
   };
 }
 
+// A log row as the page reads it. A time typed by hand comes back from rows_ with a date before it (1899-12-30T09:30).
+function logOut_(r) {
+  var t = String(r.Time || ''), hm = /(\d{1,2}):(\d{2})$/.exec(t);
+  return { id: r['Log ID'], bale: r['Bale ID'], date: String(r.Date).slice(0, 10), time: hm ? (hm[1].length === 1 ? '0' : '') + hm[1] + ':' + hm[2] : '',
+    temp: num_(r['Temperature (°F)']), treatment: String(r.Treatment || ''), notes: String(r.Notes || ''), added: String(r.Added || '') };
+}
+
+function ghOut_(r) {
+  return { id: r['Row ID'], garden: r['Garden ID'], date: String(r.Date).slice(0, 10), lo: num_(r['Low (°F)']), hi: num_(r['High (°F)']),
+    notes: String(r.Notes || ''), added: String(r.Added || '') };
+}
+
+function num_(v) { return v === '' || v == null || !isFinite(Number(v)) ? '' : Number(v); }
+
+// The day's low and high outside, kept for a place.
+function weather_(place) {
+  return rows_('weather').filter(function (r) { return String(r.Place) === place; }).map(function (r) {
+    return { date: String(r.Date).slice(0, 10), lo: num_(r['Low (°F)']), hi: num_(r['High (°F)']) };
+  });
+}
+
 // A garden: its name and place (each bale has its own start date, from round 3). A new garden is set up with a bale
 // for each place in its rows; after that, bales are added one at a time
 // (baleAdd), so a garden can grow to a lot of bales over time (|Q1113, |Q1115).
@@ -430,7 +478,7 @@ function gardenSave_(req) {
   var g = req.garden || {};
   var name = text_(g.name, 80, 'The garden\'s name');
   if (!name) throw new Error('Give the garden a name.');
-  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), Updated: now_() };
+  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), Greenhouse: g.greenhouse === false ? 'No' : 'Yes', Updated: now_() };
   if (g.id) {
     var old = find_('gardens', 'Garden ID', g.id);
     if (!old) throw new Error('That garden isn\'t in the Sheet.');
@@ -539,35 +587,98 @@ function stepSet_(req) {
   return load_();
 }
 
+// A temperature as sent: blank, or a number of degrees.
+function temp_(v, name) {
+  var t = String(v == null ? '' : v).trim();
+  if (!t) return '';
+  var n = Number(t);
+  if (!isFinite(n) || n < -40 || n > 212) throw new Error(name + ' needs a number of degrees, from -40 to 212 °F.');
+  return Math.round(n * 10) / 10;
+}
+
+// Saves rows of a batch: each is checked by check(row), which gives the Sheet's row or throws;
+// one with an id is changed in place, one without is added. A row that's refused doesn't stop the
+// others: each gets back its id, or its error, by the key the page gave it.
+function saveMany_(key, idCol, prefix, rows, check, owns) {
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Nothing to save.');
+  if (rows.length > MAX_BATCH) throw new Error('Save ' + MAX_BATCH + ' rows at most at once.');
+  var at = {};
+  rows_(key).forEach(function (r) { if (!r.Removed) at[String(r[idCol])] = r; });
+  return rows.map(function (r) {
+    try {
+      var row = check(r), id = r.id;
+      if (id) {
+        var old = at[String(id)];
+        if (!old || (owns && !owns(old))) throw new Error('That row isn\'t in the Sheet.');
+        row.Updated = now_();
+        put_(key, row, old._row);
+      } else {
+        id = newId_(prefix);
+        row[idCol] = id; row.Added = now_(); row.Updated = ''; row.Removed = '';
+        put_(key, row);
+      }
+      return { key: r.key, id: id };
+    } catch (err) {
+      return { key: r.key, error: err.message || String(err) };
+    }
+  });
+}
+
 // A row of the log: a bale on a day, with the time if it was noted, its temperature, what it got
-// (the record) and notes. A row with an id is changed in place; without one, it's added.
-function logSave_(req) {
-  var r = req.row || {};
+// (the record) and notes.
+function logRow_(r) {
   if (!r.bale) throw new Error('Say which bale.');
   var b = bale_(r.bale);
-  var date = day_(r.date, 'The row');
-  var time = clock_(r.time, 'The time');
-  var t = String(r.temp == null ? '' : r.temp).trim(), temp = '';
-  if (t) {
-    temp = Number(t);
-    if (!isFinite(temp) || temp < -40 || temp > 212) throw new Error('The temperature needs a number of degrees, from -40 to 212 °F.');
-    temp = Math.round(temp * 10) / 10;
-  }
-  var treatment = text_(r.treatment, 300, 'The treatment'), notes = text_(r.notes, 1000, 'The notes');
-  if (temp === '' && !treatment && !notes) throw new Error('Add a temperature, a treatment or a note.');
-  var row = { Date: date, Time: time, Bale: String(b.Name), 'Temperature (°F)': temp, Treatment: treatment, Notes: notes, 'Bale ID': r.bale };
-  var id = r.id;
-  if (id) {
-    var old = find_('log', 'Log ID', id);
-    if (!old || old.Removed) throw new Error('That row isn\'t in the log.');
-    row.Updated = now_();
-    put_('log', row, old._row);
-  } else {
-    id = newId_('L');
-    row['Log ID'] = id; row.Added = now_(); row.Updated = ''; row.Removed = '';
-    put_('log', row);
-  }
-  return { id: id, data: load_() };
+  var row = { Date: day_(r.date, 'The row'), Time: clock_(r.time, 'The time'), Bale: String(b.Name), 'Temperature (°F)': temp_(r.temp, 'The temperature'),
+    Treatment: text_(r.treatment, 300, 'The treatment'), Notes: text_(r.notes, 1000, 'The notes'), 'Bale ID': r.bale };
+  if (row['Temperature (°F)'] === '' && !row.Treatment && !row.Notes) throw new Error('Add a temperature, a treatment or a note.');
+  return row;
+}
+
+// Rows of the log, saved together; the answer carries back only those rows.
+function logSaveMany_(req) {
+  var results = saveMany_('log', 'Log ID', 'L', req.rows, logRow_);
+  var ids = results.filter(function (x) { return x.id; }).map(function (x) { return x.id; });
+  return { results: results, log: rows_('log').filter(function (r) { return ids.indexOf(r['Log ID']) !== -1; }).map(logOut_) };
+}
+
+// One row of the log, as round 3 saved it.
+function logSave_(req) {
+  var res = saveMany_('log', 'Log ID', 'L', [Object.assign({ key: 1 }, req.row || {})], logRow_)[0];
+  if (res.error) throw new Error(res.error === 'That row isn\'t in the Sheet.' ? 'That row isn\'t in the log.' : res.error);
+  return { id: res.id, data: load_() };
+}
+
+// The greenhouse's low and high for a day, read off its thermostat.
+function greenhouseSaveMany_(req) {
+  var garden = find_('gardens', 'Garden ID', req.garden);
+  if (!garden) throw new Error('That garden isn\'t in the Sheet.');
+  var results = saveMany_('greenhouse', 'Row ID', 'H', req.rows, function (r) {
+    var row = { Date: day_(r.date, 'The row'), 'Low (°F)': temp_(r.lo, 'The low'), 'High (°F)': temp_(r.hi, 'The high'), Notes: text_(r.notes, 1000, 'The notes'),
+      'Garden ID': req.garden };
+    if (row['Low (°F)'] === '' && row['High (°F)'] === '' && !row.Notes) throw new Error('Add the low, the high or a note.');
+    if (row['Low (°F)'] !== '' && row['High (°F)'] !== '' && row['Low (°F)'] > row['High (°F)']) throw new Error('The low is above the high.');
+    return row;
+  }, function (old) { return old['Garden ID'] === req.garden; });
+  return { results: results, greenhouse: rows_('greenhouse').filter(function (r) { return !r.Removed && r['Garden ID'] === req.garden; }).map(ghOut_) };
+}
+
+// The day's low and high outside, from Open-Meteo, for the place in Settings: a day already kept is left as it was.
+function weatherSave_(req) {
+  var place = String((rows_('settings').filter(function (r) { return r.Setting === 'Weather place'; })[0] || {}).Value || '');
+  if (!place) throw new Error('Settings has no Weather place.');
+  var rows = req.rows || [];
+  if (!Array.isArray(rows) || rows.length > 400) throw new Error('Up to 400 days at once.');
+  var have = {};
+  weather_(place).forEach(function (w) { have[w.date] = true; });
+  var added = 0;
+  rows.forEach(function (r) {
+    var date = day_(r.date, 'The day'), lo = temp_(r.lo, 'The low'), hi = temp_(r.hi, 'The high');
+    if (have[date] || lo === '' || hi === '') return;
+    have[date] = true; added++;
+    put_('weather', { Date: date, 'Low (°F)': lo, 'High (°F)': hi, Place: place, Source: 'Open-Meteo', Added: now_() });
+  });
+  return { added: added, weather: weather_(place) };
 }
 
 // Your own plan, copied from a template or another plan, step by step.
@@ -592,24 +703,25 @@ function planSave_(req) {
   return load_();
 }
 
-// A step of your own plan: its day, the treatment, the water and a note. With an id it's changed in place.
+// Steps of your own plan: each its day, the treatment, the water and a note. With an id, changed in place.
+function planStepSaveMany_(req) {
+  var p = mine_(req.plan), id = p['Plan ID'];
+  var results = saveMany_('planSteps', 'Step ID', 'S', req.steps, function (st) {
+    var row = { 'Plan ID': id, Day: whole_(st.day, 1, MAX_DAY, 'The day'), Treatment: text_(st.treatment, 200, 'The treatment'),
+      Water: text_(st.water, 200, 'The water'), Note: text_(st.note, 300, 'The note') };
+    if (!row.Treatment && !row.Water && !row.Note) throw new Error('Add a treatment, the water or a note.');
+    return row;
+  }, function (old) { return old['Plan ID'] === id; });
+  return { results: results, steps: rows_('planSteps').filter(function (r) { return !r.Removed && r['Plan ID'] === id && Number(r.Day) >= 1; }).map(function (r) {
+    return { id: r['Step ID'], plan: id, day: Number(r.Day), treatment: String(r.Treatment), water: String(r.Water), note: String(r.Note) };
+  }).sort(function (a, b) { return a.day - b.day; }) };
+}
+
+// One step, as round 3 saved it.
 function planStepSave_(req) {
-  var p = mine_(req.plan), st = req.step || {};
-  var row = { 'Plan ID': p['Plan ID'], Day: whole_(st.day, 1, MAX_DAY, 'The day'), Treatment: text_(st.treatment, 200, 'The treatment'),
-    Water: text_(st.water, 200, 'The water'), Note: text_(st.note, 300, 'The note') };
-  if (!row.Treatment && !row.Water && !row.Note) throw new Error('Add a treatment, the water or a note.');
-  var id = st.id;
-  if (id) {
-    var old = find_('planSteps', 'Step ID', id);
-    if (!old || old.Removed || old['Plan ID'] !== p['Plan ID']) throw new Error('That step isn\'t in this plan.');
-    row.Updated = now_();
-    put_('planSteps', row, old._row);
-  } else {
-    id = newId_('S');
-    row['Step ID'] = id; row.Added = now_(); row.Updated = ''; row.Removed = '';
-    put_('planSteps', row);
-  }
-  return { id: id, data: load_() };
+  var res = planStepSaveMany_({ plan: req.plan, steps: [Object.assign({ key: 1 }, req.step || {})] }).results[0];
+  if (res.error) throw new Error(res.error === 'That row isn\'t in the Sheet.' ? 'That step isn\'t in this plan.' : res.error);
+  return { id: res.id, data: load_() };
 }
 
 function planStepRemove_(req) {
