@@ -75,19 +75,24 @@
     });
   }
 
-  // Every press that waits on HABO shows it at once (|C1438): what it was pressed in is covered by a
-  // scrim, with a spinner and what's happening, so nothing can be pressed twice; it lifts when HABO answers.
-  function cover(scope, label) {
-    scope = scope || document.querySelector('main');
-    var sc = document.createElement('div');
-    sc.className = 'bg-scrim'; sc.setAttribute('role', 'status');
-    sc.innerHTML = '<span class="bg-spin" aria-hidden="true"></span><span>' + esc(label || 'Working…') + '</span>';
-    scope.classList.add('is-busy');
-    scope.appendChild(sc);
-    return function () { sc.remove(); if (!scope.querySelector('.bg-scrim')) scope.classList.remove('is-busy'); };
+  // Every press that waits on HABO shows it at once (|C1438, |C1443): the whole screen dims and blurs, as the
+  // litter page's does, with what's happening in the middle, wherever the press was; nothing can be pressed
+  // until HABO answers. After 20 seconds presses work again, so a slow signal never leaves it stuck.
+  var waits = 0, waitTimer = null;
+  function cover(label) {
+    var box = $('working-box');
+    waits++;
+    box.querySelector('.bg-working-text').textContent = label || 'Working, please wait…';
+    if (!box.open) { try { box.showModal(); } catch (e) { box.setAttribute('open', ''); } }
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(function () { waits = 0; if (box.open) box.close(); }, 20000);
+    return function () {
+      waits = Math.max(0, waits - 1);
+      if (!waits) { clearTimeout(waitTimer); if (box.open) box.close(); }
+    };
   }
-  function writing(scope, label, action, data) {
-    var done = cover(scope, label);
+  function writing(label, action, data) {
+    var done = cover(label);
     return write(action, data).then(function (d) { done(); return d; }, function (err) { done(); throw err; });
   }
 
@@ -1026,7 +1031,7 @@
       wheelStart: function (v) { return lastTemp(v.bale && bale(v.bale)); },
       saveMany: function (rows) { return api('logSaveMany', { rows: rows }); },
       merge: function (d) { state.data.log = mergeRows(state.data.log, d.log); },
-      remove: function (id) { return writing($('log-table').closest('.card'), 'Removing…', 'logRemove', { id: id }); }
+      remove: function (id) { return writing('Removing…', 'logRemove', { id: id }); }
     });
     // The greenhouse's days (15 (a)), for a garden in one.
     $('gh-card').hidden = !g.greenhouse;
@@ -1050,7 +1055,7 @@
         wheelStart: function () { return ''; },
         saveMany: function (rows) { return api('greenhouseSaveMany', { garden: g.id, rows: rows }); },
         merge: function (d) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.garden !== g.id; }).concat(d.greenhouse); },
-        remove: function (id) { return writing($('gh-card'), 'Removing…', 'greenhouseRemove', { id: id }); }
+        remove: function (id) { return writing('Removing…', 'greenhouseRemove', { id: id }); }
       });
     }
     show('v-log');
@@ -1105,7 +1110,7 @@
       check: function (v) { return v.day === '' ? { err: 'Each step needs its day.', col: 'day' } : null; },
       saveMany: function (steps) { return api('planStepSaveMany', { plan: p.id, steps: steps }); },
       merge: function (d) { var pl = planById(p.id); if (pl) pl.steps = d.steps; },
-      remove: function (sid) { return writing($('plan-table').closest('.card'), 'Removing…', 'planStepRemove', { id: sid }); }
+      remove: function (sid) { return writing('Removing…', 'planStepRemove', { id: sid }); }
     });
     show('v-plan');
   }
@@ -1161,7 +1166,7 @@
     $('add-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var row = $('add-row').value;
-      writing($('add-form').closest('.card'), 'Adding the bale…', 'baleAdd', { garden: garden().id, row: row === 'new' ? 'new' : Number(row) }).then(function (d) {
+      writing('Adding the bale…', 'baleAdd', { garden: garden().id, row: row === 'new' ? 'new' : Number(row) }).then(function (d) {
         var b = bale(d.id);
         drawGarden();
         notice(b.name + ' added to row ' + b.row + '.', true);
@@ -1189,7 +1194,7 @@
     $('fc-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var draft = baleDraft(), name = $('fc-name').value;
-      writing($('bale-dialog'), 'Changing the detail…', 'fieldChange', { name: name, kind: $('fc-kind').value, choices: $('fc-choices').value }).then(function () {
+      writing('Changing the detail…', 'fieldChange', { name: name, kind: $('fc-kind').value, choices: $('fc-choices').value }).then(function () {
         fillBaleForm(bale(state.baleId)); restoreDraft(draft);
         notice(name + ' is changed, for every bale.', true);
       }, function (err) { $('fc-err').textContent = err.message; });
@@ -1204,7 +1209,7 @@
       if (!choice) return;
       var draft = baleDraft();
       draft.details[name] = choice;
-      writing($('bale-dialog'), 'Adding ' + choice + '…', 'fieldChoiceAdd', { name: name, choice: choice }).then(function () {
+      writing('Adding ' + choice + '…', 'fieldChoiceAdd', { name: name, choice: choice }).then(function () {
         fillBaleForm(bale(state.baleId)); restoreDraft(draft);
         notice(choice + ' is on the list for ' + name + '.', true);
       }, function (err) { notice(err.message); });
@@ -1214,7 +1219,7 @@
       var name = $('f-name').value.trim();
       if (!name) { $('f-err').textContent = 'Name the detail first.'; return; }
       var draft = baleDraft();
-      writing($('bale-dialog'), 'Adding the detail…', 'fieldAdd', { name: name, kind: $('f-kind').value, choices: $('f-choices').value }).then(function () {
+      writing('Adding the detail…', 'fieldAdd', { name: name, kind: $('f-kind').value, choices: $('f-choices').value }).then(function () {
         fillBaleForm(bale(state.baleId)); restoreDraft(draft);
         notice('Every bale now keeps ' + name + '.', true);
       }, function (err) { $('f-err').textContent = err.message; });
@@ -1231,7 +1236,7 @@
         rows: Number($('g-rows').value), cols: Number($('g-cols').value) };
       if (!g.name.trim()) { $('setup-err').textContent = 'Give the garden a name.'; return; }
       var before = gardens().map(function (x) { return x.id; });
-      writing($('setup-form').closest('.card'), 'Saving…', 'gardenSave', { garden: g }).then(function () {
+      writing('Saving…', 'gardenSave', { garden: g }).then(function () {
         var made = gardens().filter(function (x) { return before.indexOf(x.id) === -1; })[0];
         if (made) state.gardenId = made.id;
         notice(made ? 'Your garden is set up.' : 'Saved.', true);
@@ -1247,7 +1252,7 @@
       var rm = e.target.closest('[data-remove]');
       if (rm) {
         if (!window.confirm('Remove this? It stays in the Sheet, marked removed.')) return;
-        return writing(rm.closest('.card'), 'Removing…', rm.getAttribute('data-remove'), { id: rm.getAttribute('data-id') }).then(function () {
+        return writing('Removing…', rm.getAttribute('data-remove'), { id: rm.getAttribute('data-id') }).then(function () {
           notice('Removed.', true); route();
         }, function (err) { notice(err.message); });
       }
@@ -1272,7 +1277,7 @@
       $('p-err').textContent = '';
       if (!state.spot) { $('p-err').textContent = 'Tap the bale where you planted.'; return; }
       if (!$('p-what').value.trim()) { $('p-err').textContent = 'Say what you planted.'; return; }
-      writing($('plant-form').closest('.card'), 'Saving the planting…', 'plantingAdd', { bale: state.baleId, what: $('p-what').value, planted: $('p-day').value, along: state.spot.along, across: state.spot.across, face: state.face, note: $('p-note').value })
+      writing('Saving the planting…', 'plantingAdd', { bale: state.baleId, what: $('p-what').value, planted: $('p-day').value, along: state.spot.along, across: state.spot.across, face: state.face, note: $('p-note').value })
         .then(function () {
           state.spot = null; $('plant-form').hidden = true; $('p-what').value = ''; $('p-note').value = '';
           notice('Planting saved.', true); route();
@@ -1284,20 +1289,20 @@
       $('b-err').textContent = '';
       var d = baleDraft();
       d.id = state.baleId;
-      writing($('bale-dialog'), 'Saving…', 'baleSave', { bale: d }).then(function () { $('bale-dialog').close(); notice('Saved.', true); route(); },
+      writing('Saving…', 'baleSave', { bale: d }).then(function () { $('bale-dialog').close(); notice('Saved.', true); route(); },
         function (err) { $('b-err').textContent = err.message; });
     });
 
     $('plan-rename').addEventListener('submit', function (e) {
       e.preventDefault();
       $('pl-err').textContent = '';
-      writing($('plan-rename').closest('.card'), 'Saving…', 'planSave', { id: state.planId, name: $('pl-name').value }).then(function () { notice('Saved.', true); route(); },
+      writing('Saving…', 'planSave', { id: state.planId, name: $('pl-name').value }).then(function () { notice('Saved.', true); route(); },
         function (err) { $('pl-err').textContent = err.message; });
     });
     $('copy-form').addEventListener('submit', function (e) {
       e.preventDefault();
       $('c-err').textContent = '';
-      writing($('copy-form').closest('.card'), 'Making the copy…', 'planCopy', { from: state.planId, name: $('c-name').value }).then(function (d) {
+      writing('Making the copy…', 'planCopy', { from: state.planId, name: $('c-name').value }).then(function (d) {
         notice('Your copy is made. Change it as you go.', true);
         go('#/plan/' + d.id);
       }, function (err) { $('c-err').textContent = err.message; });
@@ -1309,6 +1314,7 @@
   function start() {
     injectArt();
     wire();
+    $('working-box').addEventListener('cancel', function (e) { e.preventDefault(); });   // Escape doesn't hide a wait
     if (!inAppsScript && !config.API_URL) return show('v-soon');
     state.gardenId = store(GARDEN_KEY) || '';
     api('load').then(function (d) {

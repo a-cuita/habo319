@@ -92,6 +92,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#setup-save');
   await pg.waitForSelector('#v-garden:not([hidden])');
   check('the garden: four bales, drawn fresh until each has a plan and start', await pg.locator('#diagram .bg-cell').count() === 4 && await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
+  check('the book is credited: Joel Karsten, page 19', (await pg.textContent('#credit')).includes('Joel Karsten\'s Straw Bale Solutions, page 19'), await pg.textContent('#credit'));
   check('today asks for each bale\'s plan, and has no Done buttons', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list button').count() === 0, '');
   await pg.click('#add-open');
   await pg.selectOption('#add-row', '1');
@@ -121,6 +122,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#plant-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
   check('a planting, tapped on the diagram', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato · Top'), await pg.textContent('#bale-plantings'));
+  check('the list of plantings has a plant\'s look: muted green (|C1444)', (await pg.locator('#bale-plantings li >> nth=0').evaluate(e => getComputedStyle(e).backgroundColor)) === 'rgb(228, 239, 220)', await pg.locator('#bale-plantings li >> nth=0').evaluate(e => getComputedStyle(e).backgroundColor));
   check('drawn as a cartoon sprout, numbered 1 (|C1433)', await pg.locator('#bale-top use.bg-sprout').count() === 1 && (await pg.textContent('#bale-top text.bg-dot-n')) === '1', '');
   check('its number dark on its white badge, easy to read (|C1439)', (await pg.locator('#bale-top text.bg-dot-n').evaluate(e => getComputedStyle(e).fill)) === 'rgb(31, 77, 31)', await pg.locator('#bale-top text.bg-dot-n').evaluate(e => getComputedStyle(e).fill));
   check('and the bale\'s cartoon has a sprout on its top', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
@@ -145,12 +147,14 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('the list is a dropdown of its choices, and Add a choice', (await pg.locator('[data-detail="Bale type"] option').allTextContents()).join('|') === 'Not set|Grass|Wheat|Add a choice…', await pg.locator('[data-detail="Bale type"] option').allTextContents());
   slowAll = 800;
   await pg.selectOption('[data-detail="Bale type"]', '__add');
-  await pg.waitForSelector('#bale-dialog .bg-scrim');
-  check('while it saves, the pop-up is covered, with a spinner and what\'s happening (|C1438)', (await pg.textContent('#bale-dialog .bg-scrim')) === 'Adding Oat…' && await pg.locator('#bale-dialog .bg-spin').isVisible(), await pg.textContent('#bale-dialog .bg-scrim'));
+  await pg.waitForSelector('#working-box[open]');
+  const veil = await pg.evaluate(() => { const b = document.querySelector('#working-box'), r = b.getBoundingClientRect(), bd = getComputedStyle(b, '::backdrop');
+    return { text: b.textContent, middle: Math.abs(r.top + r.height / 2 - innerHeight / 2) < 40, blur: bd.backdropFilter, over: document.elementFromPoint(10, 10) === b }; });
+  check('while it saves, the whole screen dims and blurs, with what\'s happening in the middle (|C1438, |C1443)', veil.text === 'Adding Oat…' && veil.middle && /blur/.test(veil.blur) && veil.over, veil);
   await shot(pg, '1a-working');
   await pg.waitForFunction(() => document.querySelectorAll('[data-detail="Bale type"] option').length === 5);
   slowAll = 0;
-  check('and the cover lifts when HABO answers', await pg.locator('#bale-dialog .bg-scrim').count() === 0, '');
+  check('and it lifts when HABO answers', !(await pg.locator('#working-box').evaluate(b => b.open)), '');
   check('Add a choice puts a new one on the list, and picks it', (await pg.inputValue('[data-detail="Bale type"]')) === 'Oat' && data().fields.find(f => f.name === 'Bale type').choices.join() === 'Grass,Wheat,Oat' &&
     (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm', await pg.inputValue('[data-detail="Bale type"]'));
   await pg.click('#fc-open');

@@ -229,6 +229,7 @@ delete u.__book.sheets.Plans;
 r = u.__run('load');
 check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 2 && r.data.log.length === 1, [r.data.plans.length, r.data.log.length]);
 check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 7, u.__book.getSheetByName('Settings').data);
+check('upgrade: the book\'s credit filled in where it was blank (Joel Karsten, page 19)', r.data.settings.credit === 'Joel Karsten\'s Straw Bale Solutions, page 19, its At-a-Glance Conditioning Summary Chart', r.data.settings.credit);
 check('upgrade: a garden from before is in a greenhouse', r.data.gardens[0].greenhouse === true, r.data.gardens[0]);
 check('no errors logged by the upgrade', u.__errors.length === 0, u.__errors);
 

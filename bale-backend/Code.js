@@ -93,7 +93,7 @@ var TABS = {
     seed: [
       ['Traditional planting day', 12],
       ['Organic planting day', 17],
-      ['Book credit', ''],
+      ['Book credit', 'Joel Karsten\'s Straw Bale Solutions, page 19, its At-a-Glance Conditioning Summary Chart'],
       ['Weather place', 'Montgomery, AL'],
       ['Weather latitude', 32.3668],
       ['Weather longitude', -86.2999]
@@ -106,7 +106,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r5';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r6';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -245,8 +245,12 @@ function ensureSchema_() {
   });
   if (round3) upgrade_(newLog);
   // Settings added in a later round, for a Sheet that had its Settings tab already.
-  var have = rows_('settings').map(function (r) { return String(r.Setting); });
-  TABS.settings.seed.forEach(function (row) { if (have.indexOf(row[0]) === -1) put_('settings', { Setting: row[0], Value: row[1] }); });
+  var have = rows_('settings');
+  TABS.settings.seed.forEach(function (row) {
+    var hit = have.filter(function (r) { return String(r.Setting) === row[0]; })[0];
+    if (!hit) put_('settings', { Setting: row[0], Value: row[1] });
+    else if (row[0] === 'Book credit' && String(hit.Value).trim() === '') put_('settings', { Value: row[1] }, hit._row);   // the book, named Dec 21
+  });
   cache.put('schema', SCHEMA, 21600);
 }
 
