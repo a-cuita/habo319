@@ -135,3 +135,50 @@ body.is-wide { max-width: 1100px; }
 .bg-day-what .bg-kind { min-width: 46px; }
 .bg-plans li { align-items: center; }
 .bg-rename { margin-bottom: 8px; }
+
+/* Round 4 */
+/* The bale's title card, with Edit; This bale in a pop-up. */
+.bg-bale-title { flex: 1; min-width: 0; }
+.bg-edit { flex: none; width: auto; min-height: 40px; padding: 8px 14px; align-self: flex-start; font-size: 0.92rem; }
+.bg-dialog { width: calc(100% - 24px); max-width: 460px; max-height: 88vh; border: none; border-radius: var(--radius); padding: 18px; background: var(--surface); color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
+.bg-dialog::backdrop { background: rgba(28, 28, 30, 0.45); }
+.bg-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bg-dialog-head h2 { font-size: 1.1rem; font-weight: 800; }
+/* Today, and a day of the plan: logged or not. */
+.bg-logged { flex: none; font-size: 0.82rem; font-weight: 800; color: var(--accent); white-space: nowrap; }
+.bg-kind.is-ok { color: var(--accent); }
+/* The log's filter: which bale's rows. */
+.bg-chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 2px; margin-top: 8px; }
+.bg-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 0.88rem; cursor: pointer; white-space: nowrap; }
+.bg-chip span { width: 10px; height: 10px; border-radius: 3px; }
+.bg-chip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-dim); font-weight: 700; }
+/* Cells: a dropdown for the bale; the calendar that opens over a date. */
+.bg-sheet select { display: block; width: 100%; min-width: 0; border: 1.5px solid transparent; border-radius: 6px; background: transparent; color: var(--text);
+  font: inherit; font-size: 1rem; padding: 7px 4px; min-height: 40px; cursor: pointer; }
+.bg-sheet select:hover { background: var(--surface-2); }
+.bg-sheet select:focus { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.bg-sheet input[readonly] { cursor: pointer; }
+.bg-picker { position: absolute; opacity: 0; pointer-events: none; border: 0; padding: 0; margin: 0; }
+.bg-sheet-gh { min-width: 560px; }
+.bg-st.is-wait { color: var(--text-label); font-style: italic; }
+/* The temperature wheel, on a phone or tablet. */
+.bg-wheel { position: fixed; inset: 0; z-index: 40; background: rgba(28, 28, 30, 0.35); display: flex; align-items: flex-end; justify-content: center; }
+.bg-wheel[hidden] { display: none; }
+.bg-wheel-sheet { width: 100%; max-width: 480px; background: var(--surface); border-radius: 18px 18px 0 0; padding: 14px 18px 22px; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.2); }
+.bg-wheel-title { text-align: center; font-weight: 800; margin-bottom: 6px; }
+.bg-wheel-cols { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; height: 200px; margin-bottom: 12px; }
+.bg-wheel-band { position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 10px; background: var(--primary-dim); pointer-events: none; }
+.bg-wheel-col { position: relative; width: 84px; height: 200px; overflow-y: scroll; scroll-snap-type: y mandatory; padding: 80px 0; text-align: center; scrollbar-width: none; }
+.bg-wheel-col::-webkit-scrollbar { display: none; }
+.bg-wheel-col div { height: 40px; line-height: 40px; font-size: 1.45rem; font-weight: 700; scroll-snap-align: center; }
+.bg-wheel-col[data-w="tenth"] { width: 56px; }
+.bg-wheel-dot, .bg-wheel-unit { position: relative; font-size: 1.45rem; font-weight: 800; }
+.bg-wheel-unit { margin-left: 6px; color: var(--text-dim); }
+.bg-wheel-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bg-wheel-btns .btn + .btn { margin-top: 0; }
+/* Temperature in layers. */
+.bg-floor { fill: #ebe7da; fill-opacity: 0.55; stroke: var(--border-hi); stroke-width: 1; }
+.bg-floor-edge { stroke: var(--border-hi); stroke-width: 1; }
+.bg-key-fed { background: none !important; width: auto !important; height: auto !important; color: var(--text-dim); font-size: 0.7rem; margin-right: 4px !important; }

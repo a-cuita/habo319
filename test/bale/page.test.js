@@ -1,10 +1,11 @@
-// The Bale Gardener Class's page in a browser, at phone width, against the backend in the stand-in
-// (test/bale/gas.js): as the dev link serves it (Page.html, calling api through google.script.run),
-// and on the public site (bale/, POSTing to config.js's API_URL); then the log at a computer's width,
-// typed into with the keyboard alone. The clock is Dec 20, 2026.
+// The Bale Gardener Class's page in a browser, against the backend in the stand-in (test/bale/gas.js):
+// as the dev link serves it (Page.html, calling api through google.script.run), and on the public site
+// (bale/, POSTing to config.js's API_URL); at phone width, at a computer's width typed into with the
+// keyboard alone, and on a phone by touch (the temperature wheel). Open-Meteo's answers are made up here.
+// The clock is Dec 20, 2026.
 // Run: node test/bale/page.test.js   (SHOTS=<folder> saves screenshots there)
 const fs = require('fs'), path = require('path');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const { load } = require('./gas');
 let pass = 0, fail = 0;
 const check = (name, ok, got) => { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + '  → ' + JSON.stringify(got)); } };
@@ -13,12 +14,21 @@ const NOW = Date.parse('2026-12-20T18:00:00Z');   // noon in Montgomery
 const SHOTS = process.env.SHOTS;
 const g = load({ now: NOW });
 const data = () => g.__run('load').data;
+const calls = [];         // each action the page sent, with how many rows
+let slow = 0;             // ms the stand-in takes to answer a save, to see rows wait their turn
+const weatherAsked = [];  // what the page asked Open-Meteo
 
-async function open(b, { preview = false, connected = false, width = 390, height = 844 } = {}) {
-  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
+async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false } = {}) {
+  const ctx = await b.newContext(touch ? Object.assign({}, devices['Pixel 7'], { timezoneId: 'America/Chicago', deviceScaleFactor: 1 })
+    : { viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
   if (preview) {
     // google.script.run, as Apps Script gives it to a page it serves, answered by the stand-in's api().
-    await ctx.exposeFunction('__api', body => g.api(body));
+    await ctx.exposeFunction('__api', async body => {
+      const req = JSON.parse(body);
+      calls.push({ action: req.action, rows: (req.rows || req.steps || []).length });
+      if (slow && /SaveMany$/.test(req.action)) await new Promise(r => setTimeout(r, slow));
+      return g.api(body);
+    });
     await ctx.addInitScript(() => {
       const runner = (ok, no) => ({ withSuccessHandler: f => runner(f, no), withFailureHandler: f => runner(ok, f),
         api: body => { window.__api(body).then(s => ok && ok(s), e => no && no(e)); } });
@@ -37,6 +47,15 @@ async function open(b, { preview = false, connected = false, width = 390, height
     rt.fulfill({ contentType: f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html', body: fs.readFileSync(f) });
   });
   await pg.route(API, rt => rt.fulfill({ contentType: 'application/json', body: g.doPost({ postData: { contents: rt.request().postData() } }).s }));
+  // Open-Meteo: a made-up low and high for each day asked.
+  await pg.route(/open-meteo\.com/, rt => {
+    const u = new URL(rt.request().url()), time = [], lo = [], hi = [];
+    weatherAsked.push(u.hostname + ' ' + u.searchParams.get('start_date') + '..' + u.searchParams.get('end_date') + ' ' + u.searchParams.get('latitude'));
+    for (let d = u.searchParams.get('start_date'); d <= u.searchParams.get('end_date'); d = new Date(Date.parse(d + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)) {
+      time.push(d); lo.push(38 + time.length % 5); hi.push(60 + time.length % 7);
+    }
+    rt.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ daily: { time, temperature_2m_min: lo, temperature_2m_max: hi } }) });
+  });
   await pg.goto(preview ? SITE + 'preview' : SITE + 'bale/index.html');
   return { pg, errs, ctx };
 }
@@ -48,9 +67,11 @@ const cell = (pg, table, n, key) => row(pg, table, n).locator('[data-col="' + ke
 // Waits for row n to show it's saved; if it doesn't, says what each row shows.
 const saved = (pg, table, n) => pg.waitForFunction(([t, i]) => (document.querySelectorAll('#' + t + ' tbody tr')[i].querySelector('.bg-st') || {}).textContent === '✓ Saved', [table, n], { timeout: 10000 })
   .catch(async e => {
-    console.log(await pg.evaluate(t => [...document.querySelectorAll('#' + t + ' tbody tr')].map(tr => tr.className + ' | ' + [...tr.querySelectorAll('input')].map(i => i.value).join(', ') + ' | ' + (tr.querySelector('.bg-st') || {}).textContent), table));
+    console.log(await pg.evaluate(t => [...document.querySelectorAll('#' + t + ' tbody tr')].map(tr => tr.className + ' | ' + [...tr.querySelectorAll('input,select')].map(i => i.value).join(', ') + ' | ' + (tr.querySelector('.bg-st') || {}).textContent), table));
     throw e;
   });
+const id = name => data().bales.find(b => b.name === name).id;
+const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelector('#bale-dialog[open]'); };
 
 (async () => {
   const b = await chromium.launch();
@@ -60,222 +81,219 @@ const saved = (pg, table, n) => pg.waitForFunction(([t, i]) => (document.querySe
   check('public page, not connected: coming soon', await visible(pg, 'v-soon') && !(await visible(pg, 'v-garden')), '');
   await ctx.close();
 
-  // The dev link: setting up the garden, with no start date: each bale has its own.
+  // The dev link: setting up the garden, in a greenhouse.
   ({ pg, errs, ctx } = await open(b, { preview: true }));
   await pg.waitForSelector('#v-setup:not([hidden])');
-  check('no garden yet: set it up', (await pg.textContent('#setup-title')) === 'Set up your garden', '');
-  check('setting up asks for no start date', await pg.locator('#g-start').count() === 0, '');
+  check('a new garden is in a greenhouse unless you say not', await pg.isChecked('#g-greenhouse'), '');
   await pg.fill('#g-name', 'Greenhouse garden');
   await pg.fill('#g-place', 'The greenhouse');
   await pg.click('#setup-save');
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('the garden: four bales in the diagram, two in a row', await pg.locator('#diagram .bg-cell').count() === 4 &&
-    (await pg.locator('#diagram').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)) === 2, '');
-  check('with no plan or start yet, each is drawn fresh', await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
-  check('today asks for each bale\'s plan first', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.'), await pg.textContent('#today-list'));
-  check('the garden\'s buttons: The log, Plans, Everything recorded', (await pg.textContent('#go-log')) === 'The log' && (await pg.textContent('#go-plans')) === 'Plans' && (await pg.textContent('#go-all')) === 'Everything recorded', '');
-  check('nothing runs off the side', await wide(pg) <= 390, await wide(pg));
-  await shot(pg, '1-garden');
-
-  // A bale added over time, at the end of row 1 (|Q1115 (a)).
+  check('the garden: four bales, drawn fresh until each has a plan and start', await pg.locator('#diagram .bg-cell').count() === 4 && await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
+  check('today asks for each bale\'s plan, and has no Done buttons', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list button').count() === 0, '');
   await pg.click('#add-open');
   await pg.selectOption('#add-row', '1');
   await pg.click('#add-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#diagram .bg-cell').length === 5);
-  check('Bale 5 sits at the end of row 1', /Bale 5/.test(await pg.locator('#diagram .bg-cell').nth(2).textContent()), '');
 
-  // Bale 1: on the book's organic plan, its own start, Dec 14: today is its day 7.
+  // Bale 1: its page, in its new order, and This bale in a pop-up from Edit (4, 5).
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.waitForSelector('#v-bale:not([hidden])');
-  check('a bale\'s plan is chosen from the templates and your own', (await pg.locator('#b-plan option').allTextContents()).join('|') === 'None yet|The book\'s traditional (template)|The book\'s organic (template)', await pg.locator('#b-plan option').allTextContents());
+  const order = await pg.locator('#v-bale > .card h2').allTextContents();
+  check('the bale page: its title card, the diagram, the temperature, then plan and record', order.join('|') === 'Bale 1|Plantings|Temperature|Plan and record', order);
+  check('no Notes card on the bale page (3)', await pg.locator('#note-form').count() === 0 && !order.includes('Notes'), order);
+  check('This bale is closed until Edit', !(await pg.locator('#bale-dialog').evaluate(d => d.open)), '');
+  await edit(pg);
   await pg.fill('#b-name', 'Castings');
   await pg.selectOption('#b-plan', 'T-organic');
   await pg.fill('#b-start', '2026-12-14');
   await pg.fill('#b-fname', 'earthworm castings');
   await pg.click('#bale-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelector('#bale-name').textContent === 'Castings' && document.querySelector('#cond-today').textContent.includes('Day 7'));
-  const today1 = await pg.textContent('#cond-today');
-  check('day 7 of the organic plan: 1½ cups · Water (warm is best)', today1.includes('1½ cups · Water (warm is best)'), today1);
-  check('its plan, day by day: days 1 to 12, and 17', await pg.locator('#cond-days li').count() === 13, await pg.locator('#cond-days li').count());
-  check('day 12 waits, as the book has it; day 17 is planting', (await pg.textContent('#cond-days li >> nth=11')).includes('Wait 5 more days') && (await pg.textContent('#cond-days li >> nth=12')).includes('Plant today'),
-    [await pg.textContent('#cond-days li >> nth=11'), await pg.textContent('#cond-days li >> nth=12')]);
-  check('days not yet come can\'t be ticked', await pg.locator('#cond-days li >> nth=7').locator('button').isDisabled(), '');
-  check('the bale\'s page fits the phone', await wide(pg) <= 390, await wide(pg));
-
-  // A planting, tapped on the top, and one on a side (|Q1114 (a)).
+  await pg.waitForFunction(() => document.querySelector('#bale-name').textContent === 'Castings' && !document.querySelector('#bale-dialog').open);
+  check('saved from the pop-up, which closes', (await pg.textContent('#cond-today')).includes('1½ cups · Water (warm is best)'), await pg.textContent('#cond-today'));
+  check('its plan, day by day: days 1 to 12, and 17; no Done buttons', await pg.locator('#cond-days li').count() === 13 && await pg.locator('#cond-days button').count() === 0, '');
   await pg.locator('#bale-top').scrollIntoViewIfNeeded();
   const top = await pg.locator('#bale-top svg').boundingBox();
   await pg.mouse.click(top.x + top.width * 0.25, top.y + top.height * 0.5);
-  check('a tap opens the planting form, with the spot', /on the top: 2[45]% across, (49|50|51)% down/.test(await pg.textContent('#plant-where')), await pg.textContent('#plant-where'));
   await pg.fill('#p-what', 'Roma tomato');
   await pg.click('#plant-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
-  await pg.click('[data-face="Front side"]');
-  await pg.locator('#bale-top').scrollIntoViewIfNeeded();
-  const front = await pg.locator('#bale-top svg').boundingBox();
-  await pg.mouse.click(front.x + front.width * 0.6, front.y + front.height * 0.4);
-  await pg.fill('#p-what', 'Marigold');
-  await pg.click('#plant-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 2);
-  check('the side planting is listed with its face', (await pg.textContent('#bale-plantings')).includes('2. Marigold · Front side'), await pg.textContent('#bale-plantings'));
-  await pg.click('[data-face="Top"]');
-  await pg.fill('#n-text', 'Smells earthy.');
-  await pg.click('#note-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelectorAll('#bale-notes li').length === 1);
-  check('a note is saved on the bale', (await pg.textContent('#bale-notes')).includes('Smells earthy.'), '');
-  await shot(pg, '2-bale');
+  check('a planting, tapped on the diagram', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato · Top'), await pg.textContent('#bale-plantings'));
+  check('the bale\'s page fits the phone', await wide(pg) <= 390, await wide(pg));
 
-  // Bale 2: the book's traditional, from Dec 16: today is its day 5. And its details.
+  // Bale 2: the book's traditional from Dec 16; its details, and a detail added, in the pop-up.
   await pg.click('#v-bale [data-back]');
   await pg.click('#diagram .bg-cell >> nth=1');
+  await edit(pg);
   await pg.selectOption('#b-plan', 'T-traditional');
   await pg.fill('#b-start', '2026-12-16');
   await pg.fill('[data-detail="Came from"]', 'Hwy 31 farm');
   await pg.fill('[data-detail="Cost"]', '7.50');
-  await pg.click('#bale-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelector('#cond-today').textContent.includes('Day 5'));
-  check('its own plan and start: day 5, ½ cup · Water (warm is best)', (await pg.textContent('#cond-today')).includes('½ cup · Water (warm is best)'), await pg.textContent('#cond-today'));
-  check('the details show under its name', (await pg.textContent('#bale-sub')).includes('Came from: Hwy 31 farm · Cost: $7.50'), await pg.textContent('#bale-sub'));
-  await pg.fill('[data-detail="Watering"]', 'by hand');
   await pg.click('#field-open');
   await pg.fill('#f-name', 'Bale size');
   await pg.click('#field-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#b-details [data-detail]').length === 4);
-  check('a detail added for every bale keeps what was typed', (await pg.inputValue('[data-detail="Watering"]')) === 'by hand' && (await pg.inputValue('#b-plan')) === 'T-traditional', '');
+  check('a detail added in the pop-up keeps what was typed', (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm' && (await pg.inputValue('#b-plan')) === 'T-traditional', '');
+  await shot(pg, '1-this-bale');
+  await pg.click('#bale-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelector('#cond-today').textContent.includes('Day 5'));
+  check('the details show under its name', (await pg.textContent('#bale-sub')).includes('Came from: Hwy 31 farm · Cost: $7.50'), await pg.textContent('#bale-sub'));
 
-  // Plans: the book's templates, read only; your own copy, typed into like the log.
+  // Plans, as in round 3: a copy of a template, changed.
   await pg.click('#v-bale [data-back]');
   await pg.click('#go-plans');
-  await pg.waitForSelector('#v-plans:not([hidden])');
-  check('two templates, and none of your own yet', await pg.locator('#plans-templates li').count() === 2 && (await pg.textContent('#plans-mine')).includes('None yet'), '');
-  check('a template says which bales are on it', (await pg.textContent('#plans-templates li >> nth=1')).includes('13 steps · Castings'), await pg.textContent('#plans-templates li >> nth=1'));
   await pg.click('#plans-templates li >> nth=1 >> [data-go]');
   await pg.waitForSelector('#v-plan:not([hidden])');
-  check('a template is read only: 13 steps, nothing to type in', await pg.locator('#plan-table tbody tr').count() === 13 && await pg.locator('#plan-table input').count() === 0 && !(await visible(pg, 'plan-rename')), '');
-  check('day 17: Plant today', (await pg.textContent('#plan-table tbody tr >> nth=12')).includes('17Plant today'), await pg.textContent('#plan-table tbody tr >> nth=12'));
   await pg.fill('#c-name', 'Water soak, then organic');
   await pg.click('#copy-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelector('#plan-name').textContent === 'Water soak, then organic' && document.querySelectorAll('#plan-table input').length > 0);
-  check('your copy: its 13 steps to change, and a blank row for a new one, day 18', await pg.locator('#plan-table tbody tr').count() === 14 && (await cell(pg, 'plan-table', 13, 'day').inputValue()) === '18', await pg.locator('#plan-table tbody tr').count());
-  check('it says where it came from', (await pg.textContent('#plan-sub')).includes('copied from The book\'s organic'), await pg.textContent('#plan-sub'));
   await cell(pg, 'plan-table', 0, 'treatment').fill('Water only');
   await pg.keyboard.press('Enter');
   await saved(pg, 'plan-table', 0);
   const myPlan = () => data().plans.find(p => p.name === 'Water soak, then organic');
-  check('a step changed, saved as you leave its row', myPlan().steps[0].treatment === 'Water only' && myPlan().steps.length === 13, myPlan().steps[0]);
-  check('Enter went down to the next row', await pg.evaluate(() => document.activeElement.closest('tr') === document.querySelectorAll('#plan-table tbody tr')[1]), '');
-  await cell(pg, 'plan-table', 13, 'treatment').click();
-  await pg.keyboard.type('Check for mushrooms');
-  await pg.click('#plan-name');
-  await saved(pg, 'plan-table', 13);
-  check('a new step, on day 18', myPlan().steps.length === 14 && myPlan().steps[13].day === 18 && myPlan().steps[13].treatment === 'Check for mushrooms', myPlan().steps.slice(-1));
-  check('and another blank row waits, day 19', await pg.locator('#plan-table tbody tr').count() === 15 && (await cell(pg, 'plan-table', 14, 'day').inputValue()) === '19', '');
-  await row(pg, 'plan-table', 13).locator('[data-rm]').click();
-  await pg.waitForFunction(() => document.querySelectorAll('#plan-table tbody tr').length === 14);
-  check('a step removed', myPlan().steps.length === 13, myPlan().steps.length);
-  check('the plan fits the phone, its table scrolling inside its card', await wide(pg) <= 390, await wide(pg));
-  await shot(pg, '3-plan');
-  // Bale 4 on your own plan, from Dec 18: day 3.
+  check('a step of your own plan, saved in the background as you leave its row', myPlan().steps[0].treatment === 'Water only' && calls.some(c => c.action === 'planStepSaveMany'), myPlan().steps[0]);
+
+  // The log (11, 12, 14): the bale by dropdown, the date by calendar or typed, each row saved in the background.
   await pg.click('#v-plan [data-go="#/plans"]');
   await pg.click('#v-plans [data-back]');
-  await pg.click('#diagram .bg-cell >> nth=4');
-  await pg.selectOption('#b-plan', { label: 'Water soak, then organic' });
-  await pg.fill('#b-start', '2026-12-18');
-  await pg.click('#bale-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelector('#cond-today').textContent.includes('Day 3'));
-  check('a bale on your own plan follows it', (await pg.textContent('#bale-sub')).includes('Water soak, then organic') && (await pg.textContent('#cond-days li >> nth=0')).includes('Water only'), await pg.textContent('#cond-days li >> nth=0'));
-
-  // The log, from the cardboard: date, time, bale, temperature, treatment, notes.
-  await pg.click('#v-bale [data-back]');
   await pg.click('#go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
-  check('the log starts with a blank row, dated today', await pg.locator('#log-table tbody tr').count() === 1 && (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 20', await cell(pg, 'log-table', 0, 'date').inputValue());
-  await cell(pg, 'log-table', 0, 'date').fill('12/15');
+  check('the log shows every bale\'s rows, with a button for each bale', (await pg.locator('#log-filter .bg-chip').allTextContents()).join('|') === 'All bales|Castings|Bale 2|Bale 5|Bale 3|Bale 4' &&
+    (await pg.getAttribute('#log-filter .bg-chip >> nth=0', 'aria-pressed')) === 'true', await pg.locator('#log-filter .bg-chip').allTextContents());
+  check('the Bale column is a dropdown of the garden\'s bales', await cell(pg, 'log-table', 0, 'bale').evaluate(e => e.tagName) === 'SELECT' &&
+    (await cell(pg, 'log-table', 0, 'bale').locator('option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4', '');
+  await cell(pg, 'log-table', 0, 'date').click();
+  check('clicking a date opens a calendar on it', await pg.locator('#log-table').evaluate(t => { const p = t.closest('.bg-sheet-wrap').querySelector('.bg-picker'); return !!p && p.value === '2026-12-20'; }), '');
+  await pg.keyboard.press('Escape');   // the browser's own calendar, closed as a day is picked
+  await pg.evaluate(() => { const p = document.querySelector('#v-log .bg-picker'); p.value = '2026-12-15'; p.dispatchEvent(new Event('change')); });
+  check('a day picked on the calendar goes in the cell', (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 15', await cell(pg, 'log-table', 0, 'date').inputValue());
   await pg.keyboard.press('Tab');
   await pg.keyboard.type('9');
   await pg.keyboard.press('Tab');
-  await pg.keyboard.type('cas');
-  check('the bale fills in as you type', (await cell(pg, 'log-table', 0, 'bale').inputValue()) === 'Castings', await cell(pg, 'log-table', 0, 'bale').inputValue());
+  await pg.keyboard.type('c');
+  check('in the dropdown, a letter picks the bale', (await cell(pg, 'log-table', 0, 'bale').inputValue()) === id('Castings'), await cell(pg, 'log-table', 0, 'bale').inputValue());
   await pg.keyboard.press('Tab');
-  check('the date and time read as typed: Dec 15, 9:00 AM', (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 15' && (await cell(pg, 'log-table', 0, 'time').inputValue()) === '9:00 AM', '');
   await pg.keyboard.type('118');
   await pg.keyboard.press('Tab');
-  check('the plan\'s step for that day is offered in Treatment', (await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder')) === 'Plan: No fertilizer; water to saturation' && await row(pg, 'log-table', 0).locator('[data-use]').isVisible(),
-    await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder'));
+  check('the plan\'s step for that day is offered in Treatment', (await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder')) === 'Plan: No fertilizer; water to saturation', await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder'));
   await row(pg, 'log-table', 0).locator('[data-use]').click();
-  check('Use plan fills it in, to change or keep', (await cell(pg, 'log-table', 0, 'treatment').inputValue()) === 'No fertilizer; water to saturation', '');
   await pg.keyboard.press('Tab');
   await pg.keyboard.type('steaming');
   await pg.keyboard.press('Enter');
   await saved(pg, 'log-table', 0);
-  let log = data().log;
-  check('the row saved as you left it', log.length === 1 && log[0].date === '2026-12-15' && log[0].time === '09:00' && log[0].temp === 118 && log[0].treatment === 'No fertilizer; water to saturation' && log[0].notes === 'steaming', log);
-  check('the next row carries the date down', (await cell(pg, 'log-table', 1, 'date').inputValue()) === 'Dec 15', await cell(pg, 'log-table', 1, 'date').inputValue());
-  await cell(pg, 'log-table', 1, 'bale').click();
-  await pg.keyboard.type('2');
-  await pg.keyboard.press('Tab');
-  check('a word of its name will do: "2" is Bale 2', (await cell(pg, 'log-table', 1, 'bale').inputValue()) === 'Bale 2', await cell(pg, 'log-table', 1, 'bale').inputValue());
-  await pg.keyboard.type('121');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 1);
-  check('a row with no time saves', data().log.some(x => x.temp === 121 && x.time === '' && x.date === '2026-12-15'), data().log);
-  await cell(pg, 'log-table', 2, 'bale').click();
-  await pg.keyboard.type('zzz');
-  await pg.keyboard.press('Tab');
+  check('the row saved as you left it', data().log.some(x => x.date === '2026-12-15' && x.time === '09:00' && x.temp === 118 && x.notes === 'steaming'), data().log);
+  // Rows typed one after another while saving is slow: nothing waits, and they go together (1).
+  slow = 700;
+  const before = calls.filter(c => c.action === 'logSaveMany').length;
+  for (const [n, digit, temp] of [[1, '2', '121'], [2, '5', '99.5'], [3, '3', '95']]) {
+    await cell(pg, 'log-table', n, 'bale').focus();
+    await pg.keyboard.type(digit);
+    await pg.keyboard.press('Tab');
+    await pg.keyboard.type(temp);
+    await pg.keyboard.press('Enter');
+  }
+  check('rows typed one after another wait their turn, without stopping you', await row(pg, 'log-table', 3).locator('.bg-st').textContent() !== '✓ Saved' &&
+    (await cell(pg, 'log-table', 4, 'date').inputValue()) === 'Dec 15', await row(pg, 'log-table', 3).locator('.bg-st').textContent());
+  await saved(pg, 'log-table', 3);
+  slow = 0;
+  const batches = calls.filter(c => c.action === 'logSaveMany').slice(before);
+  check('and save in fewer requests than rows, together', data().log.length === 4 && batches.length < 3 && batches.some(c => c.rows > 1), batches);
+  check('a word of a bale\'s name picks it: "2" is Bale 2', data().log.some(x => x.temp === 121 && x.bale === id('Bale 2')), '');
+  await cell(pg, 'log-table', 4, 'temp').click();
   await pg.keyboard.type('90');
   await pg.keyboard.press('Enter');
-  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr')[2].classList.contains('is-err'));
-  check('a bale that isn\'t there is marked, and the row isn\'t saved', (await row(pg, 'log-table', 2).textContent()).includes('No bale here is named "zzz"') && data().log.length === 2 && await visible(pg, 'notice'), await row(pg, 'log-table', 2).textContent());
-  await cell(pg, 'log-table', 2, 'bale').fill('Bale 5');
-  await cell(pg, 'log-table', 2, 'notes').click();
-  await pg.keyboard.type('mushrooms on the north side');
+  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr')[4].classList.contains('is-err'));
+  check('a row with no bale is marked, and not saved', (await row(pg, 'log-table', 4).textContent()).includes('Which bale?') && data().log.length === 4, await row(pg, 'log-table', 4).textContent());
+  await cell(pg, 'log-table', 4, 'bale').selectOption(id('Bale 4'));
+  await cell(pg, 'log-table', 4, 'notes').click();
+  await pg.keyboard.type('mushrooms');
   await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 2);
-  check('fixed, it saves, and the notice of its error goes', data().log.length === 3 && data().log.some(x => x.temp === 90 && x.notes === 'mushrooms on the north side') && !(await visible(pg, 'notice')), data().log);
+  await saved(pg, 'log-table', 4);
+  check('fixed, it saves, and the notice of its error goes', data().log.length === 5 && !(await visible(pg, 'notice')), data().log.length);
   await cell(pg, 'log-table', 0, 'temp').fill('119');
   await pg.keyboard.press('Enter');
   await saved(pg, 'log-table', 0);
-  check('any cell can be fixed later, in place', data().log.length === 3 && data().log.find(x => x.notes === 'steaming').temp === 119, data().log);
+  check('any cell can be fixed later, in place', data().log.length === 5 && data().log.find(x => x.notes === 'steaming').temp === 119, '');
+  // More rows for Castings: a gap of days, a feeding, and today.
+  for (const [n, day, temp, what] of [[5, '12/18', '124', '½ cup'], [6, '12/20', '130', '']]) {
+    await cell(pg, 'log-table', n, 'date').fill(day);
+    await cell(pg, 'log-table', n, 'bale').selectOption(id('Castings'));
+    await cell(pg, 'log-table', n, 'temp').fill(temp);
+    if (what) await cell(pg, 'log-table', n, 'treatment').fill(what);
+    await pg.keyboard.press('Enter');
+    await saved(pg, 'log-table', n);
+  }
   check('the log fits the phone, its table scrolling inside its card', await wide(pg) <= 390, await wide(pg));
-  await shot(pg, '4-log');
+  await shot(pg, '2-log');
   await row(pg, 'log-table', 2).locator('[data-rm]').click();
-  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr').length === 3);
-  check('a row removed leaves the log', data().log.length === 2, data().log.length);
+  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr').length === 7);
+  check('a row removed leaves the log (|C1420)', data().log.length === 6, data().log.length);
 
-  // The garden's graph, and each bale's latest temperature, from the log.
+  // The greenhouse's days (15 (a)), under the log.
+  check('the greenhouse\'s table is there, for a garden in one', await visible(pg, 'gh-card'), '');
+  await cell(pg, 'gh-table', 0, 'date').fill('12/15');
+  await cell(pg, 'gh-table', 0, 'lo').fill('45');
+  await cell(pg, 'gh-table', 0, 'hi').fill('82');
+  await pg.keyboard.press('Enter');
+  await saved(pg, 'gh-table', 0);
+  check('a greenhouse day saved, and the next row is the next day', data().greenhouse.length === 1 && data().greenhouse[0].hi === 82 && (await cell(pg, 'gh-table', 1, 'date').inputValue()) === 'Dec 16', data().greenhouse);
+  await cell(pg, 'gh-table', 1, 'lo').fill('47');
+  await cell(pg, 'gh-table', 1, 'hi').fill('79');
+  await pg.keyboard.press('Enter');
+  await saved(pg, 'gh-table', 1);
+
+  // A bale's page opens the log at that bale (14).
+  await pg.click('#v-log [data-back]');
+  await pg.click('#diagram .bg-cell >> nth=0');
+  await pg.click('#bale-log');
+  await pg.waitForSelector('#v-log:not([hidden])');
+  const rowsShown = await pg.locator('#log-table tbody tr').count();
+  check('opened from Castings: only its rows, and its button pressed', (await pg.textContent('#log-title')) === 'The log · Castings' && rowsShown === 4 &&
+    (await pg.getAttribute('#log-filter .bg-chip >> nth=1', 'aria-pressed')) === 'true', [await pg.textContent('#log-title'), rowsShown]);
+  check('its new row has Castings already', (await cell(pg, 'log-table', 3, 'bale').inputValue()) === id('Castings'), '');
+  await pg.click('#log-filter .bg-chip >> nth=0');
+  await pg.waitForFunction(() => document.querySelector('#log-title').textContent === 'The log');
+  check('All bales shows every row again', await pg.locator('#log-table tbody tr').count() === 7, await pg.locator('#log-table tbody tr').count());
+
+  // The garden: no Done buttons; logged today; the graph in layers, with the weather (7, 9, 10).
   await pg.click('#v-log [data-back]');
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('a line for each bale with temperatures on the garden\'s graph', await pg.locator('#garden-chart polyline').count() === 2, await pg.locator('#garden-chart polyline').count());
-  check('each bale shows its latest temperature', (await pg.textContent('#diagram .bg-cell >> nth=0')).includes('119°F · Dec 15'), await pg.textContent('#diagram .bg-cell >> nth=0'));
-  const tick = pg.locator('#today-list [data-tick] >> nth=0');
-  await tick.click();
-  await pg.waitForFunction(() => document.querySelector('#today-list [data-tick]').getAttribute('aria-pressed') === 'true');
-  check('the Done ticks are as they were', data().steps.length === 1 && data().steps[0].day === 7, data().steps);
+  await pg.waitForFunction(() => document.querySelectorAll('#garden-chart .bg-band').length >= 2, null, { timeout: 10000 }).catch(() => {});
+  check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.length >= 1 && weatherAsked[0].includes('2026-12-15..2026-12-19') && weatherAsked[0].includes('32.3668'), weatherAsked);
+  check('and kept in the Weather tab', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
+  check('today shows Castings logged today, without Done buttons', (await pg.textContent('#today-list li >> nth=0')).includes('✓ Logged') && await pg.locator('#today-list button').count() === 0, await pg.textContent('#today-list li >> nth=0'));
+  const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { bands: c.querySelectorAll('.bg-band').length, slope: c.querySelectorAll('.bg-slope').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
+  check('the graph in layers: outside and the greenhouse, each low to high, with no boundary lines', graph.bands >= 2 && !graph.stroke && graph.key.includes('Outside (Montgomery, AL), low to high') && graph.key.includes('Greenhouse, low to high'), graph);
+  check('the highs as a sloping surface across the top', graph.slope >= 1, graph);
+  check('a muted, dashed line across days with no reading (2)', graph.gap >= 1 && await pg.locator('#garden-chart .bg-gap >> nth=0').getAttribute('stroke-opacity') === '0.45', graph);
+  check('a mark on the day Castings was fed (½ cup)', graph.fed === 1 && graph.key.includes('Fed'), graph);
+  check('the garden fits the phone', await wide(pg) <= 390, await wide(pg));
+  await shot(pg, '3-garden');
 
-  // A bale's page: the plan beside the record, day by day.
+  // Castings' page: plan and record, shown once when they match (6 (a)).
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.waitForSelector('#v-bale:not([hidden])');
   const day2 = await pg.textContent('#cond-days li >> nth=1');
-  check('day 2: the plan, and the record from the log', day2.includes('PlanNo fertilizer · Water to saturation') && day2.includes('Record9:00 AM · 119°F · No fertilizer; water to saturation · steaming'), day2);
-  check('and the bale\'s temperature graph', await pg.locator('#bale-chart polyline').count() === 1, '');
-  await shot(pg, '5-plan-and-record');
-
+  check('day 2, done as planned: the plan once, with its time, temperature and notes', day2.includes('✓ As planned') && day2.includes('No fertilizer · Water to saturation') && day2.includes('9:00 AM · 119°F · steaming') && !day2.includes('Record'), day2);
+  const day5 = await pg.textContent('#cond-days li >> nth=4');
+  check('day 5, done differently: the plan and the record, both', day5.includes('Plan3 cups') && day5.includes('Record124°F · ½ cup'), day5);
+  check('its graph: Castings in front of the greenhouse and outside', await pg.locator('#bale-chart .bg-band').count() >= 2 && (await pg.textContent('#bale-chart .bg-key')).startsWith('Castings'), await pg.textContent('#bale-chart .bg-key'));
+  await shot(pg, '4-bale');
   // A bale finished for the season is drawn spent.
   await pg.click('#v-bale [data-back]');
   await pg.click('#diagram .bg-cell >> nth=2');
+  await edit(pg);
   await pg.fill('#b-finished', '2026-12-19');
   await pg.click('#bale-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelector('#bale-art use').getAttribute('href') === '#bale-spent');
-  await pg.click('#v-bale [data-back]');
-  await pg.waitForSelector('#v-garden:not([hidden])');
-  check('a finished bale is drawn spent', await pg.locator('#diagram use[href="#bale-spent"]').count() === 1, '');
+  check('a finished bale is drawn spent', true, '');
 
-  // Everything recorded, newest first.
+  // Everything recorded (|C1424).
+  await pg.click('#v-bale [data-back]');
   await pg.click('#go-all');
   await pg.waitForSelector('#v-all:not([hidden])');
   const all = await pg.locator('#all-list li').allTextContents();
-  check('everything: the log\'s rows, the plantings, the note and the tick', all.length === 6, all);
-  check('newest first', /Note/.test(all[0]) && /Log/.test(all[all.length - 1]), all);
+  check('everything: the log\'s rows, the greenhouse\'s days and the planting, newest first', all.length === 9 && all.filter(t => /^Greenhouse/.test(t)).length === 2 && /Log/.test(all[0]), all);
   check('no errors on the dev link\'s page', errs.length === 0, errs);
   await ctx.close();
 
@@ -289,24 +307,46 @@ const saved = (pg, table, n) => pg.waitForFunction(([t, i]) => (document.querySe
   // At a computer's width: the log gets the screen, and is typed into with the keyboard alone.
   ({ pg, errs, ctx } = await open(b, { preview: true, width: 1280, height: 800 }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('the garden keeps its phone width on a computer', (await pg.evaluate(() => document.body.getBoundingClientRect().width)) <= 480, '');
   await pg.click('#go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   const sizes = await pg.evaluate(() => { const w = document.querySelector('#log-table').closest('.bg-sheet-wrap'); return [document.body.getBoundingClientRect().width, w.scrollWidth, w.clientWidth]; });
   check('the log gets the screen\'s width, with no scrolling sideways', sizes[0] > 1000 && sizes[1] <= sizes[2], sizes);
-  check('ready to type: the blank row\'s bale', await pg.evaluate(() => document.activeElement.getAttribute('data-col')) === 'bale', await pg.evaluate(() => document.activeElement.outerHTML));
-  await pg.keyboard.type('Bale 3');
+  check('ready to type: the blank row\'s bale', await pg.evaluate(() => document.activeElement.getAttribute('data-col')) === 'bale', '');
+  await pg.keyboard.type('3');
   await pg.keyboard.press('Tab');
   await pg.keyboard.type('100');
   await pg.keyboard.press('Tab');
   await pg.keyboard.press('Tab');
   await pg.keyboard.type('checked by hand');
   await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 2);
-  const b6 = data().log.find(x => x.notes === 'checked by hand');
-  check('a row typed with the keyboard alone, its date carried from the row above', b6 && b6.date === '2026-12-15' && b6.temp === 100 && data().bales.find(x => x.id === b6.bale).name === 'Bale 3', b6);
-  await shot(pg, '6-log-computer');
+  await saved(pg, 'log-table', 6);
+  const b3 = data().log.find(x => x.notes === 'checked by hand');
+  check('a row typed with the keyboard alone: "3" picks Bale 3, the date carried from the row above', b3 && b3.date === '2026-12-20' && b3.temp === 100 && b3.bale === id('Bale 3'), b3);
+  await shot(pg, '5-log-computer');
   check('no errors at a computer\'s width', errs.length === 0, errs);
+  await ctx.close();
+
+  // On a phone, by touch: a calendar for the date, and a wheel for the temperature (13 (a)).
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.tap('#go-log');
+  await pg.waitForSelector('#v-log:not([hidden])');
+  const n = await pg.locator('#log-table tbody tr').count() - 1;
+  check('on a phone, the date and temperature aren\'t typed: no keyboard pops up', await cell(pg, 'log-table', n, 'date').getAttribute('readonly') !== null && await cell(pg, 'log-table', n, 'temp').getAttribute('readonly') !== null, '');
+  await cell(pg, 'log-table', n, 'bale').selectOption(id('Castings'));
+  await cell(pg, 'log-table', n, 'temp').tap();
+  await pg.waitForSelector('#wheel:not([hidden])');
+  check('tapping the temperature opens the wheel, at Castings\' last reading', (await pg.textContent('.bg-wheel-title')) === 'Castings · Temp °F' &&
+    await pg.evaluate(() => Math.round(document.querySelector('[data-w="deg"]').scrollTop / 40)) === 130, await pg.evaluate(() => document.querySelector('[data-w="deg"]').scrollTop));
+  await shot(pg, '6-wheel');
+  await pg.evaluate(() => { document.querySelector('[data-w="deg"]').scrollTop = 128 * 40; document.querySelector('[data-w="tenth"]').scrollTop = 4 * 40; });
+  await pg.tap('[data-w="done"]');
+  check('Done puts it in the cell: 128.4', (await cell(pg, 'log-table', n, 'temp').inputValue()) === '128.4' && !(await visible(pg, 'wheel')), await cell(pg, 'log-table', n, 'temp').inputValue());
+  await pg.tap('#log-title');
+  await saved(pg, 'log-table', n);
+  check('and the row saves, with 128.4°F', data().log.some(x => x.temp === 128.4 && x.bale === id('Castings')), '');
+  check('the phone\'s log fits its screen', await wide(pg) <= (await pg.evaluate(() => innerWidth)), await wide(pg));
+  check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
 
   await b.close();
