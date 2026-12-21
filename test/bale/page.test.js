@@ -16,6 +16,7 @@ const g = load({ now: NOW });
 const data = () => g.__run('load').data;
 const calls = [];         // each action the page sent, with how many rows
 let slow = 0;             // ms the stand-in takes to answer a save, to see rows wait their turn
+let slowAll = 0;          // ms it takes to answer anything, to see the page show it's working
 const weatherAsked = [];  // what the page asked Open-Meteo
 
 async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false } = {}) {
@@ -27,6 +28,7 @@ async function open(b, { preview = false, connected = false, width = 390, height
       const req = JSON.parse(body);
       calls.push({ action: req.action, rows: (req.rows || req.steps || []).length });
       if (slow && /SaveMany$/.test(req.action)) await new Promise(r => setTimeout(r, slow));
+      if (slowAll && req.action !== 'load') await new Promise(r => setTimeout(r, slowAll));
       return g.api(body);
     });
     await ctx.addInitScript(() => {
@@ -120,6 +122,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
   check('a planting, tapped on the diagram', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato · Top'), await pg.textContent('#bale-plantings'));
   check('drawn as a cartoon sprout, numbered 1 (|C1433)', await pg.locator('#bale-top use.bg-sprout').count() === 1 && (await pg.textContent('#bale-top text.bg-dot-n')) === '1', '');
+  check('its number dark on its white badge, easy to read (|C1439)', (await pg.locator('#bale-top text.bg-dot-n').evaluate(e => getComputedStyle(e).fill)) === 'rgb(31, 77, 31)', await pg.locator('#bale-top text.bg-dot-n').evaluate(e => getComputedStyle(e).fill));
   check('and the bale\'s cartoon has a sprout on its top', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
   check('the bale\'s page fits the phone', await wide(pg) <= 390, await wide(pg));
 
@@ -140,8 +143,14 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForFunction(() => document.querySelectorAll('#b-details [data-detail]').length === 4);
   check('a detail added in the pop-up keeps what was typed', (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm' && (await pg.inputValue('#b-plan')) === 'T-traditional', '');
   check('the list is a dropdown of its choices, and Add a choice', (await pg.locator('[data-detail="Bale type"] option').allTextContents()).join('|') === 'Not set|Grass|Wheat|Add a choice…', await pg.locator('[data-detail="Bale type"] option').allTextContents());
+  slowAll = 800;
   await pg.selectOption('[data-detail="Bale type"]', '__add');
+  await pg.waitForSelector('#bale-dialog .bg-scrim');
+  check('while it saves, the pop-up is covered, with a spinner and what\'s happening (|C1438)', (await pg.textContent('#bale-dialog .bg-scrim')) === 'Adding Oat…' && await pg.locator('#bale-dialog .bg-spin').isVisible(), await pg.textContent('#bale-dialog .bg-scrim'));
+  await shot(pg, '1a-working');
   await pg.waitForFunction(() => document.querySelectorAll('[data-detail="Bale type"] option').length === 5);
+  slowAll = 0;
+  check('and the cover lifts when HABO answers', await pg.locator('#bale-dialog .bg-scrim').count() === 0, '');
   check('Add a choice puts a new one on the list, and picks it', (await pg.inputValue('[data-detail="Bale type"]')) === 'Oat' && data().fields.find(f => f.name === 'Bale type').choices.join() === 'Grass,Wheat,Oat' &&
     (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm', await pg.inputValue('[data-detail="Bale type"]'));
   await pg.click('#fc-open');
