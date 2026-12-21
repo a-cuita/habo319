@@ -92,7 +92,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#setup-save');
   await pg.waitForSelector('#v-garden:not([hidden])');
   check('the garden: four bales, drawn fresh until each has a plan and start', await pg.locator('#diagram .bg-cell').count() === 4 && await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
-  check('the book is credited: Joel Karsten, page 19', (await pg.textContent('#credit')).includes('Joel Karsten\'s Straw Bale Solutions, page 19'), await pg.textContent('#credit'));
+  check('the book is credited: Joel Karsten, page 20', (await pg.textContent('#credit')).includes('Joel Karsten\'s Straw Bale Solutions, page 20'), await pg.textContent('#credit'));
   check('today asks for each bale\'s plan, and has no Done buttons', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list button').count() === 0, '');
   await pg.click('#add-open');
   await pg.selectOption('#add-row', '1');
