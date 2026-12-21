@@ -10,7 +10,17 @@
  * google.script.run.
  *
  * Dates are kept as text, as the page sends them: a day as 2026-12-20, a time
- * as 2026-12-20T09:30, so the Sheet never shifts them by a time zone.
+ * as 2026-12-20T09:30 (or, in the log, 09:30 on its own), so the Sheet never
+ * shifts them by a time zone.
+ *
+ * Round 3 (Dec 21): the log, one row for each bale on each day, typed into like
+ * a spreadsheet, in place of entering readings one by one; and plans, each
+ * bale's steps by day, with the book's two charts as templates to copy. Each
+ * bale has its own plan and start date; the garden's start date is no longer
+ * used. The first time round 3 runs on a Sheet, upgrade_() makes the
+ * templates, gives each bale the template for the fertilizer it had, and copies
+ * its readings into the log. The Readings tab and the gardens' Start date
+ * column stay in the Sheet as they were.
  */
 
 var SERVICE_NAME = 'HABO Bale Gardener Class';
@@ -21,8 +31,8 @@ var SERVICE_NAME = 'HABO Bale Gardener Class';
 var TABS = {
   gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated'],
     text: ['Start date', 'Created', 'Updated'] },
-  bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated'],
-    text: ['Start date', 'Finished', 'Created', 'Updated'] },
+  bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
+    text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
   schedule: { name: 'Schedule', head: ['Day', 'Traditional', 'Organic', 'Water'], text: ['Traditional', 'Organic', 'Water'],
     seed: [
@@ -54,6 +64,17 @@ var TABS = {
       ['Watering', 'Text', 3]
     ] },
   notes: { name: 'Notes', head: ['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed'], text: ['At', 'Added', 'Removed'] },
+  // Plans: a bale's steps by day. A Template (the book's two charts, for now) is copied, never
+  // changed on the page; Mine is a copy to change, like a water soak before the book's steps.
+  plans: { name: 'Plans', head: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed'],
+    text: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed'] },
+  planSteps: { name: 'Plan steps', head: ['Step ID', 'Plan ID', 'Day', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'],
+    text: ['Step ID', 'Plan ID', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'] },
+  // The log: one row for each bale on each day, as written on the cardboard: the date, the time
+  // if it was noted, the bale, its temperature, what it got (the record), and notes. Bale is its
+  // name, for reading here; Bale ID is what the page goes by.
+  log: { name: 'Log', head: ['Date', 'Time', 'Bale', 'Temperature (°F)', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'],
+    text: ['Date', 'Time', 'Bale', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'] },
   settings: { name: 'Settings', head: ['Setting', 'Value'],
     seed: [
       ['Traditional planting day', 12],
@@ -62,7 +83,12 @@ var TABS = {
     ] }
 };
 
-var FERTILIZERS = ['Traditional', 'Organic'];
+// The book's two charts, as templates (made by upgrade_ from the Schedule tab).
+var TEMPLATES = [
+  { id: 'T-traditional', name: 'The book\'s traditional', column: 'Traditional', plantDay: 'Traditional planting day' },
+  { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
+];
+var MAX_DAY = 365;   // the last day a plan's step can fall on
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date'];
 var MAX_GRID = 12;   // rows or bales in a row, when a garden is first set up
@@ -127,8 +153,12 @@ function actions_() {
     baleAdd: baleAdd_,
     fieldAdd: fieldAdd_,
     stepSet: stepSet_,
-    readingAdd: readingAdd_,
-    readingRemove: function (req) { return remove_('readings', 'Reading ID', req.id); },
+    logSave: logSave_,
+    logRemove: function (req) { return remove_('log', 'Log ID', req.id); },
+    planCopy: planCopy_,
+    planSave: planSave_,
+    planStepSave: planStepSave_,
+    planStepRemove: planStepRemove_,
     plantingAdd: plantingAdd_,
     plantingRemove: function (req) { return remove_('plantings', 'Planting ID', req.id); },
     noteAdd: noteAdd_,
@@ -161,6 +191,7 @@ function sheet_(key) {
 // seed rows; adds any header column that's missing at the end of the row.
 function ensureSchema_() {
   var b = book_();
+  var round3 = !b.getSheetByName(TABS.plans.name), newLog = !b.getSheetByName(TABS.log.name);
   Object.keys(TABS).forEach(function (key) {
     var t = TABS[key];
     var sh = b.getSheetByName(t.name);
@@ -181,6 +212,44 @@ function ensureSchema_() {
         have.push(h);
       }
     });
+  });
+  if (round3) upgrade_(newLog);
+}
+
+// Once, the first time round 3 runs on a Sheet: the book's two charts become templates; each
+// bale that had Traditional or Organic gets that template as its plan; and, when the Log tab is
+// new, each reading not removed is copied into it. Nothing is removed: Readings stays as it was.
+function upgrade_(newLog) {
+  var settings = {};
+  rows_('settings').forEach(function (r) { settings[r.Setting] = r.Value; });
+  var chart = rows_('schedule').filter(function (r) { return Number(r.Day) > 0; }).sort(function (a, b) { return Number(a.Day) - Number(b.Day); });
+  TEMPLATES.forEach(function (t) {
+    if (find_('plans', 'Plan ID', t.id)) return;
+    put_('plans', { 'Plan ID': t.id, Name: t.name, Kind: 'Template', 'Copied from': '', Created: now_(), Updated: now_(), Removed: '' });
+    var plantDay = Number(settings[t.plantDay]) || 0, last = 0;
+    chart.forEach(function (r) {
+      var day = Number(r.Day), what = String(r[t.column]).trim();
+      last = Math.max(last, day);
+      put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': t.id, Day: day, Treatment: /^skip$/i.test(what) ? 'No fertilizer' : what,
+        Water: String(r.Water || '').trim(), Note: '', Added: now_(), Updated: '', Removed: '' });
+    });
+    if (plantDay > last) {
+      put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': t.id, Day: plantDay, Treatment: 'Plant today', Water: '', Note: '', Added: now_(), Updated: '', Removed: '' });
+    }
+  });
+  rows_('bales').forEach(function (b) {
+    if (b['Plan ID']) return;
+    var t = TEMPLATES.filter(function (x) { return x.column === b.Fertilizer; })[0];
+    if (t) put_('bales', { 'Plan ID': t.id }, b._row);
+  });
+  if (!newLog) return;
+  var names = {};
+  rows_('bales').forEach(function (b) { names[b['Bale ID']] = b.Name; });
+  rows_('readings').filter(function (r) { return !r.Removed && r['Bale ID']; }).forEach(function (r) {
+    var taken = String(r.Taken);
+    put_('log', { Date: taken.slice(0, 10), Time: taken.length > 10 ? taken.slice(11, 16) : '', Bale: names[r['Bale ID']] || '',
+      'Temperature (°F)': r['Temperature (°F)'], Treatment: '', Notes: String(r.Note || ''), 'Log ID': newId_('L'), 'Bale ID': r['Bale ID'],
+      Added: now_(), Updated: '', Removed: '' });
   });
 }
 
@@ -264,6 +333,15 @@ function day_(v, name, optional) {
   return s;
 }
 
+// A time of day on its own, 09:30, or nothing (a time is optional in the log).
+function clock_(v, name) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  var m = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new Error(name + ' needs a time, like 9:30 AM.');
+  return (m[1].length === 1 ? '0' : '') + m[1] + ':' + m[2];
+}
+
 function time_(v, name) {
   var s = String(v == null ? '' : v).trim();
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) || isNaN(Date.parse(s + ':00Z'))) throw new Error(name + ' needs a date and a time.');
@@ -282,6 +360,19 @@ function bale_(id) {
   return b;
 }
 
+function plan_(id) {
+  var p = find_('plans', 'Plan ID', id);
+  if (!p || p.Removed) throw new Error('That plan isn\'t in the Sheet.');
+  return p;
+}
+
+// Only your own plans change on the page; a template is copied first.
+function mine_(id) {
+  var p = plan_(id);
+  if (p.Kind !== 'Mine') throw new Error('A template isn\'t changed here. Make your own copy, and change that.');
+  return p;
+}
+
 /* ── Actions ── */
 
 // Everything the page shows, in one read: the data is one gardener's, and small.
@@ -290,29 +381,37 @@ function load_() {
   var settings = {};
   rows_('settings').forEach(function (r) { settings[r.Setting] = r.Value; });
   var fields = fields_();
+  var steps = rows_('planSteps').filter(live).map(function (r) {
+    return { id: r['Step ID'], plan: r['Plan ID'], day: Number(r.Day), treatment: String(r.Treatment), water: String(r.Water), note: String(r.Note) };
+  }).filter(function (s) { return s.day >= 1; });
   return {
     fields: fields,
     gardens: rows_('gardens').map(function (r) {
-      return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1, start: r['Start date'] };
+      return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1 };
     }),
     bales: rows_('bales').map(function (r) {
       var details = {};
       fields.forEach(function (f) { details[f.name] = r[f.name] === undefined ? '' : r[f.name]; });
       return { id: r['Bale ID'], garden: r['Garden ID'], name: r.Name, row: Number(r.Row), col: Number(r.Column),
-        fertilizer: r.Fertilizer, fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details };
+        plan: String(r['Plan ID'] || ''), fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details };
     }),
-    schedule: rows_('schedule').map(function (r) {
-      return { day: Number(r.Day), Traditional: String(r.Traditional), Organic: String(r.Organic), water: String(r.Water) };
-    }).filter(function (s) { return s.day > 0; }).sort(function (a, b) { return a.day - b.day; }),
-    settings: {
-      plantDay: { Traditional: Number(settings['Traditional planting day']) || 12, Organic: Number(settings['Organic planting day']) || 17 },
-      credit: String(settings['Book credit'] || '')
-    },
+    plans: rows_('plans').filter(live).map(function (r) {
+      var id = String(r['Plan ID']);
+      return { id: id, name: String(r.Name), kind: r.Kind === 'Template' ? 'Template' : 'Mine', from: String(r['Copied from'] || ''),
+        steps: steps.filter(function (s) { return s.plan === id; }).sort(function (a, b) { return a.day - b.day; }) };
+    }),
+    settings: { credit: String(settings['Book credit'] || '') },
     steps: rows_('steps').filter(function (r) { return r.Done === true || String(r.Done).toUpperCase() === 'TRUE'; }).map(function (r) {
       return { bale: r['Bale ID'], day: Number(r.Day), at: r.At, note: r.Note };
     }),
-    readings: rows_('readings').filter(live).map(function (r) {
-      return { id: r['Reading ID'], bale: r['Bale ID'], taken: r.Taken, temp: Number(r['Temperature (°F)']), note: r.Note };
+    log: rows_('log').filter(live).filter(function (r) { return r['Bale ID']; }).map(function (r) {
+      // A time typed by hand comes back from rows_ with a date before it (1899-12-30T09:30).
+      var t = String(r.Time || ''), temp = r['Temperature (°F)'];
+      var hm = /(\d{1,2}):(\d{2})$/.exec(t);
+      t = hm ? (hm[1].length === 1 ? '0' : '') + hm[1] + ':' + hm[2] : '';
+      return { id: r['Log ID'], bale: r['Bale ID'], date: String(r.Date).slice(0, 10), time: t,
+        temp: temp === '' || temp == null || !isFinite(Number(temp)) ? '' : Number(temp), treatment: String(r.Treatment || ''), notes: String(r.Notes || ''),
+        added: String(r.Added || '') };
     }),
     plantings: rows_('plantings').filter(live).map(function (r) {
       return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note,
@@ -324,14 +423,14 @@ function load_() {
   };
 }
 
-// A garden: its name, place and start date. A new garden is set up with a bale
+// A garden: its name and place (each bale has its own start date, from round 3). A new garden is set up with a bale
 // for each place in its rows; after that, bales are added one at a time
 // (baleAdd), so a garden can grow to a lot of bales over time (|Q1113, |Q1115).
 function gardenSave_(req) {
   var g = req.garden || {};
   var name = text_(g.name, 80, 'The garden\'s name');
   if (!name) throw new Error('Give the garden a name.');
-  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), 'Start date': day_(g.start, 'The start date', true), Updated: now_() };
+  var fields = { Name: name, Place: text_(g.place, 120, 'The place'), Updated: now_() };
   if (g.id) {
     var old = find_('gardens', 'Garden ID', g.id);
     if (!old) throw new Error('That garden isn\'t in the Sheet.');
@@ -353,7 +452,7 @@ function gardenSave_(req) {
 function newBale_(garden, row, col, name) {
   var id = newId_('B');
   put_('bales', { 'Bale ID': id, 'Garden ID': garden, Name: name, Row: row, Column: col, Fertilizer: '', 'Fertilizer name': '',
-    'Start date': '', Finished: '', Created: now_(), Updated: now_() });
+    'Start date': '', Finished: '', Created: now_(), Updated: now_(), 'Plan ID': '' });
   return id;
 }
 
@@ -371,16 +470,17 @@ function baleAdd_(req) {
   return { id: id, data: load_() };
 }
 
-// A bale: its name, its fertilizer (traditional or organic, and the fertilizer's
-// name), its own start date (blank: the garden's), and when it was finished.
+// A bale: its name, its plan and the day its plan starts (its day 1), the
+// fertilizer's name, and when it was finished. Fertilizer (Traditional or
+// Organic, from round 2) is left as it was: the plan takes its place.
 function baleSave_(req) {
   var b = req.bale || {};
   var old = bale_(b.id);
   var name = text_(b.name, 60, 'The bale\'s name');
   if (!name) throw new Error('Give the bale a name.');
-  var fert = String(b.fertilizer || '');
-  if (fert && FERTILIZERS.indexOf(fert) === -1) throw new Error('Fertilizer is Traditional or Organic.');
-  var row = { Name: name, Fertilizer: fert, 'Fertilizer name': text_(b.fertilizerName, 80, 'The fertilizer\'s name'),
+  var plan = String(b.plan || '');
+  if (plan) plan_(plan);
+  var row = { Name: name, 'Plan ID': plan, 'Fertilizer name': text_(b.fertilizerName, 80, 'The fertilizer\'s name'),
     'Start date': day_(b.start, 'The bale\'s start date', true), Finished: day_(b.finished, 'The day it finished', true), Updated: now_() };
   var details = b.details || {};
   fields_().forEach(function (f) {
@@ -389,6 +489,10 @@ function baleSave_(req) {
     row[f.name] = detail_(f, details[f.name]);
   });
   put_('bales', row, old._row);
+  // The log keeps each bale's name beside its id, for reading in the Sheet.
+  if (name !== String(old.Name)) {
+    rows_('log').forEach(function (r) { if (r['Bale ID'] === b.id && r.Bale !== name) put_('log', { Bale: name }, r._row); });
+  }
   return load_();
 }
 
@@ -428,22 +532,91 @@ function fieldAdd_(req) {
 // Ticks (or unticks) a day of a bale's conditioning.
 function stepSet_(req) {
   bale_(req.bale);
-  var day = whole_(req.day, 1, 60, 'The day');
+  var day = whole_(req.day, 1, MAX_DAY, 'The day');
   var hit = null;
   rows_('steps').some(function (r) { if (r['Bale ID'] === req.bale && Number(r.Day) === day) { hit = r; return true; } return false; });
   put_('steps', { 'Bale ID': req.bale, Day: day, Done: !!req.done, At: now_(), Note: text_(req.note, 300, 'The note') }, hit ? hit._row : null);
   return load_();
 }
 
-// A temperature reading of one bale, at the time it was taken.
-function readingAdd_(req) {
-  bale_(req.bale);
-  var temp = Number(req.temp);
-  if (String(req.temp).trim() === '' || !isFinite(temp) || temp < -40 || temp > 212) throw new Error('The temperature needs a number of degrees, from -40 to 212 °F.');
-  var id = newId_('R');
-  put_('readings', { 'Reading ID': id, 'Bale ID': req.bale, Taken: time_(req.taken, 'The reading'), 'Temperature (°F)': Math.round(temp * 10) / 10,
-    Note: text_(req.note, 300, 'The note'), Added: now_(), Removed: '' });
+// A row of the log: a bale on a day, with the time if it was noted, its temperature, what it got
+// (the record) and notes. A row with an id is changed in place; without one, it's added.
+function logSave_(req) {
+  var r = req.row || {};
+  if (!r.bale) throw new Error('Say which bale.');
+  var b = bale_(r.bale);
+  var date = day_(r.date, 'The row');
+  var time = clock_(r.time, 'The time');
+  var t = String(r.temp == null ? '' : r.temp).trim(), temp = '';
+  if (t) {
+    temp = Number(t);
+    if (!isFinite(temp) || temp < -40 || temp > 212) throw new Error('The temperature needs a number of degrees, from -40 to 212 °F.');
+    temp = Math.round(temp * 10) / 10;
+  }
+  var treatment = text_(r.treatment, 300, 'The treatment'), notes = text_(r.notes, 1000, 'The notes');
+  if (temp === '' && !treatment && !notes) throw new Error('Add a temperature, a treatment or a note.');
+  var row = { Date: date, Time: time, Bale: String(b.Name), 'Temperature (°F)': temp, Treatment: treatment, Notes: notes, 'Bale ID': r.bale };
+  var id = r.id;
+  if (id) {
+    var old = find_('log', 'Log ID', id);
+    if (!old || old.Removed) throw new Error('That row isn\'t in the log.');
+    row.Updated = now_();
+    put_('log', row, old._row);
+  } else {
+    id = newId_('L');
+    row['Log ID'] = id; row.Added = now_(); row.Updated = ''; row.Removed = '';
+    put_('log', row);
+  }
   return { id: id, data: load_() };
+}
+
+// Your own plan, copied from a template or another plan, step by step.
+function planCopy_(req) {
+  var from = plan_(req.from);
+  var name = text_(req.name, 80, 'The plan\'s name') || 'My copy of ' + from.Name;
+  var id = newId_('M');
+  put_('plans', { 'Plan ID': id, Name: name, Kind: 'Mine', 'Copied from': String(from['Plan ID']), Created: now_(), Updated: now_(), Removed: '' });
+  rows_('planSteps').filter(function (r) { return r['Plan ID'] === from['Plan ID'] && !r.Removed; }).forEach(function (r) {
+    put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': id, Day: Number(r.Day), Treatment: String(r.Treatment), Water: String(r.Water), Note: String(r.Note),
+      Added: now_(), Updated: '', Removed: '' });
+  });
+  return { id: id, data: load_() };
+}
+
+// Renaming your own plan.
+function planSave_(req) {
+  var p = mine_(req.id);
+  var name = text_(req.name, 80, 'The plan\'s name');
+  if (!name) throw new Error('Give the plan a name.');
+  put_('plans', { Name: name, Updated: now_() }, p._row);
+  return load_();
+}
+
+// A step of your own plan: its day, the treatment, the water and a note. With an id it's changed in place.
+function planStepSave_(req) {
+  var p = mine_(req.plan), st = req.step || {};
+  var row = { 'Plan ID': p['Plan ID'], Day: whole_(st.day, 1, MAX_DAY, 'The day'), Treatment: text_(st.treatment, 200, 'The treatment'),
+    Water: text_(st.water, 200, 'The water'), Note: text_(st.note, 300, 'The note') };
+  if (!row.Treatment && !row.Water && !row.Note) throw new Error('Add a treatment, the water or a note.');
+  var id = st.id;
+  if (id) {
+    var old = find_('planSteps', 'Step ID', id);
+    if (!old || old.Removed || old['Plan ID'] !== p['Plan ID']) throw new Error('That step isn\'t in this plan.');
+    row.Updated = now_();
+    put_('planSteps', row, old._row);
+  } else {
+    id = newId_('S');
+    row['Step ID'] = id; row.Added = now_(); row.Updated = ''; row.Removed = '';
+    put_('planSteps', row);
+  }
+  return { id: id, data: load_() };
+}
+
+function planStepRemove_(req) {
+  var st = find_('planSteps', 'Step ID', req.id);
+  if (!st || st.Removed) throw new Error('That step isn\'t in the Sheet.');
+  mine_(st['Plan ID']);
+  return remove_('planSteps', 'Step ID', req.id);
 }
 
 // A planting at a spot on one face of a bale: the top, a side or an end; along (0 to 1, left to
@@ -474,7 +647,7 @@ function noteAdd_(req) {
   return { id: id, data: load_() };
 }
 
-// Removing a reading, planting or note marks its row Removed, with the time;
+// Removing a log row, a planting, a note or a plan's step marks its row Removed, with the time;
 // the row stays in the Sheet, so nothing is lost.
 function remove_(key, col, id) {
   var hit = find_(key, col, id);

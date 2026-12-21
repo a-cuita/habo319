@@ -94,3 +94,44 @@
 .bg-top.is-end { max-width: 200px; margin-left: auto; margin-right: auto; }
 .bg-sub { font-size: 0.95rem; font-weight: 800; margin: 16px 0 8px; }
 .bg-details-line { margin-top: 2px; }
+
+/* Round 3: the log and plans, typed into like a spreadsheet. On a computer they get the screen's width. */
+body.is-wide { max-width: 1100px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bg-sheet-wrap { position: relative; overflow-x: auto; margin: 10px -12px 0; padding: 0 12px 4px; }
+.bg-sheet { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.bg-sheet-log { min-width: 860px; }
+.bg-sheet-plan { min-width: 620px; }
+.bg-sheet th { text-align: left; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; color: var(--text-label);
+  padding: 6px 7px; border-bottom: 1.5px solid var(--border-hi); }
+.bg-sheet td { border-bottom: 1px solid var(--border); padding: 2px; vertical-align: middle; position: relative; }
+.bg-sheet td + td { border-left: 1px solid var(--surface-2); }
+.bg-sheet td.ro { padding: 8px 7px; font-size: 0.92rem; overflow-wrap: anywhere; }
+.bg-sheet input { display: block; width: 100%; min-width: 0; border: 1.5px solid transparent; border-radius: 6px; background: transparent; color: var(--text);
+  font: inherit; font-size: 1rem; padding: 7px 6px; min-height: 40px; }
+.bg-sheet input:hover { background: var(--surface-2); }
+.bg-sheet input:focus { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.bg-sheet input.is-bad { border-color: var(--danger); background: #fef2f2; }
+.bg-sheet input::placeholder { color: #9a9aa0; font-style: italic; }
+.bg-sheet tr.is-blank td { background: #fafaf7; }
+.bg-sheet tr.is-err td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.bg-sheet .c-date { width: 104px; }
+.bg-sheet .c-time { width: 92px; }
+.bg-sheet .c-bale { width: 124px; }
+.bg-sheet .c-temp { width: 76px; }
+.bg-sheet .c-treat { width: 30%; }
+.bg-sheet .c-water { width: 30%; }
+.bg-sheet .c-day { width: 64px; }
+.bg-sheet .c-st { width: 104px; }
+.bg-sheet td.c-st { padding: 2px 6px; }
+.bg-sheet td.has-use input { padding-right: 82px; }
+.bg-use { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 0.74rem; font-weight: 700; padding: 3px 8px;
+  border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-dim); color: #14532d; cursor: pointer; }
+.bg-st { display: block; font-size: 0.76rem; line-height: 1.2; color: var(--text-dim); overflow-wrap: anywhere; }
+.bg-st.is-ok { color: var(--accent); font-weight: 700; }
+.bg-st.is-err { color: var(--danger); }
+.bg-rm { font-size: 0.74rem; padding: 0; }
+.bg-inline-link { padding: 0; font-size: inherit; }
+.bg-day-what .bg-kind { min-width: 46px; }
+.bg-plans li { align-items: center; }
+.bg-rename { margin-bottom: 8px; }

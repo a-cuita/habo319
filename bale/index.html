@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener Class</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=3">
+<link rel="stylesheet" href="bale.css?v=4">
 </head>
 <body>
 
@@ -40,8 +40,7 @@
           <div class="ig"><label for="g-rows">Rows</label><input id="g-rows" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
           <div class="ig"><label for="g-cols">Bales in a row</label><input id="g-cols" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
         </div>
-        <div class="ig"><label for="g-start">Conditioning starts</label><input id="g-start" type="date"></div>
-        <p class="muted small">Each bale can have its own start date too, on its page.</p>
+        <p class="muted small">Each bale gets its own plan and start date, on its page.</p>
         <div class="bg-grid-preview" id="setup-preview" aria-hidden="true"></div>
         <p class="muted small">You can add bales one at a time later, to a row or in a new row.</p>
         </div>
@@ -81,8 +80,9 @@
       <div id="garden-chart"></div>
     </div>
     <div class="bg-actions">
-      <button class="btn btn-primary" type="button" id="go-entry">Enter readings</button>
-      <button class="btn btn-secondary" type="button" id="go-log">Everything recorded</button>
+      <button class="btn btn-primary" type="button" id="go-log">The log</button>
+      <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
+      <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
       <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
       <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
     </div>
@@ -101,7 +101,7 @@
     </div>
 
     <div class="card" id="bale-cond">
-      <h2>Conditioning</h2>
+      <h2>Plan and record</h2>
       <div id="cond-today"></div>
       <ol class="bg-days" id="cond-days"></ol>
     </div>
@@ -109,14 +109,7 @@
     <div class="card">
       <h2>Temperature</h2>
       <div id="bale-chart"></div>
-      <form id="reading-form" class="bg-inline" novalidate>
-        <div class="ig"><label for="r-temp">Temperature °F</label><input id="r-temp" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 118"></div>
-        <div class="ig"><label for="r-when">Taken</label><input id="r-when" type="datetime-local"></div>
-        <div class="ig"><label for="r-note">Note</label><input id="r-note" maxlength="300" placeholder="Optional" autocomplete="off"></div>
-        <p class="err" id="r-err"></p>
-        <button class="btn btn-primary" type="submit">Save reading</button>
-      </form>
-      <ul class="bg-list" id="bale-readings"></ul>
+      <button class="btn btn-secondary bg-inline" type="button" data-go="#/log">Open the log</button>
     </div>
 
     <div class="card">
@@ -156,15 +149,11 @@
       <h2>This bale</h2>
       <form id="bale-form" novalidate>
         <div class="ig"><label for="b-name">Name</label><input id="b-name" maxlength="60" autocomplete="off"></div>
-        <div class="ig"><label>Fertilizer</label>
-          <div class="bg-seg" role="group" aria-label="Fertilizer">
-            <button type="button" class="choice" data-fert="Traditional" aria-pressed="false">Traditional</button>
-            <button type="button" class="choice" data-fert="Organic" aria-pressed="false">Organic</button>
-          </div>
-        </div>
+        <div class="ig"><label for="b-plan">Plan</label><select id="b-plan" class="bg-select"></select></div>
+        <p class="muted small">A plan is its steps by day. <button class="link-btn bg-inline-link" type="button" data-go="#/plans">See the plans</button></p>
+        <div class="ig"><label for="b-start">Start date</label><input id="b-start" type="date"></div>
+        <p class="muted small">Its plan's day 1, this bale's own.</p>
         <div class="ig"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
-        <div class="ig"><label for="b-start">Conditioning starts</label><input id="b-start" type="date"></div>
-        <p class="muted small" id="b-start-hint"></p>
         <div class="ig"><label for="b-finished">Finished for the season</label><input id="b-finished" type="date"></div>
         <p class="muted small">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
         <h3 class="bg-sub">Details</h3>
@@ -184,42 +173,75 @@
     </div>
   </section>
 
-  <!-- Entering readings one after another, to catch up from notes on paper. -->
-  <section id="v-entry" hidden>
+  <!-- The log: one row for each bale on each day, typed into like a spreadsheet. -->
+  <section id="v-log" hidden>
     <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
     <div class="card">
-      <h2>Enter readings</h2>
-      <p class="muted small">Pick a bale, then save: the date and time stay, and the next bale is picked for you.</p>
-      <div class="bg-pickgrid" id="entry-bales" role="group" aria-label="Bale"></div>
-      <form id="entry-form" novalidate>
-        <div class="row2">
-          <div class="ig"><label for="e-day">Date</label><input id="e-day" type="date"></div>
-          <div class="ig"><label for="e-time">Time</label><input id="e-time" type="time"></div>
-        </div>
-        <div class="ig"><label for="e-temp">Temperature °F</label><input id="e-temp" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 118"></div>
-        <div class="ig"><label for="e-note">Note</label><input id="e-note" maxlength="300" placeholder="Optional" autocomplete="off"></div>
-        <p class="err" id="e-err"></p>
-        <button class="btn btn-primary" type="submit" id="e-save">Save and next</button>
-      </form>
+      <h2>The log</h2>
+      <p class="muted small">One row for each bale on each day. Tab or Enter moves on, and each row saves as you leave it. The date carries down from the row above; a bale fills in as you type its name.</p>
+      <div class="bg-sheet-wrap">
+        <table class="bg-sheet bg-sheet-log" id="log-table">
+          <thead><tr><th class="c-date">Date</th><th class="c-time">Time</th><th class="c-bale">Bale</th><th class="c-temp">Temp °F</th><th class="c-treat">Treatment</th><th class="c-notes">Notes</th><th class="c-st"><span class="sr">Saved</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </div>
-    <div class="card" id="entry-done-card" hidden>
-      <h2>Saved just now</h2>
-      <ul class="bg-list" id="entry-done"></ul>
+  </section>
+
+  <!-- Plans: the book's templates, and your own. -->
+  <section id="v-plans" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Plans</h2>
+      <p class="muted small">A plan is a bale's steps by day. The book's two charts are templates: copy one to make your own, and change it as you go.</p>
+      <h3 class="bg-sub">Templates</h3>
+      <ul class="bg-list bg-plans" id="plans-templates"></ul>
+      <h3 class="bg-sub">My plans</h3>
+      <ul class="bg-list bg-plans" id="plans-mine"></ul>
+    </div>
+  </section>
+
+  <!-- One plan, its steps by day. -->
+  <section id="v-plan" hidden>
+    <button class="link-btn bg-back" type="button" data-go="#/plans">‹ Plans</button>
+    <div class="card">
+      <h2 id="plan-name"></h2>
+      <p class="muted small" id="plan-sub"></p>
+      <form id="plan-rename" class="bg-inline bg-rename" novalidate hidden>
+        <div class="ig"><label for="pl-name">Name</label><input id="pl-name" maxlength="80" autocomplete="off"></div>
+        <p class="err" id="pl-err"></p>
+        <button class="btn btn-secondary" type="submit">Save the name</button>
+      </form>
+      <div class="bg-sheet-wrap">
+        <table class="bg-sheet bg-sheet-plan" id="plan-table">
+          <thead><tr><th class="c-day">Day</th><th class="c-treat">Treatment</th><th class="c-water">Water</th><th class="c-notes">Note</th><th class="c-st"><span class="sr">Saved</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="plan-help"></p>
+    </div>
+    <div class="card">
+      <h2>Make your own copy</h2>
+      <form id="copy-form" novalidate>
+        <div class="ig"><label for="c-name">Its name</label><input id="c-name" maxlength="80" autocomplete="off"></div>
+        <p class="err" id="c-err"></p>
+        <button class="btn btn-primary" type="submit">Make the copy</button>
+      </form>
     </div>
   </section>
 
   <!-- Everything recorded, newest first. -->
-  <section id="v-log" hidden>
+  <section id="v-all" hidden>
     <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
     <div class="card">
       <h2>Everything recorded</h2>
-      <ul class="bg-list bg-log" id="log-list"></ul>
+      <ul class="bg-list bg-log" id="all-list"></ul>
     </div>
   </section>
 </main>
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=3"></script>
+<script src="bale.js?v=4"></script>
 </body>
 </html>
