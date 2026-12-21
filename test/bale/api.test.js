@@ -135,6 +135,22 @@ check('a planting on a side keeps its face (|Q1114 (a))', r.success && r.data.da
 r = g.__run('noteAdd', { garden: G, bale: B1, at: '2026-12-20T10:00', text: 'Castings smell earthy.' });
 check('a note is saved', r.success && r.data.data.notes.length === 1, r);
 
+// Round 5: a detail chosen from a list (|C1432), its list growing as you go.
+refused('a list needs its choices', g.__run('fieldAdd', { name: 'Bale type', kind: 'Choice', choices: ' , ' }), 'choices');
+r = g.__run('fieldAdd', { name: 'Bale type', kind: 'Choice', choices: 'Grass, Wheat, grass' });
+check('a detail from a list: its choices, each once', r.success && r.data.fields.find(f => f.name === 'Bale type').choices.join() === 'Grass,Wheat' && tab('Bale fields').data[0].includes('Choices'), r.success ? r.data.fields : r);
+r = g.__run('baleSave', { bale: { id: B2, name: 'Bale 2', plan: 'T-traditional', start: '2026-12-16', details: { 'Bale type': 'wheat' } } });
+check('a bale keeps a choice, written as the list has it', r.success && r.data.bales.find(b => b.id === B2).details['Bale type'] === 'Wheat', r.success ? r.data.bales.find(b => b.id === B2).details : r);
+refused('a value not on the list is refused', g.__run('baleSave', { bale: { id: B2, name: 'Bale 2', details: { 'Bale type': 'Pine' } } }), 'one of: Grass, Wheat');
+r = g.__run('fieldChoiceAdd', { name: 'Bale type', choice: 'Oat' });
+check('a choice is added to the list as you go', r.success && r.data.fields.find(f => f.name === 'Bale type').choices.join() === 'Grass,Wheat,Oat', r.success ? r.data.fields : r);
+refused('but not twice', g.__run('fieldChoiceAdd', { name: 'Bale type', choice: 'oat' }), 'already has');
+g.__run('baleSave', { bale: { id: B2, name: 'Bale 2', plan: 'T-traditional', start: '2026-12-16', details: { 'Bale size': '36 x 18 x 14' } } });
+r = g.__run('fieldChange', { name: 'Bale size', kind: 'Choice', choices: 'Small' });
+check('a detail typed as text becomes a list, keeping what bales already have', r.success && r.data.fields.find(f => f.name === 'Bale size').choices.join() === 'Small,36 x 18 x 14', r.success ? r.data.fields : r);
+refused('a detail with words in it can\'t become a number', g.__run('fieldChange', { name: 'Bale size', kind: 'Number' }), 'needs a number');
+refused('a detail that isn\'t there can\'t change', g.__run('fieldChange', { name: 'Nope', kind: 'Text' }), 'No bale keeps');
+
 // Round 4: rows saved in batches, each answer carrying back only what was saved.
 r = g.__run('logSaveMany', { rows: [
   { key: 'a', bale: B2, date: '2026-12-18', temp: 101.24, treatment: '½ cup', notes: '' },

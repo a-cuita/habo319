@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener Class</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=5">
+<link rel="stylesheet" href="bale.css?v=6">
 </head>
 <body>
 
@@ -162,10 +162,22 @@
       <form id="field-form" class="bg-inline" novalidate hidden>
         <div class="ig"><label for="f-name">Detail</label><input id="f-name" maxlength="40" placeholder="e.g. Bale size" autocomplete="off"></div>
         <div class="ig"><label for="f-kind">Kind</label>
-          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option></select></div>
+          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="f-choices-wrap" hidden><label for="f-choices">Choices</label><input id="f-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
         <p class="err" id="f-err"></p>
         <button class="btn btn-primary" type="submit">Add the detail</button>
         <button class="btn btn-secondary" type="button" id="field-cancel">Cancel</button>
+      </form>
+      <button class="link-btn" type="button" id="fc-open">Change a detail</button>
+      <form id="fc-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="fc-name">Detail</label><select id="fc-name" class="bg-select"></select></div>
+        <div class="ig"><label for="fc-kind">Kind</label>
+          <select id="fc-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="fc-choices-wrap" hidden><label for="fc-choices">Choices</label><input id="fc-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
+        <p class="muted small">What bales already have is kept: on a list, it's added to the choices.</p>
+        <p class="err" id="fc-err"></p>
+        <button class="btn btn-primary" type="submit">Save the change</button>
+        <button class="btn btn-secondary" type="button" id="fc-cancel">Cancel</button>
       </form>
     </dialog>
   </section>
@@ -250,6 +262,6 @@
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=5"></script>
+<script src="bale.js?v=6"></script>
 </body>
 </html>

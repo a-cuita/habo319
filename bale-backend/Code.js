@@ -65,11 +65,12 @@ var TABS = {
     text: ['Planted', 'Added', 'Removed', 'Face'] },
   // The details each bale keeps, beyond its fertilizer and dates (|Q1116): one row for each, and a
   // column of the same name in Bales. More can be added from the page, or here by hand with its column.
-  fields: { name: 'Bale fields', head: ['Field', 'Kind', 'Order'], text: ['Field', 'Kind'],
+  // A Choice detail keeps its list in Choices, separated by commas (|C1432): "Grass, Wheat, Oat".
+  fields: { name: 'Bale fields', head: ['Field', 'Kind', 'Order', 'Choices'], text: ['Field', 'Kind', 'Choices'],
     seed: [
-      ['Came from', 'Text', 1],
-      ['Cost', 'Money', 2],
-      ['Watering', 'Text', 3]
+      ['Came from', 'Text', 1, ''],
+      ['Cost', 'Money', 2, ''],
+      ['Watering', 'Text', 3, '']
     ] },
   notes: { name: 'Notes', head: ['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed'], text: ['At', 'Added', 'Removed'] },
   // Plans: a bale's steps by day. A Template (the book's two charts, for now) is copied, never
@@ -105,10 +106,10 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r4';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r5';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
-var KINDS = ['Text', 'Number', 'Money', 'Date'];
+var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
 var MAX_GRID = 12;   // rows or bales in a row, when a garden is first set up
 var MAX_PLACE = 60;  // rows, or bales in one row, as bales are added over time
 
@@ -170,6 +171,8 @@ function actions_() {
     baleSave: baleSave_,
     baleAdd: baleAdd_,
     fieldAdd: fieldAdd_,
+    fieldChange: fieldChange_,
+    fieldChoiceAdd: fieldChoiceAdd_,
     stepSet: stepSet_,
     logSave: logSave_,
     logSaveMany: logSaveMany_,
@@ -547,8 +550,30 @@ function baleSave_(req) {
 // The details a bale keeps, in order.
 function fields_() {
   return rows_('fields').filter(function (r) { return String(r.Field).trim(); }).map(function (r) {
-    return { name: String(r.Field).trim(), kind: KINDS.indexOf(r.Kind) === -1 ? 'Text' : r.Kind, order: Number(r.Order) || 0 };
-  }).sort(function (a, b) { return a.order - b.order; }).map(function (f) { return { name: f.name, kind: f.kind }; });
+    return { name: String(r.Field).trim(), kind: KINDS.indexOf(r.Kind) === -1 ? 'Text' : r.Kind, order: Number(r.Order) || 0,
+      choices: choices_(r.Choices), _row: r._row };
+  }).sort(function (a, b) { return a.order - b.order; }).map(function (f) {
+    var out = { name: f.name, kind: f.kind };
+    if (f.kind === 'Choice') out.choices = f.choices;
+    return out;
+  });
+}
+
+// A list of choices, from "Grass, Wheat" or ['Grass', 'Wheat']: each once, as first written.
+function choices_(v) {
+  var list = Array.isArray(v) ? v : String(v == null ? '' : v).split(',');
+  var out = [];
+  list.forEach(function (c) {
+    c = String(c).trim();
+    if (c && !out.some(function (o) { return o.toLowerCase() === c.toLowerCase(); })) out.push(c.slice(0, 60));
+  });
+  return out;
+}
+
+function field_(name) {
+  var hit = rows_('fields').filter(function (r) { return String(r.Field).trim().toLowerCase() === String(name || '').trim().toLowerCase(); })[0];
+  if (!hit) throw new Error('No bale keeps a detail named "' + name + '".');
+  return hit;
 }
 
 // One detail's value, checked by its kind.
@@ -561,6 +586,11 @@ function detail_(f, v) {
     return f.kind === 'Money' ? Math.round(n * 100) / 100 : n;
   }
   if (f.kind === 'Date') return day_(s, f.name);
+  if (f.kind === 'Choice') {
+    var hit = (f.choices || []).filter(function (c) { return c.toLowerCase() === s.toLowerCase(); })[0];
+    if (!hit) throw new Error(f.name + ' is one of: ' + (f.choices || []).join(', ') + '.');
+    return hit;
+  }
   return text_(s, 300, f.name);
 }
 
@@ -571,9 +601,36 @@ function fieldAdd_(req) {
   var kind = KINDS.indexOf(req.kind) === -1 ? 'Text' : req.kind;
   var taken = TABS.bales.head.concat(fields_().map(function (f) { return f.name; }));
   if (taken.some(function (h) { return h.toLowerCase() === name.toLowerCase(); })) throw new Error('A bale already keeps "' + name + '".');
-  var order = fields_().length + 1;
-  put_('fields', { Field: name, Kind: kind, Order: order });
-  ensureCol_('bales', name, kind === 'Text' || kind === 'Date');
+  var order = fields_().length + 1, list = choices_(req.choices);
+  if (kind === 'Choice' && !list.length) throw new Error('Give the choices, separated by commas: Grass, Wheat, Oat.');
+  put_('fields', { Field: name, Kind: kind, Order: order, Choices: kind === 'Choice' ? list.join(', ') : '' });
+  ensureCol_('bales', name, kind !== 'Number' && kind !== 'Money');
+  return load_();
+}
+
+// A detail's kind changed, and for a list, its choices. What bales already keep must still fit:
+// a value not in the list is added to it; a number must be a number.
+function fieldChange_(req) {
+  var f = field_(req.name), kind = KINDS.indexOf(req.kind) === -1 ? 'Text' : req.kind, name = String(f.Field).trim();
+  var list = choices_(req.choices), values = rows_('bales').map(function (b) { return b[name]; }).filter(function (v) { return String(v == null ? '' : v).trim() !== ''; });
+  if (kind === 'Choice') {
+    list = choices_(list.concat(values.map(String)));
+    if (!list.length) throw new Error('Give the choices, separated by commas: Grass, Wheat, Oat.');
+  }
+  values.forEach(function (v) { detail_({ name: name, kind: kind, choices: list }, v); });
+  put_('fields', { Kind: kind, Choices: kind === 'Choice' ? list.join(', ') : '' }, f._row);
+  return load_();
+}
+
+// One more choice on a list, as you go (|C1432: "later there might be Wheat or Oat").
+function fieldChoiceAdd_(req) {
+  var f = field_(req.name);
+  if (f.Kind !== 'Choice') throw new Error(String(f.Field) + ' isn\'t a list.');
+  var add = text_(req.choice, 60, 'The choice');
+  if (!add) throw new Error('Name the choice first.');
+  var list = choices_(f.Choices);
+  if (list.some(function (c) { return c.toLowerCase() === add.toLowerCase(); })) throw new Error(String(f.Field) + ' already has ' + add + '.');
+  put_('fields', { Choices: list.concat([add]).join(', ') }, f._row);
   return load_();
 }
 

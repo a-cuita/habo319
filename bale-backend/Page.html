@@ -344,6 +344,21 @@ body.is-wide { max-width: 1100px; }
 .bg-floor { fill: #ebe7da; fill-opacity: 0.55; stroke: var(--border-hi); stroke-width: 1; }
 .bg-floor-edge { stroke: var(--border-hi); stroke-width: 1; }
 .bg-key-fed { background: none !important; width: auto !important; height: auto !important; color: var(--text-dim); font-size: 0.7rem; margin-right: 4px !important; }
+
+/* Round 5: the calendar under a date cell. */
+.bg-cal { position: fixed; z-index: 45; width: 264px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
+.bg-cal[hidden] { display: none; }
+.bg-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.bg-cal-head strong { font-size: 0.95rem; }
+.bg-cal-head button { width: 36px; height: 32px; border: none; border-radius: 8px; background: var(--surface-2); font: inherit; font-size: 1.1rem; cursor: pointer; color: var(--text); }
+.bg-cal-week, .bg-cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.bg-cal-week span { font-size: 0.7rem; font-weight: 800; color: var(--text-label); padding: 2px 0; }
+.bg-cal-days button { height: 34px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 0.9rem; cursor: pointer; color: var(--text); }
+.bg-cal-days button:hover { background: var(--surface-2); }
+.bg-cal-days button.is-today { font-weight: 800; color: var(--primary); }
+.bg-cal-days button.is-picked { background: var(--primary); color: #fff; }
+.bg-cal-today { display: block; margin: 4px auto 0; padding: 4px 8px; }
 </style>
 </head>
 <body>
@@ -500,10 +515,22 @@ body.is-wide { max-width: 1100px; }
       <form id="field-form" class="bg-inline" novalidate hidden>
         <div class="ig"><label for="f-name">Detail</label><input id="f-name" maxlength="40" placeholder="e.g. Bale size" autocomplete="off"></div>
         <div class="ig"><label for="f-kind">Kind</label>
-          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option></select></div>
+          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="f-choices-wrap" hidden><label for="f-choices">Choices</label><input id="f-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
         <p class="err" id="f-err"></p>
         <button class="btn btn-primary" type="submit">Add the detail</button>
         <button class="btn btn-secondary" type="button" id="field-cancel">Cancel</button>
+      </form>
+      <button class="link-btn" type="button" id="fc-open">Change a detail</button>
+      <form id="fc-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="fc-name">Detail</label><select id="fc-name" class="bg-select"></select></div>
+        <div class="ig"><label for="fc-kind">Kind</label>
+          <select id="fc-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="fc-choices-wrap" hidden><label for="fc-choices">Choices</label><input id="fc-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
+        <p class="muted small">What bales already have is kept: on a list, it's added to the choices.</p>
+        <p class="err" id="fc-err"></p>
+        <button class="btn btn-primary" type="submit">Save the change</button>
+        <button class="btn btn-secondary" type="button" id="fc-cancel">Cancel</button>
       </form>
     </dialog>
   </section>
@@ -613,14 +640,14 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  var PICKER = typeof HTMLInputElement !== 'undefined' && 'showPicker' in HTMLInputElement.prototype;
 
   var state = { data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false };
   // Each face of a bale, as drawn to tap: end to end by top to bottom, in proportion (|Q1114 (a)).
   var FACES = { 'Top': [360, 140], 'Front side': [360, 180], 'Back side': [360, 180], 'Left end': [140, 180], 'Right end': [140, 180] };
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-  // A treatment that names an amount fed the bale: "½ cup", "1/2 cup MGpf", "3 cups with P and K".
-  var FED = /(\d|[½¼¾⅓⅔⅛])\s*(\/\s*\d+\s*)?(cups?|c\b|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g\b|grams?|kg|ml|quarts?|qt|gallons?|gal|handfuls?|scoops?|shovels?)/i;
+  // A treatment that names an amount fed the bale: "½ cup", "1/2 cup MGpf", "3 cups with P and K",
+  // or a fraction on its own, "~1/4 of MG".
+  var FED = /(\d\s*\/\s*\d)|[½¼¾⅓⅔⅛]|(\d\s*(cups?|c\b|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g\b|grams?|kg|ml|quarts?|qt|gallons?|gal|handfuls?|scoops?|shovels?))/i;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -860,108 +887,99 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
 
   /* ── The bale art ── */
 
+  // A cartoon sprout, its foot at 0,0: a stem and two leaves.
+  var SPROUT = '<symbol id="sprout" viewBox="-15 -30 30 32"><path d="M0,1 C-1,-6 1,-12 0,-19" stroke="#2f6b2f" stroke-width="3.2" fill="none" stroke-linecap="round"/>' +
+    '<path d="M0,-12 C-4,-21 -12,-22 -14,-16 C-10,-12 -5,-11 0,-12 Z" fill="#5cae4f" stroke="#2f6b2f" stroke-width="1.3"/>' +
+    '<path d="M0,-18 C3,-27 11,-29 14,-23 C11,-18 5,-16 0,-18 Z" fill="#7cc46a" stroke="#2f6b2f" stroke-width="1.3"/></symbol>';
   function injectArt() {
     if (!window.BALE_ART || $('bale-art-defs')) return;
     var holder = document.createElement('div');
-    holder.innerHTML = '<svg id="bale-art-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">' + window.BALE_ART + '</svg>';
+    holder.innerHTML = '<svg id="bale-art-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">' + window.BALE_ART + SPROUT + '</svg>';
     document.body.insertBefore(holder.firstChild, document.body.firstChild);
   }
-  function art(st) {
-    return '<svg class="bg-art" viewBox="0 0 520 360" role="img" aria-label="' + st + ' bale"><use href="#bale-' + st + '"></use></svg>';
+  // The cartoon's faces, as tools/bale_art.py draws each stage: the front's corners A (top left), B, C, D,
+  // and A2, B2, C2 the same corners at the back.
+  var STAGE_SHAPE = { fresh: { h: 1, spread: 0 }, cooking: { h: 0.93, spread: 6 }, spent: { h: 0.74, spread: 14 } };
+  function lerp(p, q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; }
+  function sproutAt(st, p) {
+    var S = STAGE_SHAPE[st], height = 140 * S.h, DX = 84, DY = -54 * (0.9 + 0.1 * S.h);
+    var A = [46 + S.spread * 0.4, 318 - height], B = [392 - S.spread * 0.2, 318 - height], C = [392 + S.spread * 0.5, 318], D = [46 - S.spread, 318];
+    var A2 = [A[0] + DX, A[1] + DY], B2 = [B[0] + DX, B[1] + DY], C2 = [C[0] + DX + S.spread * 0.4, C[1] + DY], a = p.along, c = p.across;
+    if (p.face === 'Top') return lerp(lerp(A2, B2, a), lerp(A, B, a), c);
+    if (p.face === 'Front side') return lerp(lerp(A, B, a), lerp(D, C, a), c);
+    if (p.face === 'Right end') return lerp(lerp(B, B2, a), lerp(C, C2, a), c);
+    if (p.face === 'Back side') return lerp(A2, B2, 1 - a);   // out of sight: peeking over the back edge
+    return lerp(A2, A, a);                                    // the left end, out of sight: peeking past its edge
+  }
+  function art(st, plantings) {
+    var sprouts = (plantings || []).map(function (p) { return sproutAt(st, p); }).sort(function (u, v) { return u[1] - v[1]; });
+    return '<svg class="bg-art" viewBox="0 0 520 360" role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + '"><use href="#bale-' + st + '"></use>' +
+      sprouts.map(function (q) { return '<use class="bg-sprout" href="#sprout" x="' + (q[0] - 18).toFixed(1) + '" y="' + (q[1] - 36).toFixed(1) + '" width="36" height="38"></use>'; }).join('') + '</svg>';
   }
 
-  /* ── Temperature in layers (10): front to back, each bale on a thin plane of its own, then the
-     greenhouse's daily low to high, then outside's at the back; the two highs make a sloping surface
-     across the top. Days with no reading are crossed by a muted, dashed line; a mark on a bale's floor
-     shows a day it was fed. ── */
+  /* ── Temperature over time (|C1428, |C1430: back to 2-D): outside's daily low to high shaded at the
+     back, the greenhouse's over it, and a line for each bale in front. Days with no reading are crossed
+     by a muted, dashed line; a mark along the bottom, in the bale's color, shows a day it was fed. ── */
 
-  function layered(o) {
+  function chart2d(o) {
     var dayMs = function (d) { return Date.parse(d + 'T12:00:00Z'); };
-    var W = 340, H = 240, planes = [];
-    o.bales.forEach(function (b) { planes.push({ bale: b }); });
-    if (o.greenhouse && o.greenhouse.length) planes.push({ band: o.greenhouse, name: 'Greenhouse', color: '#4d9a63', gh: true });
-    if (o.outside && o.outside.length) planes.push({ band: o.outside, name: 'Outside (' + o.place + ')', color: '#8b97ad', out: true });
+    var W = 340, H = 210, L = 34, R = 10, T = 10, B = 28;
     var ts = [], vs = [];
     o.bales.forEach(function (b) { b.points.forEach(function (q) { ts.push(q.t); vs.push(q.v); }); });
     if (!ts.length) return '<p class="muted small">' + esc(o.empty) + '</p>';
-    planes.forEach(function (p) { if (p.band) p.band.forEach(function (r) { ts.push(dayMs(r.day)); vs.push(r.lo, r.hi); }); });
-    var n = planes.length, depth = n > 1 ? Math.min(84, 24 * (n - 1)) : 0, DX = n > 1 ? depth / (n - 1) : 0, DY = DX * 0.55;
-    var L = 34, R = 8 + depth, T = 10 + depth * 0.55, B = 30;
+    var bands = [];
+    if (o.outside && o.outside.length) bands.push({ rows: o.outside, name: 'Outside (' + o.place + ')', color: '#8b97ad', cls: 'bg-band is-out' });
+    if (o.greenhouse && o.greenhouse.length) bands.push({ rows: o.greenhouse, name: 'Greenhouse', color: '#4d9a63', cls: 'bg-band is-gh' });
+    bands.forEach(function (bd) { bd.rows.forEach(function (r) { ts.push(dayMs(r.day)); vs.push(r.lo, r.hi); }); });
     var t0 = Math.min.apply(null, ts), t1 = Math.max.apply(null, ts);
     if (t1 - t0 < 86400000) { t0 -= 43200000; t1 += 43200000; }
     var v0 = Math.min.apply(null, vs), v1 = Math.max.apply(null, vs), step = v1 - v0 > 60 ? 20 : 10;
     v0 = Math.floor((v0 - 2) / step) * step; v1 = Math.ceil((v1 + 2) / step) * step;
-    var x = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); };
-    var y = function (v) { return T + (v1 - v) / (v1 - v0) * (H - T - B); };
-    var P = function (px, py, k) { return (px + k * DX).toFixed(1) + ',' + (py - k * DY).toFixed(1); };
-    var back = n - 1, out = '<svg class="bg-chart bg-chart3d" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature over time, in layers">';
-    // The box: the back wall's grid, carried along the left wall to the front, and the floor.
+    var x = function (t) { return (L + (t - t0) / (t1 - t0) * (W - L - R)).toFixed(1); };
+    var y = function (v) { return (T + (v1 - v) / (v1 - v0) * (H - T - B)).toFixed(1); };
+    var out = '<svg class="bg-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature over time">';
     for (var v = v0; v <= v1; v += step) {
-      out += '<polyline class="bg-grid-line" fill="none" points="' + P(L, y(v), 0) + ' ' + P(L, y(v), back) + ' ' + P(W - R, y(v), back) + '"/>' +
-        '<text x="' + (L - 5) + '" y="' + (y(v) + 4) + '" text-anchor="end" class="bg-axis">' + v + '°</text>';
+      out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="bg-grid-line"/>' +
+        '<text x="' + (L - 5) + '" y="' + (+y(v) + 4) + '" text-anchor="end" class="bg-axis">' + v + '°</text>';
     }
-    out += '<polygon class="bg-floor" points="' + P(L, H - B, 0) + ' ' + P(L, H - B, back) + ' ' + P(W - R, H - B, back) + ' ' + P(W - R, H - B, 0) + '"/>';
     var ticks = [t0];
     for (var w = t0 + 7 * 86400000; w < t1 - 3 * 86400000; w += 7 * 86400000) ticks.push(w);
     ticks.push(t1);
     ticks.forEach(function (t, i) {
-      out += '<line x1="' + x(t).toFixed(1) + '" x2="' + x(t).toFixed(1) + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" class="bg-floor-edge"/>' +
-        '<text x="' + x(t).toFixed(1) + '" y="' + (H - B + 15) + '" text-anchor="' + (i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle') + '" class="bg-axis">' +
+      out += '<line x1="' + x(t) + '" x2="' + x(t) + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" class="bg-floor-edge"/>' +
+        '<text x="' + x(t) + '" y="' + (H - B + 16) + '" text-anchor="' + (i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle') + '" class="bg-axis">' +
         esc(new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })) + '</text>';
     });
-    var sorted = function (rows) { return rows.slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; }); };
-    var kOut = -1, kGh = -1;
-    planes.forEach(function (p, k) { if (p.out) kOut = k; if (p.gh) kGh = k; });
-    // Back to front.
-    for (var k = n - 1; k >= 0; k--) {
-      var p = planes[k];
-      if (p.band) {
-        out += '<polygon points="' + [P(L, T, k), P(W - R, T, k), P(W - R, H - B, k), P(L, H - B, k)].join(' ') + '" fill="' + p.color + '" fill-opacity="0.04"/>';
-        var runs = [], run = [];
-        sorted(p.band).forEach(function (r) {
-          if (run.length && dayMs(r.day) - dayMs(run[run.length - 1].day) > 86400000) { runs.push(run); run = []; }
-          run.push(r);
-        });
-        if (run.length) runs.push(run);
-        runs.forEach(function (rs) {
-          var top = rs.map(function (r) { return P(x(dayMs(r.day)), y(r.hi), k); }), bot = rs.slice().reverse().map(function (r) { return P(x(dayMs(r.day)), y(r.lo), k); });
-          out += '<polygon class="bg-band" points="' + top.concat(bot).join(' ') + '" fill="' + p.color + '" fill-opacity="0.26"/>';
-        });
-        // In front of outside's band, the sloping surface from its highs forward to the greenhouse's.
-        if (p.gh && kOut !== -1) {
-          var outBy = {};
-          o.outside.forEach(function (r) { outBy[r.day] = r; });
-          var gh = sorted(p.band);
-          for (var i = 1; i < gh.length; i++) {
-            var a = gh[i - 1], c = gh[i], oa = outBy[a.day], oc = outBy[c.day];
-            if (!oa || !oc || dayMs(c.day) - dayMs(a.day) > 86400000) continue;
-            var lift = ((a.hi - oa.hi) + (c.hi - oc.hi)) / 2;   // up toward the front: lighter; down: darker
-            out += '<polygon class="bg-slope" points="' + [P(x(dayMs(a.day)), y(oa.hi), kOut), P(x(dayMs(c.day)), y(oc.hi), kOut),
-              P(x(dayMs(c.day)), y(c.hi), k), P(x(dayMs(a.day)), y(a.hi), k)].join(' ') + '" fill="#6f8a7c" fill-opacity="' + Math.max(0.1, Math.min(0.34, 0.22 - lift / 60)).toFixed(2) + '"/>';
-          }
-        }
-      } else {
-        var b = p.bale, pts = b.points.slice().sort(function (a2, c2) { return a2.t - c2.t; }), base = H - B, kr = k + 0.4;
-        out += '<line x1="' + P(L, base, k).split(',')[0] + '" y1="' + P(L, base, k).split(',')[1] + '" x2="' + P(W - R, base, k).split(',')[0] + '" y2="' + P(W - R, base, k).split(',')[1] + '" stroke="' + b.color + '" stroke-opacity="0.3" stroke-width="1"/>';
-        for (var j = 1; j < pts.length; j++) {
-          var q0 = pts[j - 1], q1 = pts[j], gap = Math.round((dayMs(q1.day) - dayMs(q0.day)) / 86400000) > 1;
-          // A thin ribbon: the line, and the same line a little further back.
-          out += '<polygon points="' + [P(x(q0.t), y(q0.v), k), P(x(q1.t), y(q1.v), k), P(x(q1.t), y(q1.v), kr), P(x(q0.t), y(q0.v), kr)].join(' ') + '" fill="' + b.color + '" fill-opacity="' + (gap ? 0.07 : 0.22) + '"/>';
-          var e0 = P(x(q0.t), y(q0.v), k).split(','), e1 = P(x(q1.t), y(q1.v), k).split(',');
-          out += '<line x1="' + e0[0] + '" y1="' + e0[1] + '" x2="' + e1[0] + '" y2="' + e1[1] + '" stroke="' + b.color + '" stroke-linecap="round"' +
-            (gap ? ' class="bg-gap" stroke-width="1.6" stroke-opacity="0.45" stroke-dasharray="3 4"' : ' stroke-width="2.2"') + '/>';
-        }
-        pts.forEach(function (q) { var c3 = P(x(q.t), y(q.v), k).split(','); out += '<circle cx="' + c3[0] + '" cy="' + c3[1] + '" r="2.8" fill="' + b.color + '"/>'; });
-        (b.fed || []).forEach(function (d) {
-          var c4 = P(x(dayMs(d)), base, k).split(','), cx = +c4[0], cy = +c4[1];
-          out += '<path class="bg-fed" d="M' + (cx - 4) + ',' + (cy + 1) + ' L' + cx + ',' + (cy - 6) + ' L' + (cx + 4) + ',' + (cy + 1) + ' Z" fill="' + b.color + '" stroke="#fff" stroke-width="0.8"/>';
-        });
+    // The bands: runs of days in a row, each shaded from the day's low to its high, with no edge.
+    bands.forEach(function (bd) {
+      var runs = [], run = [];
+      bd.rows.slice().sort(function (a, c) { return a.day < c.day ? -1 : 1; }).forEach(function (r) {
+        if (run.length && dayMs(r.day) - dayMs(run[run.length - 1].day) > 86400000) { runs.push(run); run = []; }
+        run.push(r);
+      });
+      if (run.length) runs.push(run);
+      runs.forEach(function (rs) {
+        var pts = rs.map(function (r) { return x(dayMs(r.day)) + ',' + y(r.hi); }).concat(rs.slice().reverse().map(function (r) { return x(dayMs(r.day)) + ',' + y(r.lo); }));
+        out += '<polygon class="' + bd.cls + '" points="' + pts.join(' ') + '" fill="' + bd.color + '" fill-opacity="0.24"/>';
+      });
+    });
+    o.bales.forEach(function (b, i) {
+      var pts = b.points.slice().sort(function (a, c) { return a.t - c.t; });
+      for (var j = 1; j < pts.length; j++) {
+        var gap = Math.round((dayMs(pts[j].day) - dayMs(pts[j - 1].day)) / 86400000) > 1;
+        out += '<line x1="' + x(pts[j - 1].t) + '" y1="' + y(pts[j - 1].v) + '" x2="' + x(pts[j].t) + '" y2="' + y(pts[j].v) + '" stroke="' + b.color + '" stroke-linecap="round"' +
+          (gap ? ' class="bg-gap" stroke-width="1.6" stroke-opacity="0.45" stroke-dasharray="3 4"' : ' stroke-width="2.4"') + '/>';
       }
-    }
-    out += '</svg><ul class="bg-key">' + planes.map(function (p2) {
-      return p2.bale ? '<li><span style="background:' + p2.bale.color + '"></span>' + esc(p2.bale.name) + '</li>'
-        : '<li><span style="background:' + p2.color + ';opacity:0.5"></span>' + esc(p2.name) + ', low to high</li>';
-    }).join('') + (o.bales.some(function (b2) { return (b2.fed || []).length; }) ? '<li><span class="bg-key-fed">▲</span>Fed</li>' : '') + '</ul>';
+      pts.forEach(function (q) { out += '<circle cx="' + x(q.t) + '" cy="' + y(q.v) + '" r="3" fill="' + b.color + '"/>'; });
+      // Fed: along the bottom, each bale's marks a little to one side, so two on one day both show.
+      (b.fed || []).forEach(function (d) {
+        var cx = +x(dayMs(d)) + (i - (o.bales.length - 1) / 2) * 4, cy = H - B;
+        out += '<path class="bg-fed" d="M' + (cx - 4).toFixed(1) + ',' + cy + ' L' + cx.toFixed(1) + ',' + (cy - 7) + ' L' + (cx + 4).toFixed(1) + ',' + cy + ' Z" fill="' + b.color + '" stroke="#fff" stroke-width="0.8"/>';
+      });
+    });
+    out += '</svg><ul class="bg-key">' + o.bales.map(function (b) { return '<li><span style="background:' + b.color + '"></span>' + esc(b.name) + '</li>'; }).join('') +
+      bands.slice().reverse().map(function (bd) { return '<li><span style="background:' + bd.color + ';opacity:0.5"></span>' + esc(bd.name) + ', low to high</li>'; }).join('') +
+      (o.bales.some(function (b) { return (b.fed || []).length; }) ? '<li><span class="bg-key-fed">▲</span>Fed</li>' : '') + '</ul>';
     return out;
   }
   // The graph for a garden's bales (all, or one): with the greenhouse, if it's in one, and outside.
@@ -978,7 +996,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var from = days.length ? addDays(days[0], -1) : '', to = days.length ? addDays(days[days.length - 1], 1) : '';
     var within = function (r) { return r.date >= from && r.date <= to; };
     var ghRows = g.greenhouse ? (state.data.greenhouse || []).filter(function (r) { return r.garden === g.id && r.lo !== '' && r.hi !== '' && within(r); }) : [];
-    return layered({
+    return chart2d({
       bales: series, empty: empty, place: (state.data.settings.weather || {}).place || 'outside',
       greenhouse: ghRows.map(function (r) { return { day: r.date, lo: r.lo, hi: r.hi }; }),
       outside: (state.data.weather || []).filter(within).map(function (r) { return { day: r.date, lo: r.lo, hi: r.hi }; })
@@ -1024,6 +1042,55 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     }).catch(function (err) { if (window.console) console.warn('The weather wasn\'t fetched: ' + (err && err.message)); });
   }
 
+  /* ── The calendar for a date cell (|C1426): a month to tap a day in, on a laptop or a phone ── */
+
+  var cal = null;
+  function closeCalendar() { if (cal) cal.hidden = true; }
+  function drawCalendar() {
+    var m = cal._month, first = m + '-01', y = +m.slice(0, 4), mo = +m.slice(5, 7);
+    var days = new Date(Date.UTC(y, mo, 0)).getUTCDate(), lead = new Date(Date.parse(first + 'T12:00:00Z')).getUTCDay(), cells = '';
+    for (var i = 0; i < lead; i++) cells += '<span></span>';
+    for (var d = 1; d <= days; d++) {
+      var iso = m + '-' + pad(d);
+      cells += '<button type="button" data-day="' + iso + '" class="' + (iso === cal._value ? 'is-picked ' : '') + (iso === today() ? 'is-today' : '') + '">' + d + '</button>';
+    }
+    cal.innerHTML = '<div class="bg-cal-head"><button type="button" data-month="-1" aria-label="The month before">‹</button><strong>' +
+      esc(new Date(Date.parse(first + 'T12:00:00Z')).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })) +
+      '</strong><button type="button" data-month="1" aria-label="The month after">›</button></div>' +
+      '<div class="bg-cal-week"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div><div class="bg-cal-days">' + cells + '</div>' +
+      '<button type="button" class="link-btn bg-cal-today" data-day="' + today() + '">Today</button>';
+  }
+  function openCalendar(anchor, value, done) {
+    if (!cal) {
+      cal = document.createElement('div');
+      cal.className = 'bg-cal'; cal.id = 'calendar'; cal.hidden = true;
+      cal.setAttribute('role', 'dialog'); cal.setAttribute('aria-label', 'Calendar');
+      document.body.appendChild(cal);
+      cal.addEventListener('mousedown', function (e) { e.preventDefault(); });   // the cell keeps its place
+      cal.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-month')) {
+          var m = new Date(Date.UTC(+cal._month.slice(0, 4), +cal._month.slice(5, 7) - 1 + Number(b.getAttribute('data-month')), 1));
+          cal._month = m.getUTCFullYear() + '-' + pad(m.getUTCMonth() + 1);
+          return drawCalendar();
+        }
+        closeCalendar();
+        cal._done(b.getAttribute('data-day'));
+      });
+      document.addEventListener('mousedown', function (e) { if (!cal.hidden && !cal.contains(e.target) && e.target !== cal._anchor) closeCalendar(); }, true);
+      document.addEventListener('keydown', function (e) { if (!cal.hidden && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'Enter')) closeCalendar(); }, true);
+      window.addEventListener('scroll', closeCalendar, true);
+    }
+    cal._anchor = anchor; cal._done = done; cal._value = value; cal._month = value.slice(0, 7);
+    drawCalendar();
+    cal.hidden = false;
+    var a = anchor.getBoundingClientRect(), w = cal.offsetWidth, h = cal.offsetHeight;
+    var top = a.bottom + 4 + h > window.innerHeight && a.top - 4 - h > 0 ? a.top - 4 - h : a.bottom + 4;
+    cal.style.top = top + 'px';
+    cal.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, a.left)) + 'px';
+  }
+
   /* ── The temperature wheel, on a phone or tablet (13 (a)): whole degrees and tenths ── */
 
   var wheel = null;
@@ -1065,7 +1132,6 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
 
   function makeGrid(table) {
     var tbody = table.tBodies[0], o = null, keys = 0, pending = [], sending = false, tries = 0, held = null;
-    var wrap = table.closest('.bg-sheet-wrap'), picker = null;
 
     function input(tr, key) { return tr.querySelector('[data-col="' + key + '"]'); }
     function col(key) { return o.cols.filter(function (c) { return c.key === key; })[0]; }
@@ -1075,7 +1141,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         return '<td class="' + c.cls + '"><select data-col="' + c.key + '" aria-label="' + esc(c.label) + '"><option value="">' + esc(c.blank || '') + '</option>' +
           opts.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></td>';
       }
-      var touchOnly = TOUCH && (c.wheel || (c.calendar && PICKER));
+      var touchOnly = TOUCH && (c.wheel || c.calendar);
       return '<td class="' + c.cls + '"><input data-col="' + c.key + '" value="' + esc(c.show(v)) + '" autocomplete="off" spellcheck="' + (c.spell ? 'true' : 'false') + '"' +
         (c.mode ? ' inputmode="' + c.mode + '"' : '') + (touchOnly ? ' readonly inputmode="none"' : '') + ' aria-label="' + esc(c.label) + '">' +
         (c.key === 'treatment' && o.suggest ? '<button type="button" class="bg-use" data-use tabindex="-1" hidden>Use plan</button>' : '') + '</td>';
@@ -1206,29 +1272,6 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       el._typed = t; el._typedAt = Date.now();
       if (hit && el.value !== hit.value) { el.value = hit.value; el.dispatchEvent(new Event('input', { bubbles: true })); }
     }
-    // The calendar for a date cell: a date box over the cell, opened by the browser.
-    function calendar(el) {
-      if (!PICKER) return;
-      if (!picker) {
-        picker = document.createElement('input');
-        picker.type = 'date'; picker.className = 'bg-picker'; picker.tabIndex = -1; picker.setAttribute('aria-hidden', 'true');
-        wrap.appendChild(picker);
-        picker.addEventListener('change', function () {
-          var cell = picker._for;
-          if (!cell || !picker.value) return;
-          cell.value = col(cell.getAttribute('data-col')).show(picker.value);
-          cell.dispatchEvent(new Event('input', { bubbles: true }));
-          cell.focus();
-        });
-      }
-      var a = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-      picker.style.left = (a.left - w.left + wrap.scrollLeft) + 'px'; picker.style.top = (a.top - w.top) + 'px';
-      picker.style.width = a.width + 'px'; picker.style.height = a.height + 'px';
-      picker.value = col(el.getAttribute('data-col')).parse(el.value).v || today();
-      picker._for = el;
-      try { picker.showPicker(); } catch (e) { /* typing still works */ }
-    }
-
     tbody.addEventListener('input', function (e) {
       var el = e.target, tr = el.closest('tr'), key = el.getAttribute('data-col');
       if (!key) return;
@@ -1273,7 +1316,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       }
       if (!el || o.readOnly) return;
       var c = col(el.getAttribute('data-col'));
-      if (c.calendar) calendar(el);
+      if (c.calendar) {
+        openCalendar(el, c.parse(el.value).v || today(), function (d) { el.value = c.show(d); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); });
+      }
       if (c.wheel && TOUCH) {
         held = tr;
         var b = o.wheelTitle ? o.wheelTitle(read(tr).vals) : '';
@@ -1315,6 +1360,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
     if ($('bale-dialog').open && id !== 'v-bale') $('bale-dialog').close();
+    closeCalendar();
     window.scrollTo(0, 0);
   }
 
@@ -1375,7 +1421,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('add-open').hidden = false;
     $('diagram').innerHTML = bs.map(function (b) {
       var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0];
-      return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b)) +
+      return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b), plantingsOf(b)) +
         '<strong>' + esc(b.name) + '</strong>' +
         '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
         '<span class="bg-cell-line">' + esc(dayLabel(b)) + '</span>' +
@@ -1398,7 +1444,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var b = bale(id), g = gardenOf(b);
     if (state.baleId !== id) { state.face = 'Top'; state.spot = null; $('plant-form').hidden = true; }
     state.baleId = id; state.gardenId = g.id;
-    $('bale-art').innerHTML = art(stage(b));
+    $('bale-art').innerHTML = art(stage(b), plantingsOf(b));
     $('bale-name').textContent = b.name;
     var det = detailsLine(b);
     $('bale-sub').innerHTML = esc(planLabel(b) + ' · ' + dayLabel(b)) + (det ? '<br><span class="bg-details-line">' + esc(det) + '</span>' : '');
@@ -1452,7 +1498,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('b-start').value = b.start || '';
     $('b-finished').value = b.finished || '';
     drawDetails(b);
-    $('field-form').hidden = true;
+    $('field-form').hidden = true; $('fc-form').hidden = true;
     $('b-err').textContent = '';
   }
   function plantingsOf(b) {
@@ -1484,8 +1530,10 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     plantingsOf(b).forEach(function (p, n) {
       if (p.face !== face) return;
       var cx = P + p.along * (W - 2 * P), cy = P + p.across * (H - 2 * P);
-      out += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="12" fill="#2c8a3d" stroke="#fff" stroke-width="2"/>' +
-        '<text x="' + cx.toFixed(1) + '" y="' + (cy + 4).toFixed(1) + '" text-anchor="middle" class="bg-dot-n">' + (n + 1) + '</text>';
+      // A sprout, standing where it was planted, with its number.
+      out += '<use class="bg-sprout" href="#sprout" x="' + (cx - 17).toFixed(1) + '" y="' + (cy - 33).toFixed(1) + '" width="34" height="36"></use>' +
+        '<circle cx="' + (cx + 13).toFixed(1) + '" cy="' + (cy - 24).toFixed(1) + '" r="9" fill="#fff" stroke="#2f6b2f" stroke-width="2"/>' +
+        '<text x="' + (cx + 13).toFixed(1) + '" y="' + (cy - 20).toFixed(1) + '" text-anchor="middle" class="bg-dot-n">' + (n + 1) + '</text>';
     });
     if (state.spot) {
       var sx = P + state.spot.along * (W - 2 * P), sy = P + state.spot.across * (H - 2 * P);
@@ -1499,6 +1547,11 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function drawDetails(b) {
     $('b-details').innerHTML = (state.data.fields || []).map(function (f, i) {
       var v = b.details ? b.details[f.name] : '';
+      if (f.kind === 'Choice') {
+        return '<div class="ig"><label for="bd-' + i + '">' + esc(f.name) + '</label><select id="bd-' + i + '" class="bg-select" data-detail="' + esc(f.name) + '" data-choice>' +
+          '<option value="">Not set</option>' + (f.choices || []).map(function (c) { return '<option' + (c === v ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') +
+          '<option value="__add">Add a choice…</option></select></div>';
+      }
       var type = f.kind === 'Number' || f.kind === 'Money' ? 'number' : f.kind === 'Date' ? 'date' : 'text';
       var extra = f.kind === 'Money' ? ' step="0.01" inputmode="decimal"' : f.kind === 'Number' ? ' step="any" inputmode="decimal"' : f.kind === 'Text' ? ' maxlength="300" autocomplete="off"' : '';
       return '<div class="ig"><label for="bd-' + i + '">' + esc(f.name) + (f.kind === 'Money' ? ' ($)' : '') + '</label>' +
@@ -1718,14 +1771,54 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         notice(b.name + ' added to row ' + b.row + '.', true);
       }, function (err) { $('add-err').textContent = err.message; });
     });
-    $('field-open').onclick = function () { $('f-name').value = ''; $('f-err').textContent = ''; $('field-form').hidden = false; $('f-name').focus(); };
+    $('field-open').onclick = function () { $('f-name').value = ''; $('f-choices').value = ''; $('f-err').textContent = ''; $('field-form').hidden = false; $('fc-form').hidden = true; $('f-name').focus(); };
     $('field-cancel').onclick = function () { $('field-form').hidden = true; };
+    $('f-kind').onchange = function () { $('f-choices-wrap').hidden = this.value !== 'Choice'; };
+    // Changing a detail: its kind, and for a list, its choices; what bales already have is kept.
+    var fcFill = function () {
+      var f = (state.data.fields || []).filter(function (x) { return x.name === $('fc-name').value; })[0];
+      if (!f) return;
+      $('fc-kind').value = f.kind;
+      var inUse = state.data.bales.map(function (x) { return x.details && x.details[f.name]; }).filter(function (v) { return v !== '' && v != null; }).map(String);
+      $('fc-choices').value = (f.choices || []).concat(inUse).filter(function (c, i, a) { return a.indexOf(c) === i; }).join(', ');
+      $('fc-choices-wrap').hidden = $('fc-kind').value !== 'Choice';
+    };
+    $('fc-open').onclick = function () {
+      $('fc-name').innerHTML = (state.data.fields || []).map(function (f) { return '<option>' + esc(f.name) + '</option>'; }).join('');
+      $('fc-err').textContent = ''; fcFill(); $('fc-form').hidden = false; $('field-form').hidden = true;
+    };
+    $('fc-name').onchange = fcFill;
+    $('fc-kind').onchange = function () { $('fc-choices-wrap').hidden = this.value !== 'Choice'; };
+    $('fc-cancel').onclick = function () { $('fc-form').hidden = true; };
+    $('fc-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var draft = baleDraft(), name = $('fc-name').value;
+      write('fieldChange', { name: name, kind: $('fc-kind').value, choices: $('fc-choices').value }).then(function () {
+        fillBaleForm(bale(state.baleId)); restoreDraft(draft);
+        notice(name + ' is changed, for every bale.', true);
+      }, function (err) { $('fc-err').textContent = err.message; });
+    });
+    // A list grows as you go: "Add a choice…" at the bottom of it.
+    $('b-details').addEventListener('focusin', function (e) { if (e.target.hasAttribute('data-choice')) e.target._was = e.target.value; });
+    $('b-details').addEventListener('change', function (e) {
+      var el = e.target;
+      if (!el.hasAttribute('data-choice') || el.value !== '__add') return;
+      var name = el.getAttribute('data-detail'), choice = (window.prompt('A new choice for ' + name + ':') || '').trim();
+      el.value = el._was || '';
+      if (!choice) return;
+      var draft = baleDraft();
+      draft.details[name] = choice;
+      write('fieldChoiceAdd', { name: name, choice: choice }).then(function () {
+        fillBaleForm(bale(state.baleId)); restoreDraft(draft);
+        notice(choice + ' is on the list for ' + name + '.', true);
+      }, function (err) { notice(err.message); });
+    });
     $('field-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var name = $('f-name').value.trim();
       if (!name) { $('f-err').textContent = 'Name the detail first.'; return; }
       var draft = baleDraft();
-      write('fieldAdd', { name: name, kind: $('f-kind').value }).then(function () {
+      write('fieldAdd', { name: name, kind: $('f-kind').value, choices: $('f-choices').value }).then(function () {
         fillBaleForm(bale(state.baleId)); restoreDraft(draft);
         notice('Every bale now keeps ' + name + '.', true);
       }, function (err) { $('f-err').textContent = err.message; });

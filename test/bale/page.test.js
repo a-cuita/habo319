@@ -37,7 +37,7 @@ async function open(b, { preview = false, connected = false, width = 390, height
   }
   const pg = await ctx.newPage(), errs = [];
   pg.on('pageerror', e => errs.push(String(e)));
-  pg.on('dialog', d => d.accept());
+  pg.on('dialog', d => d.type() === 'prompt' ? d.accept('Oat') : d.accept());
   await pg.clock.install({ time: new Date(NOW) });
   await pg.route(SITE + '**', rt => {
     const u = new URL(rt.request().url());
@@ -119,6 +119,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#plant-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
   check('a planting, tapped on the diagram', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato · Top'), await pg.textContent('#bale-plantings'));
+  check('drawn as a cartoon sprout, numbered 1 (|C1433)', await pg.locator('#bale-top use.bg-sprout').count() === 1 && (await pg.textContent('#bale-top text.bg-dot-n')) === '1', '');
+  check('and the bale\'s cartoon has a sprout on its top', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
   check('the bale\'s page fits the phone', await wide(pg) <= 390, await wide(pg));
 
   // Bale 2: the book's traditional from Dec 16; its details, and a detail added, in the pop-up.
@@ -130,14 +132,29 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.fill('[data-detail="Came from"]', 'Hwy 31 farm');
   await pg.fill('[data-detail="Cost"]', '7.50');
   await pg.click('#field-open');
-  await pg.fill('#f-name', 'Bale size');
+  await pg.fill('#f-name', 'Bale type');
+  await pg.selectOption('#f-kind', 'Choice');
+  check('a detail can be a list to choose from', await pg.isVisible('#f-choices'), '');
+  await pg.fill('#f-choices', 'Grass, Wheat');
   await pg.click('#field-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#b-details [data-detail]').length === 4);
   check('a detail added in the pop-up keeps what was typed', (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm' && (await pg.inputValue('#b-plan')) === 'T-traditional', '');
+  check('the list is a dropdown of its choices, and Add a choice', (await pg.locator('[data-detail="Bale type"] option').allTextContents()).join('|') === 'Not set|Grass|Wheat|Add a choice…', await pg.locator('[data-detail="Bale type"] option').allTextContents());
+  await pg.selectOption('[data-detail="Bale type"]', '__add');
+  await pg.waitForFunction(() => document.querySelectorAll('[data-detail="Bale type"] option').length === 5);
+  check('Add a choice puts a new one on the list, and picks it', (await pg.inputValue('[data-detail="Bale type"]')) === 'Oat' && data().fields.find(f => f.name === 'Bale type').choices.join() === 'Grass,Wheat,Oat' &&
+    (await pg.inputValue('[data-detail="Came from"]')) === 'Hwy 31 farm', await pg.inputValue('[data-detail="Bale type"]'));
+  await pg.click('#fc-open');
+  await pg.selectOption('#fc-name', 'Watering');
+  await pg.selectOption('#fc-kind', 'Choice');
+  await pg.fill('#fc-choices', 'By hand, Drip line');
+  await pg.click('#fc-form button[type=submit]');
+  await pg.waitForFunction(() => document.querySelector('[data-detail="Watering"]').tagName === 'SELECT');
+  check('a detail typed as text is changed to a list', data().fields.find(f => f.name === 'Watering').choices.join() === 'By hand,Drip line', data().fields);
   await shot(pg, '1-this-bale');
   await pg.click('#bale-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelector('#cond-today').textContent.includes('Day 5'));
-  check('the details show under its name', (await pg.textContent('#bale-sub')).includes('Came from: Hwy 31 farm · Cost: $7.50'), await pg.textContent('#bale-sub'));
+  check('the details show under its name', (await pg.textContent('#bale-sub')).includes('Came from: Hwy 31 farm · Cost: $7.50') && (await pg.textContent('#bale-sub')).includes('Bale type: Oat'), await pg.textContent('#bale-sub'));
 
   // Plans, as in round 3: a copy of a template, changed.
   await pg.click('#v-bale [data-back]');
@@ -163,10 +180,11 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('the Bale column is a dropdown of the garden\'s bales', await cell(pg, 'log-table', 0, 'bale').evaluate(e => e.tagName) === 'SELECT' &&
     (await cell(pg, 'log-table', 0, 'bale').locator('option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4', '');
   await cell(pg, 'log-table', 0, 'date').click();
-  check('clicking a date opens a calendar on it', await pg.locator('#log-table').evaluate(t => { const p = t.closest('.bg-sheet-wrap').querySelector('.bg-picker'); return !!p && p.value === '2026-12-20'; }), '');
-  await pg.keyboard.press('Escape');   // the browser's own calendar, closed as a day is picked
-  await pg.evaluate(() => { const p = document.querySelector('#v-log .bg-picker'); p.value = '2026-12-15'; p.dispatchEvent(new Event('change')); });
-  check('a day picked on the calendar goes in the cell', (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 15', await cell(pg, 'log-table', 0, 'date').inputValue());
+  check('clicking a date opens a calendar, at its month (|C1426)', await visible(pg, 'calendar') && (await pg.textContent('#calendar strong')) === 'December 2026' &&
+    (await pg.getAttribute('#calendar .is-picked', 'data-day')) === '2026-12-20', '');
+  await shot(pg, '2a-calendar');
+  await pg.click('#calendar [data-day="2026-12-15"]');
+  check('a day picked on the calendar goes in the cell, and the calendar closes', (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 15' && !(await visible(pg, 'calendar')), await cell(pg, 'log-table', 0, 'date').inputValue());
   await pg.keyboard.press('Tab');
   await pg.keyboard.type('9');
   await pg.keyboard.press('Tab');
@@ -262,9 +280,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.length >= 1 && weatherAsked[0].includes('2026-12-15..2026-12-19') && weatherAsked[0].includes('32.3668'), weatherAsked);
   check('and kept in the Weather tab', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
   check('today shows Castings logged today, without Done buttons', (await pg.textContent('#today-list li >> nth=0')).includes('✓ Logged') && await pg.locator('#today-list button').count() === 0, await pg.textContent('#today-list li >> nth=0'));
-  const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { bands: c.querySelectorAll('.bg-band').length, slope: c.querySelectorAll('.bg-slope').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
-  check('the graph in layers: outside and the greenhouse, each low to high, with no boundary lines', graph.bands >= 2 && !graph.stroke && graph.key.includes('Outside (Montgomery, AL), low to high') && graph.key.includes('Greenhouse, low to high'), graph);
-  check('the highs as a sloping surface across the top', graph.slope >= 1, graph);
+  const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { out: c.querySelectorAll('.bg-band.is-out').length, gh: c.querySelectorAll('.bg-band.is-gh').length, layers: c.querySelectorAll('.bg-slope, .bg-chart3d').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
+  check('the graph in 2-D (|C1428, |C1430): outside and the greenhouse shaded low to high, with no boundary lines', graph.out >= 1 && graph.gh >= 1 && graph.layers === 0 && !graph.stroke &&
+    graph.key.includes('Outside (Montgomery, AL), low to high') && graph.key.includes('Greenhouse, low to high'), graph);
   check('a muted, dashed line across days with no reading (2)', graph.gap >= 1 && await pg.locator('#garden-chart .bg-gap >> nth=0').getAttribute('stroke-opacity') === '0.45', graph);
   check('a mark on the day Castings was fed (½ cup)', graph.fed === 1 && graph.key.includes('Fed'), graph);
   check('the garden fits the phone', await wide(pg) <= 390, await wide(pg));
@@ -277,7 +295,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('day 2, done as planned: the plan once, with its time, temperature and notes', day2.includes('✓ As planned') && day2.includes('No fertilizer · Water to saturation') && day2.includes('9:00 AM · 119°F · steaming') && !day2.includes('Record'), day2);
   const day5 = await pg.textContent('#cond-days li >> nth=4');
   check('day 5, done differently: the plan and the record, both', day5.includes('Plan3 cups') && day5.includes('Record124°F · ½ cup'), day5);
-  check('its graph: Castings in front of the greenhouse and outside', await pg.locator('#bale-chart .bg-band').count() >= 2 && (await pg.textContent('#bale-chart .bg-key')).startsWith('Castings'), await pg.textContent('#bale-chart .bg-key'));
+  check('its graph: Castings over the greenhouse and outside', await pg.locator('#bale-chart .bg-band').count() >= 2 && (await pg.textContent('#bale-chart .bg-key')).startsWith('Castings'), await pg.textContent('#bale-chart .bg-key'));
+  check('its sprout in its garden cartoon too', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
   await shot(pg, '4-bale');
   // A bale finished for the season is drawn spent.
   await pg.click('#v-bale [data-back]');
@@ -333,6 +352,10 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-log:not([hidden])');
   const n = await pg.locator('#log-table tbody tr').count() - 1;
   check('on a phone, the date and temperature aren\'t typed: no keyboard pops up', await cell(pg, 'log-table', n, 'date').getAttribute('readonly') !== null && await cell(pg, 'log-table', n, 'temp').getAttribute('readonly') !== null, '');
+  await cell(pg, 'log-table', n, 'date').tap();
+  await pg.waitForSelector('#calendar:not([hidden])');
+  await pg.tap('#calendar [data-day="2026-12-19"]');
+  check('on a phone, tapping the date opens the calendar, and a tap picks the day', (await cell(pg, 'log-table', n, 'date').inputValue()) === 'Dec 19', await cell(pg, 'log-table', n, 'date').inputValue());
   await cell(pg, 'log-table', n, 'bale').selectOption(id('Castings'));
   await cell(pg, 'log-table', n, 'temp').tap();
   await pg.waitForSelector('#wheel:not([hidden])');
