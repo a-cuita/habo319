@@ -67,6 +67,7 @@ function adminLoad() {
     }),
     bannerSeconds: bannerSeconds_(),
     publicUrl: getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL,
+    workshopPages: getSetting_(SETTING_WORKSHOP_PAGES),
     headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER)
   };
 }

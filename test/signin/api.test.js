@@ -19,6 +19,7 @@ check('health sets up the Sheet', g.__post('health').success, g.__errors);
 ['Registrations', 'Survey Questions', 'Survey Links', 'Survey Answers'].forEach(n => check('tab ' + n + ' made', !!tab(n), Object.keys(g.__book.sheets)));
 check('the after survey\'s draft questions are there, six of them', rows('Survey Questions').length === 6 && rows('Survey Questions').every(r => r[0] === 'After'), rows('Survey Questions').map(r => r[1]));
 check('Banner Cards has an Event ID column', tab('Banner Cards').data[0][11] === 'Event ID', tab('Banner Cards').data[0]);
+check('Settings has the Workshop pages link, the check-in\'s dev link', rows('Settings').some(r => r[0] === 'Workshop pages link' && /script\.google\.com\/macros\/s\/.+\/dev$/.test(r[1])), rows('Settings').map(r => r[0]));
 check('Settings has the Bale Class link', rows('Settings').some(r => r[0] === 'Bale Class link' && /script\.google\.com\/macros\/s\/.+\/dev$/.test(r[1])), rows('Settings').map(r => r[0]));
 
 // Events, as the admin modal saves them.
@@ -118,7 +119,13 @@ check('survey: loading it again says it\'s answered, with the Bale Class link', 
 // The iPad: the workshop's card with its registration link, until the workshop is over.
 const ipad = g.__post('getEvent', { code: codeOf('E002'), kiosk: true });
 const wc = ipad.data.banner.cards.find(c => c.title === 'Bale Gardening Workshop 1');
-check('iPad: the workshop\'s card, with its registration link', wc && wc.register === 'https://a-cuita.github.io/habo319/register/?w=E001', ipad.data.banner.cards);
+check('iPad: the workshop\'s card, with its registration link: the check-in\'s dev link while workshops are tried', wc && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/dev\?w=E001$/.test(wc.register), ipad.data.banner.cards);
+const pagesRow = g.__book.getSheetByName('Settings').data.find(r => r[0] === 'Workshop pages link');
+pagesRow[1] = '';   // cleared in Settings once the site is published
+g.settingsMemo_ = null;
+check('with Workshop pages link cleared: the site\'s register/ page', g.registerLink_('E001') === 'https://a-cuita.github.io/habo319/register/?w=E001' && g.workshopPageLink_('s', 'abc') === 'https://a-cuita.github.io/habo319/survey/?s=abc', g.registerLink_('E001'));
+pagesRow[1] = 'https://script.google.com/macros/s/X/dev';
+g.settingsMemo_ = null;
 check('getEvent says whether it\'s a workshop', g.__post('getEvent', { code: codeOf('E001') }).data.workshop === true && ipad.data.workshop === false, '');
 g.__clock(Date.parse('2026-12-23T20:00:00Z'));   // 2 PM: the workshop's check-in has closed
 g.__cache['schema-ok:' + g.schemaFingerprint_()] = '1';

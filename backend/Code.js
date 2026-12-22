@@ -425,7 +425,8 @@ function missingSettings_(ss) {
     [SETTING_OPENS_BEFORE, '60'],
     [SETTING_CLOSES_AFTER, '60'],
     [SETTING_BANNER_SECONDS, '8'],
-    [SETTING_BALE_LINK, DEFAULT_BALE_LINK]
+    [SETTING_BALE_LINK, DEFAULT_BALE_LINK],
+    [SETTING_WORKSHOP_PAGES, DEFAULT_WORKSHOP_PAGES]
   ].filter(function (s) { return have.indexOf(s[0]) === -1; });
 }
 

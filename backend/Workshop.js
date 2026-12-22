@@ -25,6 +25,11 @@ var QUESTION_COL = { survey: 1, id: 2, text: 3, kind: 4, choices: 5, required: 6
 var SETTING_BALE_LINK = 'Bale Class link';
 // The Bale Class's dev link while it's tried; its live link once it's deployed (Settings, by hand).
 var DEFAULT_BALE_LINK = 'https://script.google.com/macros/s/AKfycbzlecv8jDpbUSrEXIPKF8bwNzPsEbMn4gJzqBGyfA/dev';
+// Where a workshop's registration and survey links go: the check-in's dev link while workshops are tried
+// (pages there are ?w= and ?s=); cleared in Settings once the site is published, the site's register/ and survey/.
+// HABO Invoicing reads it too, for its emails.
+var SETTING_WORKSHOP_PAGES = 'Workshop pages link';
+var DEFAULT_WORKSHOP_PAGES = 'https://script.google.com/macros/s/AKfycbzDyO2LjZ95ph6zSjtIAYgwUOGUa-9bPwWo6jj7Qak/dev';
 var AFTER_SURVEY = 'After';
 var MAX_REGISTRATIONS_AN_HOUR = 100;   // for one workshop: a guard against a machine filling in the form
 var MAX_LOOKUPS = 300;                 // for one event, in 10 minutes
@@ -347,6 +352,13 @@ function cardWhen_(ev) {
 
 // A workshop's registration link, on the public site.
 function registerLink_(eventId) {
-  var site = getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL;
-  return site.replace(/\/?$/, '/') + 'register/?w=' + eventId;
+  return workshopPageLink_('w', eventId);
+}
+
+// A workshop page's link, w (registering) or s (the after survey), by Settings' Workshop pages link.
+function workshopPageLink_(param, value) {
+  var base = getSetting_(SETTING_WORKSHOP_PAGES);
+  if (base) return base + (base.indexOf('?') === -1 ? '?' : '&') + param + '=' + encodeURIComponent(value);
+  var site = (getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL).replace(/\/?$/, '/');
+  return site + (param === 'w' ? 'register/' : 'survey/') + '?' + param + '=' + encodeURIComponent(value);
 }

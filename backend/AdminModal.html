@@ -503,7 +503,7 @@
   var state = {
     mode: MODES.indexOf(START_VIEW) !== -1 ? START_VIEW : 'events',
     editing: null,            // 'event' | 'person' | 'waiver' | 'card' while a form is open
-    events: [], people: [], waivers: [], cards: [], publicUrl: '', headshotsFolderUrl: '',
+    events: [], people: [], waivers: [], cards: [], publicUrl: '', workshopPages: '', headshotsFolderUrl: '',
     eventId: null, personId: null, waiverId: null, cardId: null,
     view: 'preview', device: 'phone',
     cohosts: [],              // co-host IDs in the open event form
@@ -594,6 +594,7 @@
     state.waivers = data.waivers;
     state.cards = data.cards;
     state.publicUrl = data.publicUrl;
+    state.workshopPages = data.workshopPages || '';
     state.headshotsFolderUrl = data.headshotsFolderUrl;
     if (data.savedId && state.mode === 'events') state.eventId = data.savedId;
     if (data.savedId && state.mode === 'people') state.personId = data.savedId;
@@ -912,7 +913,8 @@
     var workshop = /\bworkshops?\b/i.test(ev.name);
     $('reg-row').hidden = !workshop;
     if (workshop) {
-      var reg = new URL('register/', state.publicUrl.replace(/\/?$/, '/'));
+      // Settings' Workshop pages link (the check-in's dev link while workshops are tried), or the site's register/ page.
+      var reg = state.workshopPages ? new URL(state.workshopPages) : new URL('register/', state.publicUrl.replace(/\/?$/, '/'));
       reg.searchParams.set('w', ev.id);
       $('reg-url').value = reg.toString();
       $('reg-link').href = reg.toString();
