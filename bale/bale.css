@@ -218,3 +218,8 @@ body.is-wide { max-width: 1100px; }
 #bale-plantings li:nth-child(even) { background: #d3e5c7; }
 #bale-plantings li .link-btn { color: #2f5a2f; }
 #bale-plantings li .muted { color: #3f6340; }
+
+/* Signing in (S12-P3), and who's signed in, under everything. */
+#signin-code .btn { margin-top: 6px; }
+#si-sent { margin: 12px 0 6px; font-weight: 600; }
+.bg-me { text-align: center; margin: 18px 0 8px; }

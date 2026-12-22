@@ -33,12 +33,16 @@
 
 var SERVICE_NAME = 'HABO Bale Gardener Class';
 
+// The sign-in app's Sheet, where the Bale Class reads the after survey (S12-P3).
+var DEFAULT_CHECKIN = '1aWB5Foa0fZ6qTAGdW8yU6SmKLHeiC7OabZv_zrKnNhY';
+
 // Tabs the backend keeps in the Sheet, created on first use. Columns are found
 // by their header, so a column added by hand doesn't break anything. `text`
 // lists the columns kept as plain text (dates and times).
 var TABS = {
-  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse'],
-    text: ['Start date', 'Created', 'Updated', 'Greenhouse'] },
+  // Owner is the gardener's Account ID (S12-P3): each gardener sees only their own gardens.
+  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner'],
+    text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner'] },
   bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
     text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
@@ -75,8 +79,9 @@ var TABS = {
   notes: { name: 'Notes', head: ['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed'], text: ['At', 'Added', 'Removed'] },
   // Plans: a bale's steps by day. A Template (the book's two charts, for now) is copied, never
   // changed on the page; Mine is a copy to change, like a water soak before the book's steps.
-  plans: { name: 'Plans', head: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed'],
-    text: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed'] },
+  // A plan of Kind Mine is its Owner's alone; a Template is everyone's.
+  plans: { name: 'Plans', head: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner'],
+    text: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner'] },
   planSteps: { name: 'Plan steps', head: ['Step ID', 'Plan ID', 'Day', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'],
     text: ['Step ID', 'Plan ID', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'] },
   // The log: one row for each bale on each day, as written on the cardboard: the date, the time
@@ -89,6 +94,12 @@ var TABS = {
     text: ['Date', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'] },
   // The day's low and high outside, at the place in Settings, from Open-Meteo (open-meteo.com).
   weather: { name: 'Weather', head: ['Date', 'Low (°F)', 'High (°F)', 'Place', 'Source', 'Added'], text: ['Date', 'Place', 'Source', 'Added'] },
+  // Gardeners (Accounts.js): one row each, made when they first sign in. A date in Removed closes one.
+  accounts: { name: 'Accounts', head: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed'],
+    text: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed'] },
+  // Signed-in phones: each keeps a secret, and this keeps only its fingerprint. A date in Ended signs one out.
+  devices: { name: 'Devices', head: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'],
+    text: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'] },
   settings: { name: 'Settings', head: ['Setting', 'Value'],
     seed: [
       ['Traditional planting day', 12],
@@ -96,7 +107,11 @@ var TABS = {
       ['Book credit', 'Joel Karsten\'s Straw Bale Solutions, page 20, its At-a-Glance Conditioning Summary Chart'],
       ['Weather place', 'Montgomery, AL'],
       ['Weather latitude', 32.3668],
-      ['Weather longitude', -86.2999]
+      ['Weather longitude', -86.2999],
+      // Sign-in (S12-P3): codes are emailed from this address, one of the owner's Gmail "Send mail as"
+      // addresses; the after survey is read from the check-in Sheet. Admin emails is added once, with the owner's.
+      ['Emails from', ''],
+      ['Check-in Sheet', DEFAULT_CHECKIN]
     ] }
 };
 
@@ -106,7 +121,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r7';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r8';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -153,12 +168,17 @@ function dispatch_(req) {
   if (!Object.prototype.hasOwnProperty.call(actions, action)) return { success: false, error: 'Unknown action: ' + action };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
+  me_ = null;
   try {
     ensureSchema_();
+    // Every action but signing in and out is for the account this phone is signed in to (Accounts.js).
+    if (!OPEN_ACTIONS[action]) requireAccount_(req.token);
     return { success: true, data: actions[action](req) };
   } catch (err) {
     console.error(err);
-    return { success: false, error: err.message || String(err) };
+    var out = { success: false, error: err.message || String(err) };
+    if (err.code) out.code = err.code;
+    return out;
   } finally {
     lock.releaseLock();
   }
@@ -166,6 +186,10 @@ function dispatch_(req) {
 
 function actions_() {
   return {
+    passIn: passIn_,
+    signInStart: signInStart_,
+    signInCode: signInCode_,
+    signOut: signOut_,
     load: load_,
     gardenSave: gardenSave_,
     baleSave: baleSave_,
@@ -252,6 +276,8 @@ function ensureSchema_() {
     // The book, named Dec 21: filled in where blank, and page 19 corrected to page 20 (|M1868: "page 20, not 19").
     else if (row[0] === 'Book credit' && (String(hit.Value).trim() === '' || /page 19, its At-a-Glance/.test(String(hit.Value)))) put_('settings', { Value: row[1] }, hit._row);
   });
+  // The first admin is the script's owner, added once: more can be added beside it, separated by commas.
+  if (!have.some(function (r) { return String(r.Setting) === SETTING_ADMINS; })) put_('settings', { Setting: SETTING_ADMINS, Value: ownerEmail_() });
   cache.put('schema', SCHEMA, 21600);
 }
 
@@ -393,15 +419,22 @@ function whole_(v, lo, hi, name) {
   return n;
 }
 
+// A bale, a garden or a plan the signed-in gardener may use: anyone else's reads as not there.
 function bale_(id) {
   var b = find_('bales', 'Bale ID', id);
-  if (!b) throw new Error('That bale isn\'t in the Sheet.');
+  if (!b || !ownsGarden_(b['Garden ID'])) throw new Error('That bale isn\'t in the Sheet.');
   return b;
+}
+
+function garden_(id) {
+  var g = find_('gardens', 'Garden ID', id);
+  if (!g || !ownsGarden_(id)) throw new Error('That garden isn\'t in the Sheet.');
+  return g;
 }
 
 function plan_(id) {
   var p = find_('plans', 'Plan ID', id);
-  if (!p || p.Removed) throw new Error('That plan isn\'t in the Sheet.');
+  if (!p || p.Removed || !ownsPlan_(p)) throw new Error('That plan isn\'t in the Sheet.');
   return p;
 }
 
@@ -414,9 +447,12 @@ function mine_(id) {
 
 /* ── Actions ── */
 
-// Everything the page shows, in one read: the data is one gardener's, and small.
+// Everything the page shows, in one read: the signed-in gardener's own gardens, their bales and what's kept
+// for them, their own plans and the templates.
 function load_() {
   var live = function (r) { return !r.Removed; };
+  var gardens = myGardens_(), bales = myBales_();
+  var myGarden = function (r) { return !!gardens[String(r['Garden ID'])]; }, myBale = function (r) { return !!bales[String(r['Bale ID'])]; };
   var settings = {};
   rows_('settings').forEach(function (r) { settings[r.Setting] = r.Value; });
   var fields = fields_();
@@ -424,18 +460,19 @@ function load_() {
     return { id: r['Step ID'], plan: r['Plan ID'], day: Number(r.Day), treatment: String(r.Treatment), water: String(r.Water), note: String(r.Note) };
   }).filter(function (s) { return s.day >= 1; });
   return {
+    me: meOut_(),
     fields: fields,
-    gardens: rows_('gardens').map(function (r) {
+    gardens: rows_('gardens').filter(myGarden).map(function (r) {
       return { id: r['Garden ID'], name: r.Name, place: r.Place, rows: Number(r.Rows) || 1, cols: Number(r.Columns) || 1,
         greenhouse: String(r.Greenhouse || '') !== 'No' };
     }),
-    bales: rows_('bales').map(function (r) {
+    bales: rows_('bales').filter(myGarden).map(function (r) {
       var details = {};
       fields.forEach(function (f) { details[f.name] = r[f.name] === undefined ? '' : r[f.name]; });
       return { id: r['Bale ID'], garden: r['Garden ID'], name: r.Name, row: Number(r.Row), col: Number(r.Column),
         plan: String(r['Plan ID'] || ''), fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details };
     }),
-    plans: rows_('plans').filter(live).map(function (r) {
+    plans: rows_('plans').filter(live).filter(ownsPlan_).map(function (r) {
       var id = String(r['Plan ID']);
       return { id: id, name: String(r.Name), kind: r.Kind === 'Template' ? 'Template' : 'Mine', from: String(r['Copied from'] || ''),
         steps: steps.filter(function (s) { return s.plan === id; }).sort(function (a, b) { return a.day - b.day; }) };
@@ -443,16 +480,16 @@ function load_() {
     settings: { credit: String(settings['Book credit'] || ''),
       weather: { place: String(settings['Weather place'] || ''), lat: Number(settings['Weather latitude']), lon: Number(settings['Weather longitude']) } },
     weather: weather_(String(settings['Weather place'] || '')),
-    greenhouse: rows_('greenhouse').filter(live).map(ghOut_),
-    steps: rows_('steps').filter(function (r) { return r.Done === true || String(r.Done).toUpperCase() === 'TRUE'; }).map(function (r) {
+    greenhouse: rows_('greenhouse').filter(live).filter(myGarden).map(ghOut_),
+    steps: rows_('steps').filter(myBale).filter(function (r) { return r.Done === true || String(r.Done).toUpperCase() === 'TRUE'; }).map(function (r) {
       return { bale: r['Bale ID'], day: Number(r.Day), at: r.At, note: r.Note };
     }),
-    log: rows_('log').filter(live).filter(function (r) { return r['Bale ID']; }).map(logOut_),
-    plantings: rows_('plantings').filter(live).map(function (r) {
+    log: rows_('log').filter(live).filter(myBale).map(logOut_),
+    plantings: rows_('plantings').filter(live).filter(myBale).map(function (r) {
       return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note,
         face: FACES.indexOf(r.Face) === -1 ? 'Top' : r.Face };
     }),
-    notes: rows_('notes').filter(live).map(function (r) {
+    notes: rows_('notes').filter(live).filter(myGarden).map(function (r) {
       return { id: r['Note ID'], garden: r['Garden ID'], bale: r['Bale ID'], at: r.At, text: r.Text };
     })
   };
@@ -488,16 +525,16 @@ function gardenSave_(req) {
   if (!name) throw new Error('Give the garden a name.');
   var fields = { Name: name, Place: text_(g.place, 120, 'The place'), Greenhouse: g.greenhouse === false ? 'No' : 'Yes', Updated: now_() };
   if (g.id) {
-    var old = find_('gardens', 'Garden ID', g.id);
-    if (!old) throw new Error('That garden isn\'t in the Sheet.');
+    var old = garden_(g.id);
     put_('gardens', fields, old._row);
     return load_();
   }
   var rows = whole_(g.rows, 1, MAX_GRID, 'Rows');
   var cols = whole_(g.cols, 1, MAX_GRID, 'Bales in a row');
   var id = newId_('G');
-  fields['Garden ID'] = id; fields.Rows = rows; fields.Columns = cols; fields.Created = now_();
+  fields['Garden ID'] = id; fields.Rows = rows; fields.Columns = cols; fields.Created = now_(); fields.Owner = me_.id;
   put_('gardens', fields);
+  myGardens_()[id] = true;
   var n = 0;
   for (var r = 1; r <= rows; r++) {
     for (var c = 1; c <= cols; c++) newBale_(id, r, c, 'Bale ' + (++n));
@@ -509,13 +546,13 @@ function newBale_(garden, row, col, name) {
   var id = newId_('B');
   put_('bales', { 'Bale ID': id, 'Garden ID': garden, Name: name, Row: row, Column: col, Fertilizer: '', 'Fertilizer name': '',
     'Start date': '', Finished: '', Created: now_(), Updated: now_(), 'Plan ID': '' });
+  myBales_()[id] = true;
   return id;
 }
 
 // One more bale: at the end of a row, or in a new row after the last.
 function baleAdd_(req) {
-  var garden = find_('gardens', 'Garden ID', req.garden);
-  if (!garden) throw new Error('That garden isn\'t in the Sheet.');
+  garden_(req.garden);
   var mine = rows_('bales').filter(function (b) { return b['Garden ID'] === req.garden; });
   var last = mine.reduce(function (m, b) { return Math.max(m, Number(b.Row) || 0); }, 0);
   var row = req.row === 'new' ? last + 1 : whole_(req.row, 1, last || 1, 'The row');
@@ -697,24 +734,26 @@ function logRow_(r) {
   return row;
 }
 
+// A row of the log already there: the signed-in gardener's, if its bale is.
+function logOwns_(old) { return ownsBale_(old['Bale ID']); }
+
 // Rows of the log, saved together; the answer carries back only those rows.
 function logSaveMany_(req) {
-  var results = saveMany_('log', 'Log ID', 'L', req.rows, logRow_);
+  var results = saveMany_('log', 'Log ID', 'L', req.rows, logRow_, logOwns_);
   var ids = results.filter(function (x) { return x.id; }).map(function (x) { return x.id; });
   return { results: results, log: rows_('log').filter(function (r) { return ids.indexOf(r['Log ID']) !== -1; }).map(logOut_) };
 }
 
 // One row of the log, as round 3 saved it.
 function logSave_(req) {
-  var res = saveMany_('log', 'Log ID', 'L', [Object.assign({ key: 1 }, req.row || {})], logRow_)[0];
+  var res = saveMany_('log', 'Log ID', 'L', [Object.assign({ key: 1 }, req.row || {})], logRow_, logOwns_)[0];
   if (res.error) throw new Error(res.error === 'That row isn\'t in the Sheet.' ? 'That row isn\'t in the log.' : res.error);
   return { id: res.id, data: load_() };
 }
 
 // The greenhouse's low and high for a day, read off its thermostat.
 function greenhouseSaveMany_(req) {
-  var garden = find_('gardens', 'Garden ID', req.garden);
-  if (!garden) throw new Error('That garden isn\'t in the Sheet.');
+  garden_(req.garden);
   var results = saveMany_('greenhouse', 'Row ID', 'H', req.rows, function (r) {
     var row = { Date: day_(r.date, 'The row'), 'Low (°F)': temp_(r.lo, 'The low'), 'High (°F)': temp_(r.hi, 'The high'), Notes: text_(r.notes, 1000, 'The notes'),
       'Garden ID': req.garden };
@@ -748,7 +787,7 @@ function planCopy_(req) {
   var from = plan_(req.from);
   var name = text_(req.name, 80, 'The plan\'s name') || 'My copy of ' + from.Name;
   var id = newId_('M');
-  put_('plans', { 'Plan ID': id, Name: name, Kind: 'Mine', 'Copied from': String(from['Plan ID']), Created: now_(), Updated: now_(), Removed: '' });
+  put_('plans', { 'Plan ID': id, Name: name, Kind: 'Mine', 'Copied from': String(from['Plan ID']), Created: now_(), Updated: now_(), Removed: '', Owner: me_.id });
   rows_('planSteps').filter(function (r) { return r['Plan ID'] === from['Plan ID'] && !r.Removed; }).forEach(function (r) {
     put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': id, Day: Number(r.Day), Treatment: String(r.Treatment), Water: String(r.Water), Note: String(r.Note),
       Added: now_(), Updated: '', Removed: '' });
@@ -811,8 +850,7 @@ function plantingAdd_(req) {
 
 // A note on the garden, or on one bale of it.
 function noteAdd_(req) {
-  var garden = find_('gardens', 'Garden ID', req.garden);
-  if (!garden) throw new Error('That garden isn\'t in the Sheet.');
+  garden_(req.garden);
   if (req.bale) bale_(req.bale);
   var text = text_(req.text, 2000, 'The note');
   if (!text) throw new Error('Write the note first.');
@@ -825,7 +863,7 @@ function noteAdd_(req) {
 // the row stays in the Sheet, so nothing is lost.
 function remove_(key, col, id) {
   var hit = find_(key, col, id);
-  if (!hit) throw new Error('That record isn\'t in the Sheet.');
+  if (!hit || !ownsRow_(key, hit)) throw new Error('That record isn\'t in the Sheet.');
   put_(key, { Removed: now_() }, hit._row);
   return load_();
 }

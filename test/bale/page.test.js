@@ -13,15 +13,32 @@ const ROOT = path.join(__dirname, '..', '..'), SITE = 'https://bale.test/', API 
 const NOW = Date.parse('2026-12-20T18:00:00Z');   // noon in Montgomery
 const SHOTS = process.env.SHOTS;
 const g = load({ now: NOW });
+// Signing in (S12-P3): the owner, an admin, is signed in for the checks of the garden; the check-in Sheet has
+// one after survey sent (Pat) and one not yet (Lee).
+g.__run('load');
+g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Emails from')[1] = 'habo@example.org';
+g.__signIn('owner@example.org');
+const ADMIN = g.__token;
+const PASS = 'a'.repeat(32), NOT_YET = 'b'.repeat(32);
+g.__other(g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1], { 'Survey Links': [
+  ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'],
+  [PASS, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'gardener@example.org', '2026-12-19 10:15'],
+  [NOT_YET, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', '']] });
 const data = () => g.__run('load').data;
+const lastCode = () => /code is (\d{6})/.exec(g.__sent[g.__sent.length - 1].plain)[1];
 const calls = [];         // each action the page sent, with how many rows
 let slow = 0;             // ms the stand-in takes to answer a save, to see rows wait their turn
 let slowAll = 0;          // ms it takes to answer anything, to see the page show it's working
 const weatherAsked = [];  // what the page asked Open-Meteo
 
-async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false } = {}) {
+// token: the sign-in this phone starts with (the admin's unless given; '' for none). params: the address's, like ?pass=.
+async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false, token = ADMIN, params = {} } = {}) {
   const ctx = await b.newContext(touch ? Object.assign({}, devices['Pixel 7'], { timezoneId: 'America/Chicago', deviceScaleFactor: 1 })
     : { viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
+  // The phone's sign-in, put in its storage once, as an earlier visit would have left it.
+  await ctx.addInitScript(t => {
+    try { if (!localStorage.getItem('test-seeded')) { localStorage.setItem('test-seeded', '1'); if (t) localStorage.setItem('habo-bale-token', t); } } catch (e) { /* about:blank */ }
+  }, token);
   if (preview) {
     // google.script.run, as Apps Script gives it to a page it serves, answered by the stand-in's api().
     await ctx.exposeFunction('__api', async body => {
@@ -31,11 +48,14 @@ async function open(b, { preview = false, connected = false, width = 390, height
       if (slowAll && req.action !== 'load') await new Promise(r => setTimeout(r, slowAll));
       return g.api(body);
     });
-    await ctx.addInitScript(() => {
+    await ctx.addInitScript(p => {
       const runner = (ok, no) => ({ withSuccessHandler: f => runner(f, no), withFailureHandler: f => runner(ok, f),
         api: body => { window.__api(body).then(s => ok && ok(s), e => no && no(e)); } });
-      window.google = { script: { run: runner(null, null) } };
-    });
+      // The address Apps Script was opened with, and the page taking ?pass= off it.
+      window.__replaced = [];
+      window.google = { script: { run: runner(null, null), url: { getLocation: cb => setTimeout(() => cb({ parameter: p, hash: '' }), 0) },
+        history: { replace: (state, params, hash) => window.__replaced.push(params) } } };
+    }, params);
   }
   const pg = await ctx.newPage(), errs = [];
   pg.on('pageerror', e => errs.push(String(e)));
@@ -58,7 +78,8 @@ async function open(b, { preview = false, connected = false, width = 390, height
     }
     rt.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ daily: { time, temperature_2m_min: lo, temperature_2m_max: hi } }) });
   });
-  await pg.goto(preview ? SITE + 'preview' : SITE + 'bale/index.html');
+  const query = new URLSearchParams(params).toString();
+  await pg.goto(preview ? SITE + 'preview' : SITE + 'bale/index.html' + (query ? '?' + query : ''));
   return { pg, errs, ctx };
 }
 const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
@@ -383,6 +404,82 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('and the row saves, with 128.4°F', data().log.some(x => x.temp === 128.4 && x.bale === id('Castings')), '');
   check('the phone\'s log fits its screen', await wide(pg) <= (await pg.evaluate(() => innerWidth)), await wide(pg));
   check('no errors on the phone', errs.length === 0, errs);
+  await ctx.close();
+
+  // Signing in (S12-P3), on the public site: a phone that's never signed in, by email and a code.
+  ({ pg, errs, ctx } = await open(b, { connected: true, token: '' }));
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  check('a phone not signed in gets the sign-in screen, and no garden', !(await visible(pg, 'v-garden')) && !(await visible(pg, 'me-line')) &&
+    (await pg.textContent('#v-signin')).includes('opens after a Bale Gardening Workshop and its after survey'), '');
+  await shot(pg, '7-signin');
+  await pg.fill('#si-email', 'someone@example.org');
+  await pg.click('#signin-email button[type=submit]');
+  await pg.waitForFunction(() => document.querySelector('#si-err').textContent !== '');
+  check('an email with no workshop survey is told why it can\'t come in yet', (await pg.textContent('#si-err')).includes('opens after a Bale Gardening Workshop'), await pg.textContent('#si-err'));
+  await pg.fill('#si-email', 'owner@example.org');
+  await pg.click('#signin-email button[type=submit]');
+  await pg.waitForSelector('#signin-code:not([hidden])');
+  check('the admin\'s email: a code is sent, and the page says where, masked', (await pg.textContent('#si-sent')) === 'We sent a code to o•••@example.org. It works for 10 minutes.' && g.__sent[g.__sent.length - 1].to === 'owner@example.org', await pg.textContent('#si-sent'));
+  await shot(pg, '8-code');
+  await pg.fill('#si-code', lastCode() === '000000' ? '111111' : '000000');
+  await pg.click('#signin-code button[type=submit]');
+  await pg.waitForFunction(() => document.querySelector('#si-code-err').textContent !== '');
+  check('a wrong code says so', (await pg.textContent('#si-code-err')).includes('isn\'t right'), await pg.textContent('#si-code-err'));
+  await pg.fill('#si-code', lastCode());
+  await pg.click('#signin-code button[type=submit]');
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  check('the right code: the admin\'s garden, and who\'s signed in under it', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && (await pg.textContent('#me-line')).includes('Signed in as owner@example.org'), await pg.textContent('#me-line'));
+  await pg.reload();
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  check('a reload stays signed in: the phone keeps its sign-in', await visible(pg, 'me-line'), '');
+  const ended = g.__book.getSheetByName('Devices').data.filter(x => x[6]).length;
+  await pg.click('#sign-out');
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  check('Sign out: back to signing in, and that phone\'s sign-in ended in the Sheet', g.__book.getSheetByName('Devices').data.filter(x => x[6]).length === ended + 1 && !(await visible(pg, 'me-line')), '');
+  await pg.reload();
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  check('and a reload doesn\'t sign it back in', !(await visible(pg, 'v-garden')), '');
+  check('no errors signing in by code', errs.length === 0, errs);
+  await ctx.close();
+
+  // The after survey's link, on the dev link: Pat's phone is signed in, to Pat's own (empty) Bale Class.
+  slowAll = 0;
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: '', params: { pass: PASS } }));
+  await pg.waitForSelector('#v-setup:not([hidden])');
+  check('the survey\'s link signs Pat in: Pat sets up a garden, and sees none of the admin\'s', (await pg.textContent('#me-line')).includes('Signed in as Pat S.') && (await pg.textContent('#setup-title')) === 'Set up your garden', await pg.textContent('#me-line'));
+  check('and the link is taken off the address', (await pg.evaluate(() => window.__replaced)).length === 1, await pg.evaluate(() => window.__replaced));
+  await shot(pg, '9-pass');
+  check('no errors by the survey\'s link', errs.length === 0, errs);
+  await ctx.close();
+  ({ pg, errs, ctx } = await open(b, { connected: true, token: '', params: { pass: NOT_YET } }));
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  check('a survey not sent yet: the sign-in screen, saying to send the survey first', (await pg.textContent('#notice')).includes('once your after survey is sent'), await pg.textContent('#notice'));
+  check('and the public page takes the link off its address too', !(await pg.evaluate(() => location.search)), await pg.evaluate(() => location.search));
+  await ctx.close();
+
+  // Sending a code shows it's working (|S0-U40), and a sign-in ended in the Sheet sends the page back to signing in.
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: '' }));
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  slowAll = 800;
+  await pg.fill('#si-email', 'owner@example.org');
+  await pg.click('#signin-email button[type=submit]');
+  await pg.waitForSelector('#working-box[open]');
+  check('Send code: the screen dims and blurs at once, saying what it\'s doing', (await pg.textContent('#working-box')).includes('Sending the code…'), await pg.textContent('#working-box'));
+  await pg.waitForSelector('#signin-code:not([hidden])');
+  await pg.fill('#si-code', lastCode());
+  await pg.click('#signin-code button[type=submit]');
+  await pg.waitForSelector('#working-box[open]');
+  check('Sign in: the same', (await pg.textContent('#working-box')).includes('Signing in…'), await pg.textContent('#working-box'));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  slowAll = 0;
+  const devRows = g.__book.getSheetByName('Devices').data;
+  devRows[devRows.length - 1][6] = '2026-12-20T12:30';   // its sign-in ended, typed in the Sheet
+  await pg.click('#add-open');
+  await pg.selectOption('#add-row', '1');
+  await pg.click('#add-form button[type=submit]');
+  await pg.waitForSelector('#v-signin:not([hidden])');
+  check('a sign-in ended in the Sheet: the next press goes back to signing in, saying why', (await pg.textContent('#notice')).includes('isn\'t signed in anymore'), await pg.textContent('#notice'));
+  check('no errors there', errs.length === 0, errs);
   await ctx.close();
 
   await b.close();

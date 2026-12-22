@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener Class</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=8">
+<link rel="stylesheet" href="bale.css?v=9">
 </head>
 <body>
 
@@ -26,6 +26,27 @@
   <section id="v-soon" class="card center" hidden>
     <h2>Coming soon</h2>
     <p class="muted">The Bale Gardener Class is being tried first, before it opens here.</p>
+  </section>
+
+  <!-- Signing in (S12-P3): the after survey's link signs a phone in; on another phone, email and a code. -->
+  <section id="v-signin" hidden>
+    <div class="card">
+      <h2>Sign in</h2>
+      <p class="muted small">The Bale Gardener Class opens after a Bale Gardening Workshop and its after survey: the link at the end of the survey signs you in. On another phone, sign in with your email, and we'll send you a code.</p>
+      <form id="signin-email" novalidate>
+        <div class="ig"><label for="si-email">Email</label><input id="si-email" type="email" maxlength="200" autocomplete="email" inputmode="email" spellcheck="false"></div>
+        <p class="err" id="si-err"></p>
+        <button class="btn btn-primary" type="submit">Send code</button>
+      </form>
+      <form id="signin-code" novalidate hidden>
+        <p class="small" id="si-sent"></p>
+        <div class="ig"><label for="si-code">Code</label><input id="si-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" pattern="[0-9]*"></div>
+        <p class="err" id="si-code-err"></p>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+        <button class="btn btn-secondary" type="button" id="si-resend">Send a new code</button>
+        <button class="link-btn" type="button" id="si-other">Use a different email</button>
+      </form>
+    </div>
   </section>
 
   <!-- A garden: set up, or its settings changed. -->
@@ -259,10 +280,12 @@
       <ul class="bg-list bg-log" id="all-list"></ul>
     </div>
   </section>
+
+  <p class="muted small bg-me" id="me-line" hidden>Signed in as <b id="me-label"></b> <button class="link-btn inline" type="button" id="sign-out">Sign out</button></p>
 </main>
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=8"></script>
+<script src="bale.js?v=9"></script>
 </body>
 </html>

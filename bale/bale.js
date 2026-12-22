@@ -15,13 +15,14 @@
   var config = window.BALE_CONFIG || {};
   var inAppsScript = typeof google !== 'undefined' && google.script && google.script.run;
   var GARDEN_KEY = 'habo-bale-garden';
+  var TOKEN_KEY = 'habo-bale-token';   // this phone's sign-in (S12-P3): its secret, kept only here
   var COLORS = ['#b45309', '#2563eb', '#2c8a3d', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
-  var VIEWS = ['v-loading', 'v-soon', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all'];
+  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all'];
   var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
-  var state = { data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false };
+  var state = { token: '', email: '', data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false };
   // Each face of a bale, as drawn to tap: end to end by top to bottom, in proportion (|Q1114 (a)).
   var FACES = { 'Top': [360, 140], 'Front side': [360, 180], 'Back side': [360, 180], 'Left end': [140, 180], 'Right end': [140, 180] };
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -37,8 +38,9 @@
 
   /* ── Backend ── */
 
+  // Every call carries this phone's sign-in; one the backend no longer knows goes back to signing in.
   function ask(action, data) {
-    var body = JSON.stringify(Object.assign({ action: action }, data || {}));
+    var body = JSON.stringify(Object.assign({ action: action }, state.token ? { token: state.token } : {}, data || {}));
     var asked = inAppsScript
       ? new Promise(function (resolve, reject) {
         google.script.run.withSuccessHandler(function (s) { resolve(JSON.parse(s)); }).withFailureHandler(reject).api(body);
@@ -50,7 +52,10 @@
         });
     return asked.then(function (res) {
       if (res.success) return res.data;
-      throw new Error(res.error || 'Something went wrong. Please try again.');
+      var e = new Error(res.error || 'Something went wrong. Please try again.');
+      e.code = res.code || '';
+      if (e.code === 'signed-out' && state.token) signedOut(e.message);
+      throw e;
     }, function (err) {
       throw new Error(/Failed to fetch|NetworkError|Load failed/i.test(String(err && err.message))
         ? 'The page couldn\'t reach HABO. Check your signal, then try again.' : (err && err.message) || String(err));
@@ -1311,16 +1316,116 @@
 
   /* ── Start ── */
 
+  // The page's address: on the public site its own; on the web app's link, the one Apps Script was opened with.
+  function params(cb) {
+    if (inAppsScript && google.script.url) return google.script.url.getLocation(function (loc) { cb((loc && loc.parameter) || {}); });
+    var out = {};
+    location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (kv) out[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = decodeURIComponent(i < 0 ? '' : kv.slice(i + 1).replace(/\+/g, ' '));
+    });
+    cb(out);
+  }
+  // The survey's link is used once here, then taken off the address, so a reload or a bookmark doesn't carry it.
+  function dropPass() {
+    try {
+      if (inAppsScript && google.script.history) google.script.history.replace(null, {}, '');
+      else history.replaceState(null, '', location.pathname + location.hash);
+    } catch (e) { /* the address keeps it: harmless */ }
+  }
+
+  /* ── Signing in (S12-P3): the after survey's link, or email and a code, as the Litter Class does ── */
+
+  function signedIn(d) {
+    state.token = d.token;
+    store(TOKEN_KEY, d.token);
+    loaded(d.data);
+  }
+  function loaded(d) {
+    state.data = d;
+    $('me-label').textContent = d.me ? d.me.label : '';
+    $('me-line').hidden = !d.me;
+    route();
+  }
+  function signedOut(why) {
+    state.token = '';
+    state.data = null;
+    store(TOKEN_KEY, '');
+    $('me-line').hidden = true;
+    showSignIn();
+    if (why) notice(why);
+  }
+  function showSignIn() {
+    $('signin-email').hidden = false;
+    $('signin-code').hidden = true;
+    $('si-err').textContent = '';
+    show('v-signin');
+  }
+  function sendCode(resend) {
+    var err = resend ? $('si-code-err') : $('si-err');
+    err.textContent = '';
+    var done = cover('Sending the code…');
+    return ask('signInStart', { email: resend ? state.email : $('si-email').value }).then(function (d) {
+      done();
+      if (!resend) state.email = $('si-email').value.trim();
+      $('si-sent').textContent = 'We sent a code to ' + d.sentTo + '. It works for ' + d.minutes + ' minutes.';
+      $('signin-email').hidden = true;
+      $('signin-code').hidden = false;
+      $('si-code').value = '';
+      $('si-code').focus();
+      if (resend) notice('A new code is on its way.', true);
+    }, function (e) { done(); err.textContent = e.message; });
+  }
+  function wireSignIn() {
+    $('signin-email').addEventListener('submit', function (e) { e.preventDefault(); sendCode(false); });
+    $('si-resend').onclick = function () { sendCode(true); };
+    $('si-other').onclick = function () { state.email = ''; showSignIn(); $('si-email').focus(); };
+    $('signin-code').addEventListener('submit', function (e) {
+      e.preventDefault();
+      $('si-code-err').textContent = '';
+      var done = cover('Signing in…');
+      ask('signInCode', { email: state.email, code: $('si-code').value }).then(function (d) {
+        done();
+        signedIn(d);
+        notice('Signed in.', true);
+      }, function (err) { done(); $('si-code-err').textContent = err.message; });
+    });
+    $('sign-out').onclick = function () {
+      if (state.grids.some(function (g) { return g.grid.unsaved(); }) && !window.confirm('Some rows aren\'t saved yet. Sign out anyway?')) return;
+      var done = cover('Signing out…'), token = state.token;
+      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('Signed out.', true); },
+        function () { done(); signedOut(); });
+    };
+  }
+
   function start() {
     injectArt();
     wire();
+    wireSignIn();
     $('working-box').addEventListener('cancel', function (e) { e.preventDefault(); });   // Escape doesn't hide a wait
     if (!inAppsScript && !config.API_URL) return show('v-soon');
     state.gardenId = store(GARDEN_KEY) || '';
-    api('load').then(function (d) {
-      state.data = d;
-      route();
-    }, function (err) {
+    state.token = store(TOKEN_KEY) || '';
+    params(function (p) {
+      var pass = String(p.pass || '').trim();
+      if (pass) {
+        dropPass();
+        return api('passIn', { pass: pass }).then(function (d) {
+          signedIn(d);
+          notice('Welcome to the Bale Gardener Class. You\'re signed in on this phone.', true);
+        }, function (err) {
+          if (state.token) { notice(err.message); return loadMine(); }
+          showSignIn();
+          notice(err.message);
+        });
+      }
+      if (!state.token) return showSignIn();
+      loadMine();
+    });
+  }
+  function loadMine() {
+    api('load').then(loaded, function (err) {
+      if (err.code === 'signed-out') return;   // signedOut() has shown signing in
       show('v-soon');
       notice(err.message);
     });

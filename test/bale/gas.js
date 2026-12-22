@@ -30,14 +30,37 @@ function sheet(name) {
   return sh;
 }
 
-function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
+// A Sheet's tabs, from { tab: [header, ...rows] }, as getDisplayValues reads them: the check-in Sheet's Survey Links.
+function bookOf(tabs) {
+  const book = { sheets: {} };
+  Object.entries(tabs).forEach(([n, rows]) => {
+    const sh = sheet(n);
+    rows.forEach((row, i) => row.forEach((v, j) => sh.getRange(i + 1, j + 1).setValue(v)));
+    const plain = sh.getDataRange;
+    sh.getDataRange = () => { const rg = plain(); rg.getDisplayValues = () => rg.getValues().map(r => r.map(String)); return rg; };
+    book.sheets[n] = sh;
+  });
+  book.getSheetByName = n => book.sheets[n] || null;
+  return book;
+}
+
+// The email a code went in, decoded from the raw message the backend gives Gmail.
+function readMail(raw) {
+  const mime = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  const head = (h) => (new RegExp('^' + h + ': (.*)$', 'm').exec(mime) || [])[1] || '';
+  const words = s => s.replace(/=\?UTF-8\?B\?([^?]*)\?=/g, (_, b) => Buffer.from(b, 'base64').toString('utf8'));
+  const parts = [...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map(m => Buffer.from(m[1].replace(/\r\n/g, ''), 'base64').toString('utf8'));
+  return { from: words(head('From')), to: head('To'), subject: words(head('Subject')), plain: parts[0] || '', html: parts[1] || '' };
+}
+
+function load({ now = Date.now(), tz = 'America/Chicago', owner = 'owner@example.org' } = {}) {
   let clock = now;
   const RealDate = Date;
   class FakeDate extends RealDate {
     constructor(...a) { super(...(a.length ? a : [clock])); }
     static now() { return clock; }
   }
-  const book = { sheets: {} }, cache = {};
+  const book = { sheets: {} }, cache = {}, others = {}, sent = [];
   book.getSheetByName = n => book.sheets[n] || null;
   book.insertSheet = n => (book.sheets[n] = sheet(n));
   book.getSheets = () => Object.values(book.sheets);
@@ -50,11 +73,17 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
     // The backend's console: errors it logs on a refused action are kept, not printed.
     console: { log: console.log, warn: () => {}, error: e => { ctx.__errors.push(String(e)); } }, JSON, Math, Object, Array, String, Number, Boolean, RegExp, Error, parseFloat, parseInt, isNaN, isFinite,
     Date: FakeDate,
-    SpreadsheetApp: { getActiveSpreadsheet: () => book },
-    Session: { getScriptTimeZone: () => tz },
+    SpreadsheetApp: { getActiveSpreadsheet: () => book,
+      openById: id => { if (!others[id]) throw new Error('Unexpected error while getting the method or property openById on object SpreadsheetApp.'); return others[id]; } },
+    Session: { getScriptTimeZone: () => tz, getEffectiveUser: () => ({ getEmail: () => owner }) },
+    // Gmail, as the advanced service sends: each email is kept, decoded, in __sent. __mailFails makes the next one fail.
+    Gmail: { Users: { Messages: { send: (msg, who) => {
+      if (ctx.__mailFails) { ctx.__mailFails = false; throw new Error('API call to gmail.users.messages.send failed with error: Mail service not enabled'); }
+      sent.push(readMail(msg.raw)); return { id: 'm' + sent.length };
+    } } } },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     // The script's cache, in memory; __cache lets a test empty it, as six hours would.
-    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); } }) },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); }, remove: k => { delete cache[k]; } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     HtmlService: { createHtmlOutputFromFile: n => {
       const f = path.join(__dirname, '..', '..', 'bale-backend', n + '.html');
@@ -64,7 +93,11 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
       page.addMetaTag = (k, v) => { page.meta[k] = v; return page; };
       return page;
     } },
-    Utilities: { getUuid: () => crypto.randomUUID(), formatDate: fmt }
+    Utilities: { getUuid: () => crypto.randomUUID(), formatDate: fmt,
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (alg, text) => Array.from(crypto.createHash('sha256').update(String(text), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
+      base64Encode: s => Buffer.from(String(s), 'utf8').toString('base64'),
+      base64EncodeWebSafe: s => Buffer.from(String(s), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_') }
   };
   vm.createContext(ctx);
   const dir = path.join(__dirname, '..', '..', 'bale-backend');
@@ -74,9 +107,23 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
   ctx.__cache = cache;
   ctx.__errors = [];
   ctx.__clock = ms => { clock = ms; };
+  ctx.__sent = sent;
+  // Another Sheet the backend opens by its id: the check-in Sheet, with its Survey Links.
+  ctx.__other = (id, tabs) => { others[id] = bookOf(tabs); return others[id]; };
   // An action, as the public page sends it (doPost), and as the dev link's page does (api through google.script.run).
-  ctx.__post = (action, body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(Object.assign({ action }, body || {})) } }).s);
-  ctx.__run = (action, body) => JSON.parse(ctx.api(JSON.stringify(Object.assign({ action }, body || {}))));
+  // __token, once set, goes with each one that doesn't give its own, as the signed-in page's do.
+  const withToken = (action, body) => JSON.stringify(Object.assign({ action }, ctx.__token ? { token: ctx.__token } : {}, body || {}));
+  ctx.__post = (action, body) => JSON.parse(ctx.doPost({ postData: { contents: withToken(action, body) } }).s);
+  ctx.__run = (action, body) => JSON.parse(ctx.api(withToken(action, body)));
+  // Signs in by email and the code sent to it, and keeps the token for what follows.
+  ctx.__signIn = (email) => {
+    const start = ctx.__run('signInStart', { email });
+    if (!start.success) return start;
+    const code = /code is (\d{6})/.exec(sent[sent.length - 1].plain)[1];
+    const res = ctx.__run('signInCode', { email, code });
+    if (res.success) ctx.__token = res.data.token;
+    return res;
+  };
   return ctx;
 }
-module.exports = { load };
+module.exports = { load, readMail };

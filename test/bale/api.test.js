@@ -10,7 +10,18 @@ const tab = n => g.__book.getSheetByName(n);
 const col = (n, h) => tab(n).data[0].indexOf(h);
 
 // The Sheet, set up on first use, with the book's chart, its two templates and the settings.
+// Every action but signing in is for a signed-in phone (S12-P3): the first, the owner, an admin.
 let r = g.__run('load');
+check('a phone that isn\'t signed in gets nothing, and the page is told it\'s signed out', r.success === false && r.code === 'signed-out' && /isn't signed in/.test(r.error), r);
+const setting = name => (tab('Settings').data.find(x => x[0] === name) || [])[1];
+check('Settings gets Admin emails, the script owner\'s, added once', setting('Admin emails') === 'owner@example.org' && tab('Settings').data.filter(x => x[0] === 'Admin emails').length === 1, tab('Settings').data);
+check('and Emails from, blank, and the check-in Sheet\'s id', setting('Emails from') === '' && /^1aWB5Foa/.test(setting('Check-in Sheet')), tab('Settings').data);
+refused('codes wait until Settings has Emails from', g.__run('signInStart', { email: 'owner@example.org' }), 'no Emails from');
+tab('Settings').data.find(x => x[0] === 'Emails from')[1] = 'habo@example.org';   // as typed in the Settings tab
+r = g.__signIn('Owner@Example.org ');
+check('the owner signs in by email and a code, as the Litter Class does', r.success && !!g.__token && r.data.data.me.admin === true && r.data.data.me.label === 'owner@example.org', r);
+g.__errors.length = 0;
+r = g.__run('load');
 check('load works on an empty Sheet', r.success && r.data.gardens.length === 0, r);
 check('every tab is made, with its header', ['Gardens', 'Bales', 'Schedule', 'Steps', 'Readings', 'Plantings', 'Notes', 'Settings', 'Bale fields', 'Plans', 'Plan steps', 'Log']
   .every(n => tab(n) && tab(n).data[0].length), Object.keys(g.__book.sheets));
@@ -194,10 +205,114 @@ const health = JSON.parse(g.doGet({ parameter: { health: '1' } }).s);
 check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 3 && health.data.tabs.Log === 5 && health.data.tabs.Weather === 2, health);
 check('an unknown action is refused', g.__run('nope').success === false, '');
 
+// Sign-in and the gate (S12-P3): the after survey opens the Bale Class; each gardener has only their own.
+const ADMIN = g.__token;
+const LINK_HEAD = ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'];
+const PASS = 'a'.repeat(32), OPEN_LATER = 'b'.repeat(32), NO_EMAIL = 'c'.repeat(32);
+const checkin = g.__other(setting('Check-in Sheet'), { 'Survey Links': [LINK_HEAD,
+  [PASS, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'Gardener@Example.org', '2026-12-19 10:15'],
+  [OPEN_LATER, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', ''],
+  [NO_EMAIL, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C003', 'V003', 'Sam Sample', '', '2026-12-19 10:20']] });
+g.__token = '';
+refused('an email with no account and no after survey can\'t sign in', g.__run('signInStart', { email: 'someone@example.org' }), 'opens after a Bale Gardening Workshop and its after survey');
+refused('nor an email whose after survey isn\'t sent yet', g.__run('signInStart', { email: 'lee@example.org' }), 'after survey');
+refused('a link that isn\'t a survey\'s is refused', g.__run('passIn', { pass: 'f'.repeat(32) }), 'isn\'t one the Bale Gardener Class knows');
+refused('a survey link not answered yet doesn\'t open it', g.__run('passIn', { pass: OPEN_LATER }), 'once your after survey is sent');
+refused('a survey with no email can\'t make an account', g.__run('passIn', { pass: NO_EMAIL }), 'no email');
+check('nothing is made by those', tab('Accounts').getLastRow() === 2, tab('Accounts').data);
+r = g.__run('passIn', { pass: PASS });
+const PAT = r.success && r.data.token;
+check('the survey\'s link signs the phone in, to an account for its email', r.success && !!PAT && r.data.data.me.label === 'Pat S.' && r.data.data.me.admin === false, r);
+const acct = tab('Accounts').data.find(x => x[1] === 'gardener@example.org');
+check('the account: email, first and last name, came by the after survey, its check-in', !!acct && acct.slice(1, 6).join('|') === 'gardener@example.org|Pat|Sample|After survey|C001', tab('Accounts').data);
+check('Pat sees no one else\'s garden, and only the templates among plans', r.data.data.gardens.length === 0 && r.data.data.bales.length === 0 && r.data.data.log.length === 0 &&
+  r.data.data.plans.every(p => p.kind === 'Template') && r.data.data.notes.length === 0 && r.data.data.plantings.length === 0 && r.data.data.greenhouse.length === 0, r.data.data);
+check('the Devices tab keeps a fingerprint, never the phone\'s secret', tab('Devices').getLastRow() === 3 && !tab('Devices').data.some(row => row.some(v => String(v).includes(PAT))), tab('Devices').data);
+r = g.__run('passIn', { pass: PASS });
+check('the link again, on another phone: the same account', r.success && tab('Accounts').getLastRow() === 3 && r.data.token !== PAT, tab('Accounts').data);
+
+// Pat's own garden, and the admin's, each kept apart.
+g.__token = PAT;
+r = g.__post('gardenSave', { garden: { name: 'Pat\'s bales', rows: 1, cols: 2 } });
+const PG = r.data.gardens[0].id, PB = r.data.bales[0].id;
+check('Pat sets up a garden, and sees only it', r.success && r.data.gardens.length === 1 && r.data.bales.length === 2, r);
+const admin = id => g.__run('load', { token: ADMIN }).data;
+check('the admin doesn\'t see Pat\'s garden', !admin().gardens.some(x => x.id === PG) && admin().gardens.some(x => x.id === G), admin().gardens.map(x => x.name));
+const adminLog = admin().log[0].id, adminNote = admin().notes[0].id, adminPlanting = admin().plantings[0].id, adminGh = tab('Greenhouse').data[1][col('Greenhouse', 'Row ID')];
+refused('Pat can\'t change the admin\'s garden', g.__run('gardenSave', { garden: { id: G, name: 'Mine now' } }), 'garden isn\'t in the Sheet');
+refused('or add a bale to it', g.__run('baleAdd', { garden: G, row: 1 }), 'garden isn\'t in the Sheet');
+refused('or change one of its bales', g.__run('baleSave', { bale: { id: B1, name: 'Mine now' } }), 'bale isn\'t in the Sheet');
+refused('or tick its days', g.__run('stepSet', { bale: B1, day: 3, done: true }), 'bale isn\'t in the Sheet');
+refused('or plant on it', g.__run('plantingAdd', { bale: B1, what: 'Bean', planted: '2026-12-20', along: 0.5, across: 0.5 }), 'bale isn\'t in the Sheet');
+refused('or note on its garden', g.__run('noteAdd', { garden: G, at: '2026-12-20T10:00', text: 'Hello' }), 'garden isn\'t in the Sheet');
+refused('or keep its greenhouse', g.__run('greenhouseSaveMany', { garden: G, rows: [{ key: 1, date: '2026-12-20', lo: 50, hi: 70 }] }), 'garden isn\'t in the Sheet');
+r = g.__run('logSaveMany', { rows: [{ key: 1, bale: B1, date: '2026-12-20', temp: 90 }, { key: 2, id: adminLog, bale: PB, date: '2026-12-20', temp: 90 }, { key: 3, bale: PB, date: '2026-12-20', temp: 88 }] });
+check('or log for its bales, or change its log rows; Pat\'s own row saves', r.success && /bale isn't in the Sheet/.test(r.data.results[0].error) && /row isn't in the Sheet/.test(r.data.results[1].error) && !!r.data.results[2].id, r);
+refused('or remove its log row', g.__run('logRemove', { id: adminLog }), 'record isn\'t in the Sheet');
+refused('or its note', g.__run('noteRemove', { id: adminNote }), 'record isn\'t in the Sheet');
+refused('or its planting', g.__run('plantingRemove', { id: adminPlanting }), 'record isn\'t in the Sheet');
+refused('or its greenhouse row', g.__run('greenhouseRemove', { id: adminGh }), 'record isn\'t in the Sheet');
+refused('or copy, rename or change the admin\'s own plan', g.__run('planCopy', { from: M }), 'plan isn\'t in the Sheet');
+refused('(rename)', g.__run('planSave', { id: M, name: 'Mine now' }), 'plan isn\'t in the Sheet');
+refused('(a step)', g.__run('planStepSaveMany', { plan: M, steps: [{ key: 1, day: 2, treatment: 'x' }] }), 'plan isn\'t in the Sheet');
+refused('(remove a step)', g.__run('planStepRemove', { id: S18 }), 'isn\'t in the Sheet');
+refused('or give a bale the admin\'s plan', g.__run('baleSave', { bale: { id: PB, name: 'Bale 1', plan: M } }), 'plan isn\'t in the Sheet');
+r = g.__run('planCopy', { from: 'T-traditional', name: 'Pat\'s plan' });
+check('Pat copies a template: the copy is Pat\'s, and the admin doesn\'t see it', r.success && r.data.data.plans.some(p => p.id === r.data.id && p.kind === 'Mine') && !admin().plans.some(p => p.id === r.data.id), r);
+check('the admin\'s data is as it was', admin().log.find(x => x.id === adminLog).temp !== 90 && admin().gardens.find(x => x.id === G).name === 'Greenhouse garden', admin().log);
+
+// On another phone, by email and a code (the Litter Class's way).
+g.__token = '';
+g.__sent.length = 0;
+r = g.__run('signInStart', { email: 'gardener@example.org' });
+const mail = g.__sent[0];
+check('an account\'s email gets a code, from Emails from, masked on the page', r.success && r.data.sentTo === 'g•••@example.org' && mail.to === 'gardener@example.org' && mail.from === 'Help A Brother Out Foundation <habo@example.org>' &&
+  /^\d{6} is your HABO Bale Gardener Class code$/.test(mail.subject) && /^Hi Pat,/.test(mail.plain) && /works for 10 minutes/.test(mail.plain), [r, mail]);
+const code = /code is (\d{6})/.exec(mail.plain)[1];
+check('the code is kept only as a fingerprint', !Object.values(g.__cache).some(v => String(v) === code), Object.keys(g.__cache));
+refused('a wrong code is refused', g.__run('signInCode', { email: 'gardener@example.org', code: code === '000000' ? '111111' : '000000' }), 'code isn\'t right');
+r = g.__run('signInCode', { email: 'gardener@example.org', code });
+check('the right code signs that phone in, to the same account', r.success && !!r.data.token && r.data.data.me.label === 'Pat S.' && r.data.data.gardens.some(x => x.id === PG) && tab('Accounts').getLastRow() === 3, r);
+refused('a code works once', g.__run('signInCode', { email: 'gardener@example.org', code }), 'run out');
+for (let i = 0; i < 5; i++) g.__run('signInStart', { email: 'gardener@example.org' });
+refused('5 codes an hour at most', g.__run('signInStart', { email: 'gardener@example.org' }), '5 codes in the last hour');
+for (let i = 0; i < 5; i++) g.__run('signInCode', { email: 'gardener@example.org', code: 'x' });
+refused('5 wrong codes, and it waits 15 minutes', g.__run('signInCode', { email: 'gardener@example.org', code: /code is (\d{6})/.exec(g.__sent[g.__sent.length - 1].plain)[1] }), 'Too many wrong codes');
+// Lee sends the survey later: then Lee's email signs in too, and the account is made with the code.
+checkin.sheets['Survey Links'].data[2][9] = '2026-12-20 8:00';
+g.__sent.length = 0;
+r = g.__run('signInStart', { email: 'LEE@example.org' });
+check('once the survey is sent, its email gets a code', r.success && g.__sent.length === 1 && /^Hi Lee,/.test(g.__sent[0].plain), r);
+r = g.__run('signInCode', { email: 'lee@example.org', code: /code is (\d{6})/.exec(g.__sent[0].plain)[1] });
+check('and the code makes the account', r.success && r.data.data.me.label === 'Lee S.' && tab('Accounts').data.some(x => x[1] === 'lee@example.org' && x[4] === 'After survey'), r);
+g.__mailFails = true;
+refused('a code that can\'t be sent says so', g.__run('signInStart', { email: 'owner@example.org' }), 'couldn\'t be sent just now');
+
+// Signing out, and an account closed in the Sheet.
+r = g.__run('signOut', { token: PAT });
+check('signing out ends that phone\'s sign-in', r.success && /signed-out/.test(g.__run('load', { token: PAT }).code) && tab('Devices').data.find(x => x[1] === acct[0] && x[6] !== '') !== undefined, tab('Devices').data);
+const lee = tab('Accounts').data.find(x => x[1] === 'lee@example.org');
+const leeToken = g.__run('passIn', { pass: OPEN_LATER }).data.token;
+lee[7] = '2026-12-21T09:00';   // a date in Removed, typed in the Sheet
+check('a date in Removed closes an account: its phones are signed out', g.__run('load', { token: leeToken }).code === 'signed-out', g.__run('load', { token: leeToken }));
+refused('and its email can\'t sign in again, by code', g.__run('signInStart', { email: 'lee@example.org' }), 'account is closed');
+refused('or by its survey link, which makes no new account', g.__run('passIn', { pass: OPEN_LATER }), 'account is closed');
+check('(still one account for that email)', tab('Accounts').data.filter(x => x[1] === 'lee@example.org').length === 1, tab('Accounts').data);
+g.__token = ADMIN;
+g.__errors.length = 0;
+
 // Round 3 on a Sheet from round 2, shaped like the real one: the templates are made, each bale
 // gets the template for its fertilizer, and each reading not removed is copied into the log.
 const u = load({ now: Date.parse('2026-12-21T18:00:00Z') });
 const put = (name, rows) => { const sh = u.__book.insertSheet(name); sh.data = rows.map(x => x.slice()); };
+// Its owner signs in (S12-P3) after the upgrade has run, and gets the garden from before sign-in.
+const signInU = () => {
+  u.__run('load');
+  u.__book.getSheetByName('Settings').data.find(x => x[0] === 'Emails from')[1] = 'habo@example.org';
+  const res = u.__signIn('owner@example.org');
+  u.__errors.length = 0;
+  return res;
+};
 put('Bale fields', [['Field', 'Kind', 'Order'], ['Came from', 'Text', 1], ['Cost', 'Money', 2], ['Watering', 'Text', 3]]);
 put('Gardens', [['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated'], ['Gold', 'Test garden', 'Greenhouse', 2, 2, '2026-11-28', '2026-12-20T17:05', '2026-12-20T17:05']]);
 put('Bales', [['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Came from', 'Cost', 'Watering'],
@@ -213,6 +328,8 @@ put('Readings', [['Reading ID', 'Bale ID', 'Taken', 'Temperature (°F)', 'Note',
 put('Plantings', [['Planting ID', 'Bale ID', 'What', 'Planted', 'Along', 'Across', 'Note', 'Added', 'Removed', 'Face']]);
 put('Notes', [['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed']]);
 put('Settings', [['Setting', 'Value'], ['Traditional planting day', 12], ['Organic planting day', 17], ['Book credit', '']]);
+const claimed = signInU();
+check('an admin\'s first sign-in takes the garden from before sign-in, so it stays open to them', claimed.success && claimed.data.data.gardens.length === 1 && u.__book.getSheetByName('Gardens').data[1][u.__book.getSheetByName('Gardens').data[0].indexOf('Owner')] !== '', claimed);
 r = u.__run('load');
 const ub = id => r.data.bales.find(b => b.id === id);
 check('upgrade: the two templates are made', r.success && r.data.plans.length === 2 && r.data.plans.find(p => p.id === 'T-organic').steps.length === 13, r.success ? r.data.plans.map(p => p.name) : r);
@@ -228,7 +345,7 @@ check('upgrade: only once', r.data.log.length === 1 && r.data.plans.length === 2
 delete u.__book.sheets.Plans;
 r = u.__run('load');
 check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 2 && r.data.log.length === 1, [r.data.plans.length, r.data.log.length]);
-check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 7, u.__book.getSheetByName('Settings').data);
+check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 10, u.__book.getSheetByName('Settings').data);
 check('upgrade: the book\'s credit filled in where it was blank (Joel Karsten, page 20)', r.data.settings.credit === 'Joel Karsten\'s Straw Bale Solutions, page 20, its At-a-Glance Conditioning Summary Chart', r.data.settings.credit);
 put('Settings', [['Setting', 'Value'], ['Book credit', 'Joel Karsten\'s Straw Bale Solutions, page 19, its At-a-Glance Conditioning Summary Chart']]);   // as round 6 filled it in
 u.__cache.schema = '';
