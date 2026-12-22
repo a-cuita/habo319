@@ -1,0 +1,250 @@
+// The volunteer check-in's pages in a browser, against the backend in the stand-in (test/signin/gas.js),
+// for S12-P3's round 1: a workshop's registration page (register/), its after survey (survey/), and
+// check-in with email or phone first, on a phone and on the iPad; on the public site (POSTing to
+// config.js's API_URL) and as the backend's dev link serves it (Page.html, through google.script.run).
+// Every press that waits is tried with the server slowed: the whole screen dims and blurs (S0-U40).
+// The clock is Wednesday, Dec 23, 2026, 10:15 AM in Montgomery.
+// Run: node test/signin/page.test.js   (SHOTS=<folder> saves screenshots there)
+const fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const { load } = require('./gas');
+let pass = 0, fail = 0;
+const check = (name, ok, got) => { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + '  → ' + JSON.stringify(got)); } };
+const ROOT = path.join(__dirname, '..', '..'), SITE = 'https://site.test/', API = 'https://api.test/exec';
+const NOW = Date.parse('2026-12-23T16:15:00Z');
+const SHOTS = process.env.SHOTS;
+const g = load({ now: NOW });
+let slowAll = 0;   // ms the stand-in takes to answer, to see the page show it's working
+const calls = [];
+
+// The Sheet: a workshop now, a cleanup now, and a workshop next week.
+g.__post('health');
+const save = ev => g.adminSaveEvent(Object.assign({ start: '10:00', end: '12:00', location: 'Trinity Presbyterian Church' }, ev));
+save({ name: 'Bale Gardening Workshop 1', date: '2026-12-23', description: 'Hands in a bale.' });
+save({ name: 'Litter cleanup', date: '2026-12-23', start: '09:30', end: '11:30' });
+save({ name: 'Bale Gardening Workshop 2', date: '2026-12-30' });
+g.__tab('Events').data.slice(1).forEach(r => { r[5] = 2; });
+const tab = n => g.__tab(n).data.slice(1).filter(r => r.some(v => v !== '' && v != null));
+const codeOf = id => tab('Events').find(r => r[0] === id)[7];
+g.__post('checkIn', { code: codeOf('E002'), firstName: 'Ron', lastName: 'Neighbor', email: 'ron@example.org', phone: '', decisions: {} });
+
+async function open(b, url, { dev = false, width = 390, height = 844 } = {}) {
+  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
+  const answer = async body => {
+    calls.push(JSON.parse(body).action);
+    if (slowAll) await new Promise(r => setTimeout(r, slowAll));
+    return body;
+  };
+  if (dev) {
+    // google.script.run and google.script.url, as Apps Script gives them to a page it serves.
+    await ctx.exposeFunction('__api', async body => g.api(await answer(body)));
+    const q = Object.fromEntries(new URL(url, SITE).searchParams);
+    await ctx.addInitScript(params => {
+      const runner = (ok, no) => ({ withSuccessHandler: f => runner(f, no), withFailureHandler: f => runner(ok, f),
+        api: body => { window.__api(body).then(s => ok && ok(s), e => no && no(e)); } });
+      window.google = { script: { run: runner(null, null), url: { getLocation: cb => setTimeout(() => cb({ parameter: params }), 0) } } };
+    }, q);
+  }
+  const pg = await ctx.newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e)));
+  await pg.clock.install({ time: new Date(NOW) });
+  await pg.route(SITE + '**', rt => {
+    const u = new URL(rt.request().url());
+    if (u.pathname.endsWith('/config.js')) return rt.fulfill({ contentType: 'text/javascript', body: 'window.APP_CONFIG = ' + JSON.stringify({ API_URL: API }) + ';' });
+    let f = path.join(ROOT, u.pathname === '/dev' ? 'backend/Page.html' : u.pathname);
+    if (f.endsWith('/')) f += 'index.html';
+    if (!f.startsWith(ROOT) || !fs.existsSync(f)) return rt.fulfill({ status: 404, body: '' });
+    rt.fulfill({ contentType: f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.jpg') ? 'image/jpeg' : 'text/html', body: fs.readFileSync(f) });
+  });
+  await pg.route(API, async rt => {
+    const body = await answer(rt.request().postData());
+    rt.fulfill({ contentType: 'application/json', body: g.doPost({ postData: { contents: body } }).s });
+  });
+  await pg.goto(dev ? SITE + 'dev' : SITE + url);
+  return { pg, errs, ctx };
+}
+const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
+const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
+// A press that waits, with the server slowed: the whole screen dims and blurs at once, with the words in the middle.
+async function waits(pg, press, words, name) {
+  slowAll = 1200;
+  await press();
+  const on = await pg.waitForSelector('.app-working.on', { timeout: 800 }).then(() => true, () => false);
+  const look = on ? await pg.evaluate(() => {
+    const s = document.querySelector('.app-working'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+    return { full: r.width >= innerWidth - 1 && r.height >= innerHeight - 1, blur: /blur\(3px\)/.test(cs.backdropFilter || cs.webkitBackdropFilter), text: s.textContent };
+  }) : null;
+  check(name + ': the whole screen dims and blurs at once, saying "' + words + '"', on && look.full && look.blur && look.text === words, look);
+  await pg.waitForSelector('.app-working.on', { state: 'detached', timeout: 5000 }).catch(() => pg.waitForFunction(() => !document.querySelector('.app-working.on'), null, { timeout: 5000 }));
+  slowAll = 0;
+}
+
+(async () => {
+  const b = await chromium.launch();
+
+  // ── Registering, on a phone, from the shared link ──
+  {
+    const { pg, errs, ctx } = await open(b, 'register/?w=E001');
+    await pg.waitForSelector('#rg-form');
+    check('register: the workshop\'s name, day and place', await pg.textContent('.reg-card h2') === 'Bale Gardening Workshop 1' &&
+      /Wednesday, December 23 · 10:00 AM – 12:00 PM/.test(await pg.textContent('.reg-card')) && /Trinity/.test(await pg.textContent('.reg-card')), await pg.textContent('.reg-card'));
+    const og = await pg.evaluate(() => [...document.querySelectorAll('meta[property^="og:"]')].map(m => m.getAttribute('property') + '=' + m.content));
+    check('register: the page carries the share card (picture, title) for Facebook', og.includes('og:image=https://a-cuita.github.io/habo319/register/card.jpg') &&
+      og.includes('og:title=Register for a Bale Gardening Workshop'), og);
+    await pg.fill('#rg-first', 'Pat'); await pg.fill('#rg-last', 'Sample'); await pg.fill('#rg-email', 'pat.sample@example.org');
+    await pg.click('#rg-form button[type=submit]');
+    check('register: no ZIP is asked for', /5-digit ZIP/.test(await pg.textContent('#rg-err')), await pg.textContent('#rg-err'));
+    await pg.fill('#rg-zip', '36104');
+    await shot(pg, 'register-form');
+    await waits(pg, () => pg.click('#rg-form button[type=submit]'), 'Registering…', 'Register');
+    await pg.waitForSelector('.done');
+    check('register: "You\'re registered", with the confirmation to come', /You're registered, Pat!/.test(await pg.textContent('.done')) && /confirmation email shortly/.test(await pg.textContent('.done')), await pg.textContent('.done'));
+    check('register: Pat\'s row is in the Sheet', tab('Registrations').some(r => r[4] === 'Pat' && r[8] === '36104' && r[9] === 'Online'), tab('Registrations'));
+    await pg.evaluate(() => { navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+    await pg.click('#rg-copy');
+    check('register: Copy link copies this workshop\'s link', await pg.evaluate(() => window.__copied) === SITE + 'register/?w=E001' && /Link copied/.test(await pg.textContent('#rg-shared')), await pg.evaluate(() => window.__copied));
+    await pg.evaluate(() => { navigator.share = d => { window.__shared = d; return Promise.resolve(); }; });
+    await pg.click('#rg-share');
+    const shared = await pg.evaluate(() => window.__shared);
+    check('register: Share hands the phone\'s share sheet the link itself', shared && shared.url === SITE + 'register/?w=E001' && /Bale Gardening Workshop 1/.test(shared.text), shared);
+    await shot(pg, 'register-done');
+    check('register: fits a phone', await wide(pg) <= 390, await wide(pg));
+    check('register: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const { pg, ctx } = await open(b, 'register/?w=E002');
+    await pg.waitForSelector('.card h2');
+    check('register: a non-workshop link says it isn\'t found', /Workshop not found/.test(await pg.textContent('main')), await pg.textContent('main'));
+    await ctx.close();
+  }
+
+  // ── Check-in on the iPad: email first, "Pat S." to tap ──
+  {
+    const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E001') + '&kiosk=1', { width: 1180, height: 820 });
+    await pg.waitForSelector('#ci-manual-toggle');
+    await pg.click('#ci-manual-toggle');
+    check('iPad: the form starts with one box, email or phone, and no name boxes', await pg.isVisible('#ci-contact') && !(await pg.$('#ci-first')) && await pg.isHidden('#ci-rest'), '');
+    await pg.fill('#ci-contact', 'PAT.SAMPLE@example.org');
+    await waits(pg, () => pg.click('#ci-lookup'), 'Looking you up…', 'Next');
+    await pg.waitForSelector('.who-btn');
+    check('iPad: "Pat S." to tap, and nothing more about Pat', (await pg.$$eval('.who-btn', bs => bs.map(x => x.textContent))).join() === 'Pat S.' && !/Sample|36104/.test(await pg.textContent('#ci-who')), await pg.textContent('#ci-who'));
+    await pg.click('.who-btn');
+    check('iPad: Pat is registered, so no ZIP is asked', /Checking in as Pat S\./.test(await pg.textContent('#ci-who')) && !(await pg.$('#ci-zip')) && await pg.isVisible('#ci-submit'), await pg.textContent('#ci-who'));
+    await shot(pg, 'ipad-chosen');
+    await waits(pg, () => pg.click('#ci-submit'), 'Checking you in…', 'Check in');
+    await pg.waitForSelector('.done');
+    check('iPad: checked in, with the survey coming tomorrow morning', /Welcome, Pat!/.test(await pg.textContent('.done')) && /Tomorrow morning we'll email you a short survey/.test(await pg.textContent('.done')), await pg.textContent('.done'));
+    check('iPad: Pat\'s survey link is made', tab('Survey Links').some(r => r[7] === 'Pat Sample'), tab('Survey Links'));
+    await shot(pg, 'ipad-done');
+    // The next person: a walk-in, new to HABO.
+    await pg.click('#ci-next');
+    await pg.click('#ci-manual-toggle');
+    await pg.fill('#ci-contact', 'deb.walker@example.org');
+    await pg.press('#ci-contact', 'Enter');
+    await pg.waitForSelector('#ci-first');
+    check('iPad: someone new types their name, with the email already in, and a ZIP for the workshop',
+      await pg.inputValue('#ci-email') === 'deb.walker@example.org' && await pg.isVisible('#ci-zip') && await pg.isVisible('#ci-submit'), await pg.inputValue('#ci-email'));
+    await pg.fill('#ci-first', 'Deb'); await pg.fill('#ci-last', 'Walker');
+    await pg.click('#ci-submit');
+    check('iPad: Check in asks for the walk-in\'s ZIP', /5-digit ZIP/.test(await pg.textContent('#ci-err')), await pg.textContent('#ci-err'));
+    await pg.fill('#ci-zip', '36116');
+    await pg.click('#ci-submit');
+    await pg.waitForSelector('.done');
+    check('iPad: the walk-in is registered at the table', tab('Registrations').some(r => r[4] === 'Deb' && r[9] === 'At the table'), tab('Registrations').map(r => r[4] + ' ' + r[9]));
+    check('iPad: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  // ── Check-in on a phone at the cleanup: Ron, who's been before ──
+  {
+    const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E002'));
+    await pg.waitForSelector('#ci-contact');
+    await pg.fill('#ci-contact', 'ron@example.org');
+    await pg.click('#ci-lookup');
+    await pg.waitForSelector('.who-btn');
+    await pg.click('#ci-change');
+    check('phone: "Use a different email or phone" goes back to the box', await pg.isVisible('#ci-contact') && await pg.inputValue('#ci-contact') === 'ron@example.org', '');
+    await pg.click('#ci-lookup');
+    await pg.waitForSelector('.who-btn');
+    await pg.click('#ci-none');
+    check('phone: "Not me" gives the name boxes, with the email in', await pg.inputValue('#ci-email') === 'ron@example.org' && !(await pg.$('#ci-zip')), '');
+    await pg.reload();
+    await pg.waitForSelector('#ci-contact');
+    await pg.fill('#ci-contact', 'ron@example.org');
+    await pg.click('#ci-lookup');
+    await pg.waitForSelector('.who-btn');
+    await pg.click('.who-btn');
+    await pg.click('#ci-submit');
+    await pg.waitForSelector('.done');
+    check('phone: Ron, already checked in, and no survey line at a cleanup', /already checked in, Ron/.test(await pg.textContent('.done')) && !/survey/.test(await pg.textContent('.done')), await pg.textContent('.done'));
+    check('phone: fits a phone', await wide(pg) <= 390, await wide(pg));
+    check('phone: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  // ── The after survey, from the email's link ──
+  const patLink = tab('Survey Links').find(r => r[7] === 'Pat Sample')[0];
+  {
+    const { pg, errs, ctx } = await open(b, 'survey/?s=' + patLink);
+    await pg.waitForSelector('#sv-send');
+    check('survey: thanks Pat, and six questions', /Thanks for coming, Pat!/.test(await pg.textContent('main')) && (await pg.$$('.q-card')).length === 6, '');
+    await pg.click('#sv-send');
+    check('survey: a needed answer left out is asked for', /Please answer: How much did the workshop add/.test(await pg.textContent('#sv-err')), await pg.textContent('#sv-err'));
+    await pg.click('.q-card[data-q="A1"] [data-v="4"]');
+    await pg.click('.q-card[data-q="A2"] [data-v="5"]');
+    await pg.click('.q-card[data-q="A3"] [data-v="5"]');
+    await pg.click('.q-card[data-q="A4"] [data-v="Yes"]');
+    await pg.fill('#q-A5', 'Start two bales');
+    check('survey: a picked number shows as picked', await pg.getAttribute('.q-card[data-q="A1"] [data-v="4"]', 'aria-pressed') === 'true', '');
+    await shot(pg, 'survey-form');
+    await waits(pg, () => pg.click('#sv-send'), 'Sending…', 'Send');
+    await pg.waitForSelector('.congrats');
+    const href = await pg.getAttribute('#sv-bale', 'href');
+    check('survey: the green congratulations, and Open the Bale Class with the survey\'s link', /You're a Bale Class gardener, Pat!/.test(await pg.textContent('.congrats')) && href.endsWith('?pass=' + patLink), href);
+    check('survey: it\'s green', await pg.evaluate(() => /22, 163, 74|74, 222, 128/.test(getComputedStyle(document.querySelector('.congrats')).backgroundImage)), '');
+    check('survey: the answers are in the Sheet', tab('Survey Answers').filter(r => r[6] === 'Pat Sample').length === 5, tab('Survey Answers').length);
+    await pg.waitForTimeout(900);   // its fade-in
+    await shot(pg, 'survey-congrats');
+    check('survey: fits a phone', await wide(pg) <= 390, await wide(pg));
+    check('survey: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const { pg, ctx } = await open(b, 'survey/?s=' + patLink);
+    await pg.waitForSelector('.congrats');
+    check('survey: opening it again goes straight to the Bale Class link', /already sent your answers/.test(await pg.textContent('.congrats')), '');
+    await ctx.close();
+  }
+
+  // ── The dev link: the same pages through google.script.run ──
+  {
+    const { pg, errs, ctx } = await open(b, '?w=E003', { dev: true });
+    await pg.waitForSelector('#rg-form');
+    check('dev link: ?w= opens the registration', await pg.textContent('.reg-card h2') === 'Bale Gardening Workshop 2', '');
+    await pg.fill('#rg-first', 'Lee'); await pg.fill('#rg-last', 'Tester'); await pg.fill('#rg-phone', '334 555 0199'); await pg.fill('#rg-zip', '36106');
+    await waits(pg, () => pg.click('#rg-form button[type=submit]'), 'Registering…', 'dev link: Register');
+    await pg.waitForSelector('.done');
+    check('dev link: registered through google.script.run, and no email line for a phone', /You're registered, Lee!/.test(await pg.textContent('.done')) && !/confirmation email/.test(await pg.textContent('.done')), '');
+    check('dev link: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E002') + '&kiosk=1', { dev: true, width: 1180, height: 820 });
+    await pg.waitForSelector('#ci-banner .bv');
+    // Turn to the workshop's card.
+    let qr = false;
+    for (let i = 0; i < 6 && !qr; i++) {
+      qr = !!(await pg.$('#ci-banner .bn-reg-qr svg'));
+      if (!qr) await pg.clock.runFor(8000);
+    }
+    check('dev link iPad: the workshop\'s card shows a QR code to register', qr, await pg.textContent('#ci-banner'));
+    await shot(pg, 'ipad-workshop-card');
+    check('dev link iPad: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  await b.close();
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

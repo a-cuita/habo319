@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Workshop survey</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>">
+<link rel="stylesheet" href="../assets/app.css?v=14">
+</head>
+<body>
+
+<header class="brand">
+  <h1><span aria-hidden="true">🌱</span> Workshop Survey</h1>
+</header>
+
+<main>
+  <!-- A workshop's after survey (S12-P3): survey/?s=LINK, from the thank-you email. -->
+  <div id="after-survey"></div>
+</main>
+
+<script src="../config.js?v=9"></script>
+<script src="../assets/app.js?v=10"></script>
+<script src="../assets/survey.js?v=1"></script>
+<script>App.params(function (p) { AfterSurvey.start(p); });</script>
+</body>
+</html>

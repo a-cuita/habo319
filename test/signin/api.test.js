@@ -1,0 +1,138 @@
+// The volunteer check-in's backend (backend/) in the stand-in (test/signin/gas.js), for S12-P3's
+// round 1: workshops (an event whose name says Workshop), registering, email-or-phone first at
+// check-in, a workshop's registration tied to its check-in, the after survey, and the workshop's
+// card on the iPad. The clock is Wednesday, Dec 23, 2026, 10:15 AM in Montgomery.
+// Run: node test/signin/api.test.js
+const { load } = require('./gas');
+let pass = 0, fail = 0;
+const check = (name, ok, got) => { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + '  → ' + JSON.stringify(got)); } };
+const NOW = Date.parse('2026-12-23T16:15:00Z');
+const g = load({ now: NOW });
+const tab = n => g.__tab(n);
+const rows = n => tab(n).data.slice(1).filter(r => r.some(v => v !== '' && v != null));
+const col = (n, name) => tab(n).data[0].indexOf(name);
+const cell = (n, r, name) => r[col(n, name)];
+const err = res => res.success ? '' : res.error;
+
+// The Sheet set up, as the health check does.
+check('health sets up the Sheet', g.__post('health').success, g.__errors);
+['Registrations', 'Survey Questions', 'Survey Links', 'Survey Answers'].forEach(n => check('tab ' + n + ' made', !!tab(n), Object.keys(g.__book.sheets)));
+check('the after survey\'s draft questions are there, six of them', rows('Survey Questions').length === 6 && rows('Survey Questions').every(r => r[0] === 'After'), rows('Survey Questions').map(r => r[1]));
+check('Banner Cards has an Event ID column', tab('Banner Cards').data[0][11] === 'Event ID', tab('Banner Cards').data[0]);
+check('Settings has the Bale Class link', rows('Settings').some(r => r[0] === 'Bale Class link' && /script\.google\.com\/macros\/s\/.+\/dev$/.test(r[1])), rows('Settings').map(r => r[0]));
+
+// Events, as the admin modal saves them.
+const save = ev => g.adminSaveEvent(Object.assign({ start: '10:00', end: '12:00', location: 'Trinity Presbyterian Church' }, ev));
+const saved1 = save({ name: 'Bale Gardening Workshop 1', date: '2026-12-23', description: 'Hands in a bale.' });
+check('a workshop is saved', saved1.savedId === 'E001', saved1.savedId);
+save({ name: 'Litter cleanup', date: '2026-12-23', start: '09:30', end: '11:30' });
+save({ name: 'Bale Gardening Workshop 2', date: '2026-12-30' });
+// Hours is a formula in the Sheet; the stand-in doesn't work formulas, so they're typed in.
+rows('Events').forEach((r, i) => { tab('Events').data[i + 1][5] = 2; });
+const cards = rows('Banner Cards');
+check('the workshop gets its own card, Active, tied to it', cards.length === 2 && cards[0][11] === 'E001' && cards[0][3] === true && cards[0][1] === 'Bale Gardening Workshop 1', cards.map(r => [r[0], r[1], r[3], r[11]]));
+check('its card says when, where, and to scan to register', /Wednesday, December 23, 10 AM to 12 PM/.test(cards[0][2]) && /Trinity/.test(cards[0][2]) && /Scan to register/.test(cards[0][2]), cards[0][2]);
+check('the cleanup gets no card', !cards.some(r => r[11] === 'E002'), cards.map(r => r[11]));
+save({ id: 'E001', name: 'Bale Gardening Workshop 1', date: '2026-12-23', description: 'Hands in a bale.' });
+check('saving a workshop again makes no second card', rows('Banner Cards').filter(r => r[11] === 'E001').length === 1, rows('Banner Cards').map(r => r[11]));
+const codeOf = id => rows('Events').find(r => r[0] === id)[7];
+
+// Registering.
+const info = g.__post('workshopInfo', { w: 'e001' });
+check('workshopInfo: the workshop, open to register (any case in the link)', info.success && info.data.name === 'Bale Gardening Workshop 1' && info.data.open === true && info.data.location === 'Trinity Presbyterian Church', info);
+check('workshopInfo: a non-workshop isn\'t found', /couldn't find that workshop/.test(err(g.__post('workshopInfo', { w: 'E002' }))), g.__post('workshopInfo', { w: 'E002' }));
+const pat = { w: 'E001', firstName: 'Pat', lastName: 'Sample', email: 'Pat.Sample@example.org', phone: '', zip: '36104' };
+check('register: a ZIP is needed', /5-digit ZIP/.test(err(g.__post('register', Object.assign({}, pat, { zip: '361' })))), '');
+const r1 = g.__post('register', pat);
+check('register: Pat is registered', r1.success && r1.data.already === false && r1.data.first === 'Pat' && r1.data.emailed === true, r1);
+const reg1 = rows('Registrations')[0];
+check('register: the row has the event, name, email (lowercase), ZIP, and Online', reg1[0] === 'R001' && reg1[2] === 'E001' && reg1[4] === 'Pat' && reg1[6] === 'pat.sample@example.org' && reg1[8] === '36104' && reg1[9] === 'Online', reg1);
+check('register: again is harmless', g.__post('register', pat).data.already === true && rows('Registrations').length === 1, rows('Registrations').length);
+check('register: a family member on the same email is their own registration',
+  g.__post('register', Object.assign({}, pat, { firstName: 'Jo', zip: '36104-1234' })).data.already === false && rows('Registrations')[1][8] === '36104', rows('Registrations').map(r => r[4] + ' ' + r[8]));
+check('register: through google.script.run too', g.__run('register', Object.assign({}, pat, { firstName: 'Lee', w: 'E003' })).success, '');
+g.__cache['registrations:E003'] = '100';
+check('register: a flood of registrations is turned away', /a lot of registrations/.test(err(g.__post('register', Object.assign({}, pat, { firstName: 'Max', w: 'E003' })))), '');
+
+// Email or phone first, at check-in.
+const look = (code, contact) => g.__post('checkinLookup', { code, contact });
+check('lookup: an email that isn\'t complete is refused', /incomplete/.test(err(look(codeOf('E001'), 'pat@'))), '');
+const found = look(codeOf('E001'), 'PAT.SAMPLE@example.org');
+check('lookup: Pat and Jo, by first name and initial, with their registrations', found.success && found.data.workshop === true &&
+  JSON.stringify(found.data.matches) === JSON.stringify([{ ref: 'R:R001', label: 'Pat S.', registered: true }, { ref: 'R:R002', label: 'Jo S.', registered: true }]), found);
+check('lookup: nothing more about them than that', !/Sample|36104|example/.test(JSON.stringify(found.data)), found.data);
+check('lookup: an email no one has gives no one', look(codeOf('E001'), 'new.person@example.org').data.matches.length === 0, '');
+check('lookup: an event not open for check-in can\'t be looked in', /isn't open yet/.test(err(look(codeOf('E003'), 'pat.sample@example.org'))), '');
+
+// Pat taps "Pat S." and checks in.
+const pin = (code, extra) => g.__post('checkIn', Object.assign({ code, method: 'kiosk', decisions: {} }, extra));
+check('check-in: a reference with someone else\'s email is refused', /type your email or phone again/.test(err(pin(codeOf('E001'), { ref: 'R:R001', contact: 'other@example.org' }))), '');
+const c1 = pin(codeOf('E001'), { ref: 'R:R001', contact: 'pat.sample@example.org' });
+check('check-in: Pat, by tapping', c1.success && c1.data.firstName === 'Pat' && c1.data.already === false && c1.data.workshop === true && c1.data.emailed === true, c1);
+const ci1 = rows('Check-ins')[0];
+check('check-in: the row has Pat\'s name and email from the registration', ci1[0] === 'C001' && ci1[2] === 'E001' && ci1[5] === 'Pat Sample' && ci1[6] === 'pat.sample@example.org', ci1);
+check('check-in: Pat\'s registration is tied to the check-in', rows('Registrations')[0][10] === 'V001' && rows('Registrations')[0][11] === 'C001', rows('Registrations')[0]);
+const link1 = rows('Survey Links')[0];
+check('check-in: Pat gets an after survey link', /^[0-9a-f]{32}$/.test(link1[0]) && link1[2] === 'After' && link1[3] === 'E001' && link1[5] === 'C001' && link1[7] === 'Pat Sample' && link1[8] === 'pat.sample@example.org' && link1[9] === '', link1);
+check('check-in: again makes no second link', pin(codeOf('E001'), { ref: 'R:R001', contact: 'pat.sample@example.org' }).data.already === true && rows('Survey Links').length === 1, rows('Survey Links').length);
+
+// A walk-in at the workshop, who types their name.
+const walk = { firstName: 'Deb', lastName: 'Walker', email: 'deb.walker@example.org', phone: '' };
+check('walk-in: a ZIP is needed to register at the table', /5-digit ZIP/.test(err(pin(codeOf('E001'), walk))) && rows('Check-ins').length === 1, rows('Check-ins').length);
+const c2 = pin(codeOf('E001'), Object.assign({ zip: '36116' }, walk));
+const reg3 = rows('Registrations').find(r => r[4] === 'Deb');
+check('walk-in: checked in, and registered at the table with the check-in', c2.success && reg3 && reg3[9] === 'At the table' && reg3[8] === '36116' && reg3[11] === 'C002', reg3);
+check('walk-in: gets their after survey link too', rows('Survey Links').length === 2 && rows('Survey Links')[1][5] === 'C002', rows('Survey Links').length);
+
+// A returning volunteer at the cleanup: found by phone, not a workshop.
+pin(codeOf('E002'), { firstName: 'Ron', lastName: 'Neighbor', email: '', phone: '334-555-0101' });
+const ron = look(codeOf('E002'), '(334) 555-0101');
+check('lookup: a volunteer who\'s been before, by phone', JSON.stringify(ron.data) === JSON.stringify({ matches: [{ ref: 'V:V003', label: 'Ron N.', registered: false }], workshop: false }), ron.data);
+check('check-in: Ron by tapping, at the cleanup', pin(codeOf('E002'), { ref: 'V:V003', contact: '3345550101' }).data.already === true, '');
+check('the cleanup makes no registration or survey link', rows('Registrations').every(r => r[2] !== 'E002') && rows('Survey Links').every(r => r[3] !== 'E002'), '');
+
+// Ron at the workshop: found as a volunteer, not registered, so he gives a ZIP.
+const ronW = look(codeOf('E001'), '334 555 0101');
+check('lookup at the workshop: Ron, not registered', ronW.data.matches.length === 1 && ronW.data.matches[0].registered === false, ronW.data);
+check('check-in: Ron by tapping needs a ZIP at the workshop', /5-digit ZIP/.test(err(pin(codeOf('E001'), { ref: 'V:V003', contact: '3345550101' }))), '');
+check('check-in: Ron with a ZIP is registered at the table', pin(codeOf('E001'), { ref: 'V:V003', contact: '3345550101', zip: '36105' }).success &&
+  rows('Registrations').some(r => r[4] === 'Ron' && r[9] === 'At the table' && r[2] === 'E001'), rows('Registrations').map(r => r[4] + ' ' + r[2] + ' ' + r[9]));
+
+// The after survey.
+check('survey: a link that isn\'t one is refused', /doesn't work/.test(err(g.__post('surveyLoad', { s: 'nope' }))), '');
+const sl = g.__post('surveyLoad', { s: link1[0] });
+check('survey: Pat\'s, with six questions, not yet answered', sl.success && sl.data.first === 'Pat' && sl.data.eventName === 'Bale Gardening Workshop 1' && sl.data.questions.length === 6 && sl.data.answered === false, sl);
+const qs = sl.data.questions;
+check('survey: a scale with its two ends, a choice, and written ones', qs[0].kind === 'scale' && qs[0].low === 'Nothing new' && qs[0].high === 'A lot' && qs[3].kind === 'choice' &&
+  JSON.stringify(qs[3].choices) === '["Yes","Maybe","No"]' && qs[4].kind === 'written' && qs[4].required === false && qs[0].required === true, qs.map(q => q.id + ' ' + q.kind));
+check('survey: a needed answer left out is asked for', /Please answer/.test(err(g.__post('surveySave', { s: link1[0], answers: { A1: '4' } }))), '');
+check('survey: a 6 on a 1-to-5 scale is refused', /1 to 5/.test(err(g.__post('surveySave', { s: link1[0], answers: { A1: '6', A2: '4', A3: '5', A4: 'Yes' } }))), '');
+const ss = g.__post('surveySave', { s: link1[0], answers: { A1: '4', A2: '5', A3: '5', A4: 'Yes', A5: 'Start two bales', A6: '' } });
+check('survey: sent, and the Bale Class link carries the survey link', ss.success && ss.data.already === false && ss.data.bale.endsWith('/dev?pass=' + link1[0]), ss);
+const ans = rows('Survey Answers');
+check('survey: one row per answer given, with the question as asked', ans.length === 5 && ans[0][1] === 'After' && ans[0][4] === 'C001' && ans[0][7] === 'A1' && ans[0][9] === 4 && ans[4][9] === 'Start two bales', ans.map(r => r[7] + '=' + r[9]));
+check('survey: its link is marked Answered', rows('Survey Links')[0][9] instanceof Date, rows('Survey Links')[0][9]);
+check('survey: sending again says it\'s done, and adds nothing', g.__post('surveySave', { s: link1[0], answers: { A1: '1', A2: '1', A3: '1', A4: 'No' } }).data.already === true && rows('Survey Answers').length === 5, rows('Survey Answers').length);
+check('survey: loading it again says it\'s answered, with the Bale Class link', g.__post('surveyLoad', { s: link1[0] }).data.answered === true && /pass=/.test(g.__post('surveyLoad', { s: link1[0] }).data.bale), '');
+
+// The iPad: the workshop's card with its registration link, until the workshop is over.
+const ipad = g.__post('getEvent', { code: codeOf('E002'), kiosk: true });
+const wc = ipad.data.banner.cards.find(c => c.title === 'Bale Gardening Workshop 1');
+check('iPad: the workshop\'s card, with its registration link', wc && wc.register === 'https://a-cuita.github.io/habo319/register/?w=E001', ipad.data.banner.cards);
+check('getEvent says whether it\'s a workshop', g.__post('getEvent', { code: codeOf('E001') }).data.workshop === true && ipad.data.workshop === false, '');
+g.__clock(Date.parse('2026-12-23T20:00:00Z'));   // 2 PM: the workshop's check-in has closed
+g.__cache['schema-ok:' + g.schemaFingerprint_()] = '1';
+const later = g.__post('getEvent', { code: codeOf('E003'), kiosk: true });
+check('iPad: once the workshop is over, its card is left out; the next workshop\'s stays', !later.data.banner.cards.some(c => c.title === 'Bale Gardening Workshop 1') &&
+  later.data.banner.cards.some(c => c.title === 'Bale Gardening Workshop 2'), later.data.banner.cards.map(c => c.title));
+check('register: a workshop that\'s over isn\'t taking registrations', /is over/.test(err(g.__post('register', Object.assign({}, pat, { firstName: 'Kim' })))), '');
+check('workshopInfo: over, so not open', g.__post('workshopInfo', { w: 'E001' }).data.open === false, '');
+
+// The dev link serves the page.
+const pageOut = g.doGet({ parameter: {} });
+check('doGet: the dev link serves the site', /Generated by tools\/build-signin-page\.py/.test(pageOut.html) && pageOut.title === 'Volunteer Check-in', pageOut.title);
+check('doGet: ?health=1 is still the health check', JSON.parse(g.doGet({ parameter: { health: '1' } }).s).data.service === 'Volunteer Check-in', '');
+check('no errors logged but the refusals', g.__errors.every(e => /ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of/.test(e)), g.__errors.filter(e => !/ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of/.test(e)));
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

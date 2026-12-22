@@ -63,6 +63,8 @@ function getEvent_(req) {
     hosts: ev.hostsOnConfirmation ? hosts : [],
     kioskHosts: kiosk && ev.hostsInBanner ? hosts : [],
     qrOnIpad: ev.qrOnIpad,
+    // A workshop's check-in asks a walk-in's ZIP, to register them at the table (Workshop.js).
+    workshop: isWorkshop_(ev),
     banner: kiosk ? eventBanner_() : null
   };
 }
@@ -76,7 +78,11 @@ function checkIn_(req) {
   var status = checkinWindow_(ev).status;
   if (status !== 'open') throw new Error(CLOSED_MESSAGES[status]);
 
-  var v = validateVolunteer_(req);
+  // Someone tapped as "Pat S." after typing their email or phone sends that
+  // reference (Workshop.js); anyone else types their name.
+  var v = req && req.ref ? volunteerFromRef_(req.ref, req.contact, ev) : validateVolunteer_(req);
+  // At a workshop: their registration, or the ZIP to register them at the table.
+  var workshop = workshopCheckinPrep_(ev, v, req || {});
   var waivers = eventWaivers_(ev);
   var decisions = (req && req.decisions) || {};
   waivers.forEach(function (w) {
@@ -103,9 +109,16 @@ function checkIn_(req) {
       // Returning: they have a check-in other than this one.
       returning: mine.length - (already ? 1 : 0) > 0,
       eventCount: mine.length + (already ? 0 : 1),
-      totalHours: totalHours_(mine, events) + (already ? 0 : hoursNumber_(ev.hours))
+      totalHours: totalHours_(mine, events) + (already ? 0 : hoursNumber_(ev.hours)),
+      // A workshop's after survey is emailed the next morning to an email given.
+      workshop: !!workshop,
+      emailed: !!v.email
     };
     if (already) {
+      if (workshop) {
+        var earlier = mine.filter(function (r) { return r[CHECKIN_COL.eventId - 1] === ev.id; })[0];
+        workshopCheckinDone_(ev, v, workshop, vol.id, earlier[CHECKIN_COL.id - 1]);
+      }
       result.already = true;
       return result;
     }
@@ -124,6 +137,7 @@ function checkIn_(req) {
           decisions[w.id] === 'agree' ? 'Agreed' : 'Declined', safeCell_(signedName), signatureUrl];
       }));
     }
+    if (workshop) workshopCheckinDone_(ev, v, workshop, vol.id, checkinId);
     result.already = false;
     return result;
   });

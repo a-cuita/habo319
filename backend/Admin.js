@@ -104,6 +104,8 @@ function adminSaveEvent(input) {
     sheet.getRange(row, EVENT_COL.updated).setValue(now);
     return ev.id;
   });
+  // A workshop gets its own card in Banner Cards, made once (Workshop.js).
+  ensureWorkshopCard_(savedId);
   var result = adminLoad();
   result.savedId = savedId;
   return result;

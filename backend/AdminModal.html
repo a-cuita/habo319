@@ -436,6 +436,15 @@
         <a class="btn" id="kiosk-link" target="_blank" rel="noopener">Open iPad screen</a>
       </div>
       <p class="muted">Open this link on the event iPad: it shows this QR code big, with a sign-in form beside it (or just the sign-in form, if the event's iPad QR code is turned off).</p>
+      <!-- A workshop (its name says Workshop): its registration link, to share anywhere (S12-P3). -->
+      <div id="reg-row" hidden>
+        <div class="link-row" style="margin-top: 6px">
+          <input id="reg-url" readonly aria-label="Registration link">
+          <button class="btn" type="button" id="reg-copy">Copy link</button>
+          <a class="btn" id="reg-link" target="_blank" rel="noopener">Open</a>
+        </div>
+        <p class="muted">This is a workshop: people register at this link before the day. Share it anywhere, social media too. Its card is in Banner Cards, rotating on every event's iPad until you untick it.</p>
+      </div>
     </div>
 
     <!-- Waivers: how a waiver appears at check-in -->
@@ -897,7 +906,16 @@
       $('open-link').removeAttribute('href');
       $('kiosk-url').value = '';
       $('kiosk-link').removeAttribute('href');
+      $('reg-row').hidden = true;
       return;
+    }
+    var workshop = /\bworkshops?\b/i.test(ev.name);
+    $('reg-row').hidden = !workshop;
+    if (workshop) {
+      var reg = new URL('register/', state.publicUrl.replace(/\/?$/, '/'));
+      reg.searchParams.set('w', ev.id);
+      $('reg-url').value = reg.toString();
+      $('reg-link').href = reg.toString();
     }
     $('kiosk-url').value = checkinUrl(ev, { kiosk: true });
     $('kiosk-link').href = $('kiosk-url').value;
@@ -927,6 +945,14 @@
   });
   $('qr-url').addEventListener('focus', function () { this.select(); });
   $('kiosk-url').addEventListener('focus', function () { this.select(); });
+  $('reg-url').addEventListener('focus', function () { this.select(); });
+  $('reg-copy').addEventListener('click', function () {
+    var input = $('reg-url'), btn = this;
+    if (!input.value) return;
+    var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy link'; }, 1500); };
+    var fallback = function () { input.select(); try { document.execCommand('copy'); done(); } catch (e) {} };
+    if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, fallback); else fallback();
+  });
   $('copy-btn').addEventListener('click', function () {
     var input = $('qr-url'), btn = this;
     if (!input.value) return;

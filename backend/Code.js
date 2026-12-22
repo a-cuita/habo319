@@ -61,11 +61,45 @@ var TABS = {
   // Cards that rotate in the event iPad's banner. Title and Text hold
   // formatted text from the admin modal (simple HTML), or plain text typed
   // in by hand. Columns are listed in CARD_COL (Banner.js).
+  // Event ID: a workshop's own card (Workshop.js), which the iPad leaves out
+  // once that workshop is over.
   cards: {
     name: 'Banner Cards',
-    header: ['Card ID', 'Title', 'Text', 'Active', 'Updated', 'Layout', 'Image', 'Text position', 'Background', 'Video', 'Video seconds'],
-    widths: [80, 240, 520, 70, 150, 120, 280, 100, 100, 280, 100],
+    header: ['Card ID', 'Title', 'Text', 'Active', 'Updated', 'Layout', 'Image', 'Text position', 'Background', 'Video', 'Video seconds',
+      'Event ID'],
+    widths: [80, 240, 520, 70, 150, 120, 280, 100, 100, 280, 100, 80],
     formats: { 5: 'yyyy-mm-dd h:mm', 9: '@' }
+  },
+  // Workshops (Workshop.js): one row per person registered for a workshop,
+  // online or at the table on the day, tied to their check-in once they come.
+  registrations: {
+    name: 'Registrations',
+    header: ['Registration ID', 'Registered', 'Event ID', 'Event', 'First name', 'Last name', 'Email', 'Phone', 'ZIP', 'How',
+      'Volunteer ID', 'Check-in ID'],
+    widths: [110, 150, 80, 220, 130, 130, 220, 130, 70, 100, 100, 100],
+    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: '@' }
+  },
+  // A survey's questions, one row each, in the order they're asked. Kind is
+  // Scale 1 to 5 (its two ends in Choices), Choice, or Written.
+  surveyQuestions: {
+    name: 'Survey Questions',
+    header: ['Survey', 'Question ID', 'Question', 'Kind', 'Choices (separate with |)', 'Required'],
+    widths: [90, 100, 520, 110, 300, 80]
+  },
+  // Each person's link to a survey: HABO Invoicing puts it in their email.
+  // Answered is filled in when they send it.
+  surveyLinks: {
+    name: 'Survey Links',
+    header: ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'],
+    widths: [260, 150, 80, 80, 220, 100, 100, 180, 220, 150],
+    formats: { 1: '@', 2: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm' }
+  },
+  // Every answer, one row each, so they can be counted and compared (Task 4).
+  surveyAnswers: {
+    name: 'Survey Answers',
+    header: ['Answered', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Question ID', 'Question', 'Answer'],
+    widths: [150, 80, 80, 220, 100, 100, 180, 100, 420, 300],
+    formats: { 1: 'yyyy-mm-dd h:mm' }
   },
   // Head counts that staff record on site, beside the system's count.
   headcounts: {
@@ -180,14 +214,48 @@ function actions_() {
     staffHeadcount: staffHeadcount_,
     staffRecordCount: staffRecordCount_,
     adminPage: adminPage_,
-    admin: adminCall_
+    admin: adminCall_,
+    workshopInfo: workshopInfo_,
+    register: register_,
+    checkinLookup: checkinLookup_,
+    surveyLoad: surveyLoad_,
+    surveySave: surveySave_
   };
 }
 
-// Opening the web app URL in a browser runs the health check, which confirms
-// the deployment is live and sets up the Sheet's tabs if they're missing.
-function doGet() {
-  return respond_(health_);
+// The web app's own link opens the site itself (Page.html, built by
+// tools/build-signin-page.py), so changes can be tried on its dev link before
+// the site is published; it calls api() through google.script.run. ?health=1
+// runs the health check, which confirms the deployment is live and sets up
+// the Sheet's tabs if they're missing.
+function doGet(e) {
+  if (e && e.parameter && e.parameter.health) return respond_(health_);
+  ensureSchema_();
+  return HtmlService.createHtmlOutputFromFile('Page')
+    .setTitle('Volunteer Check-in')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// The same actions as doPost, for the page when it's served here, through
+// google.script.run, which hands back a string.
+function api(body) {
+  var req;
+  try {
+    req = JSON.parse(String(body || ''));
+  } catch (err) {
+    return JSON.stringify({ success: false, error: 'Request body must be JSON' });
+  }
+  var actions = actions_();
+  var action = req && req.action;
+  if (!Object.prototype.hasOwnProperty.call(actions, action)) {
+    return JSON.stringify({ success: false, error: 'Unknown action: ' + action });
+  }
+  try {
+    return JSON.stringify({ success: true, data: actions[action](req) });
+  } catch (err) {
+    console.error(err);
+    return JSON.stringify({ success: false, error: err.message || String(err) });
+  }
 }
 
 function doPost(e) {
@@ -316,6 +384,12 @@ function ensureSchema_(force) {
     ensureTab_(ss, TABS.cards);
     ensureTab_(ss, TABS.headcounts);
     ensureTab_(ss, TABS.staffLog);
+    ensureTab_(ss, TABS.registrations);
+    ensureTab_(ss, TABS.surveyQuestions, function (sheet) {
+      sheet.getRange(2, 1, SEED_SURVEY.length, SEED_SURVEY[0].length).setValues(SEED_SURVEY).setWrap(true);
+    });
+    ensureTab_(ss, TABS.surveyLinks);
+    ensureTab_(ss, TABS.surveyAnswers);
     Object.keys(TABS).forEach(function (k) { ensureColumns_(ss, TABS[k]); });
     var missing = missingSettings_(ss);
     if (missing.length) {
@@ -350,7 +424,8 @@ function missingSettings_(ss) {
     [SETTING_BANNER_IMAGES_FOLDER, ''],
     [SETTING_OPENS_BEFORE, '60'],
     [SETTING_CLOSES_AFTER, '60'],
-    [SETTING_BANNER_SECONDS, '8']
+    [SETTING_BANNER_SECONDS, '8'],
+    [SETTING_BALE_LINK, DEFAULT_BALE_LINK]
   ].filter(function (s) { return have.indexOf(s[0]) === -1; });
 }
 

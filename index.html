@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volunteer Check-in</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>">
-<link rel="stylesheet" href="assets/app.css?v=13">
+<link rel="stylesheet" href="assets/app.css?v=14">
 <link rel="stylesheet" href="assets/banner.css?v=10">
 </head>
 <body>
@@ -54,19 +54,32 @@
 
   <!-- Event check-in (phone or iPad), drawn by assets/checkin.js. -->
   <div id="checkin" hidden></div>
+
+  <!-- A workshop's registration (?w=) and its after survey (?s=), S12-P3: their own pages are register/ and
+       survey/; they open here too, so the backend's dev link, which serves this page, can try them. -->
+  <div id="register" hidden></div>
+  <div id="after-survey" hidden></div>
 </main>
 
 <!-- ?v= makes browsers fetch these again after each update; bump it when they change. -->
 <script src="config.js?v=9"></script>
-<script src="assets/app.js?v=9"></script>
+<script src="assets/app.js?v=10"></script>
 <script src="assets/preview.js?v=9"></script>
 <script src="assets/banner.js?v=10"></script>
-<script src="assets/checkin.js?v=15"></script>
+<script src="assets/checkin.js?v=16"></script>
+<script src="assets/register.js?v=1"></script>
+<script src="assets/survey.js?v=1"></script>
 <script>
   // The home page is the check-in for whichever event is open right now;
   // ?e=CODE is one event's check-in (add &kiosk=1 for the event iPad).
+  // ?w=EVENT ID is a workshop's registration, and ?s=LINK its after survey.
   // ?questions is the old preview questions, behind the preview access code.
-  if (new URLSearchParams(location.search).has('questions')) Preview.start(); else CheckIn.start();
+  App.params(function (p) {
+    if (p.has('w')) Register.start(p);
+    else if (p.has('s')) AfterSurvey.start(p);
+    else if (p.has('questions')) Preview.start();
+    else CheckIn.start(p);
+  });
 </script>
 </body>
 </html>

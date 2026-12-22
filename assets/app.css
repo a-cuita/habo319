@@ -151,3 +151,42 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .st-saved { margin-top: 8px; font-weight: 700; color: var(--accent); }
 .st-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--surface-2); }
 .st-row:last-child { border-bottom: none; }
+
+/* ── While a press waits on the server (S0-U40): the whole screen dims and blurs, as the litter page's does ── */
+.app-working { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.app-working.on { display: flex; }
+.app-working-box { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--radius); padding: 18px 26px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); font-weight: 700; font-size: 1.05rem; max-width: calc(100vw - 48px); }
+.app-spinner { width: 22px; height: 22px; flex: none; border: 3px solid var(--accent-dim); border-top-color: var(--accent); border-radius: 50%; animation: app-spin 0.8s linear infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
+
+/* ── Check-in: email or phone first, then "Pat S." to tap (S12-P3) ── */
+.who-list { display: grid; gap: 8px; margin: 10px 0 4px; }
+.who-btn { font-size: 1.1rem; }
+.who-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-dim); font-weight: 700; margin-bottom: 10px; }
+.done-next { margin-top: 10px; font-size: 0.95rem; }
+
+/* ── Workshop registration and the after survey (S12-P3) ── */
+.reg-card h2 { font-size: 1.3rem; }
+.share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.share-row .btn + .btn { margin-top: 0; }
+.q-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 10px; }
+.q-req { color: var(--danger); }
+.scale-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.scale-btn { padding: 12px 0; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+.scale-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.scale-ends { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-dim); margin-top: 6px; }
+.congrats { position: relative; overflow: hidden; text-align: center; padding: 34px 20px 28px; color: #fff; border: none;
+  background: radial-gradient(circle at 30% 20%, #4ade80 0%, #16a34a 45%, #14532d 100%); animation: congrats-in 0.6s ease-out both; }
+.congrats h2 { font-size: 1.7rem; margin: 10px 0 6px; color: #fff; }
+.congrats p { color: #dcfce7; }
+.congrats-mark { font-size: 3.4rem; line-height: 1; animation: congrats-pop 1.2s ease-in-out infinite alternate; }
+.congrats .btn { text-decoration: none; margin-top: 18px; background: #fde047; color: #14532d; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.congrats-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fde047; opacity: 0; animation: congrats-spark 1.8s ease-out infinite; }
+@keyframes congrats-in { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes congrats-pop { from { transform: scale(1) rotate(-6deg); } to { transform: scale(1.15) rotate(6deg); } }
+@keyframes congrats-spark { 0% { opacity: 0; transform: translateY(0) scale(0.4); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-70px) scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .congrats, .congrats-mark, .congrats-spark { animation: none; } .congrats-spark { display: none; } }
+
+/* The iPad's workshop card: its QR code to register. */
+.bn-reg-qr { display: flex; align-items: center; gap: 10px; justify-content: center; margin-top: 8px; font-weight: 700; }
+.bn-reg-qr svg { width: 110px; height: 110px; background: #fff; border-radius: 8px; }
