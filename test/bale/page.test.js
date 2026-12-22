@@ -410,7 +410,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   ({ pg, errs, ctx } = await open(b, { connected: true, token: '' }));
   await pg.waitForSelector('#v-signin:not([hidden])');
   check('a phone not signed in gets the sign-in screen, and no garden', !(await visible(pg, 'v-garden')) && !(await visible(pg, 'me-line')) &&
-    (await pg.textContent('#v-signin')).includes('opens after a Bale Gardening Workshop and its after survey'), '');
+    (await pg.textContent('#v-signin')).includes('Enter your email, and we\'ll send you a code.'), '');
   await shot(pg, '7-signin');
   await pg.fill('#si-email', 'someone@example.org');
   await pg.click('#signin-email button[type=submit]');
