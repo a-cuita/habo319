@@ -25,9 +25,9 @@ var QUESTION_COL = { survey: 1, id: 2, text: 3, kind: 4, choices: 5, required: 6
 var SETTING_BALE_LINK = 'Bale Class link';
 // The Bale Class's dev link while it's tried; its live link once it's deployed (Settings, by hand).
 var DEFAULT_BALE_LINK = 'https://script.google.com/macros/s/AKfycbzlecv8jDpbUSrEXIPKF8bwNzPsEbMn4gJzqBGyfA/dev';
-// Where a workshop's registration and survey links go: the check-in's dev link while workshops are tried
-// (pages there are ?w= and ?s=); cleared in Settings once the site is published, the site's register/ and survey/.
-// HABO Invoicing reads it too, for its emails.
+// Where a workshop's pages go (registering, checking in, the after survey): the check-in's dev link while workshops
+// are tried (pages there are ?w=, ?e= and ?s=); cleared in Settings once the site is published, the site and its
+// register/ and survey/. The admin window and HABO Invoicing's emails read it too.
 var SETTING_WORKSHOP_PAGES = 'Workshop pages link';
 var DEFAULT_WORKSHOP_PAGES = 'https://script.google.com/macros/s/AKfycbzDyO2LjZ95ph6zSjtIAYgwUOGUa-9bPwWo6jj7Qak/dev';
 var AFTER_SURVEY = 'After';

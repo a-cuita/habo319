@@ -444,6 +444,7 @@
           <a class="btn" id="reg-link" target="_blank" rel="noopener">Open</a>
         </div>
         <p class="muted">This is a workshop: people register at this link before the day. Share it anywhere, social media too. Its card is in Banner Cards, rotating on every event's iPad until you untick it.</p>
+        <p class="muted" id="reg-trying" hidden>While workshops are tried, its links open on the check-in's dev link, which only you can open: Settings, Workshop pages link. Clear that once the site is published, and they're the public site's.</p>
       </div>
     </div>
 
@@ -575,7 +576,10 @@
   // (kiosk) screen. Previews turn off saving.
   function checkinUrl(ev, opts) {
     opts = opts || {};
-    var url = new URL(state.publicUrl);
+    // A workshop's check-in links are on Settings' Workshop pages link while workshops are tried (the check-in's dev
+    // link). The preview stays on the public site: an Apps Script link can't be shown inside this window.
+    var workshop = !opts.preview && ev && /\bworkshops?\b/i.test(ev.name) && state.workshopPages;
+    var url = new URL(workshop ? state.workshopPages : state.publicUrl);
     if (ev) url.searchParams.set('e', ev.code);
     if (ev && opts.kiosk) url.searchParams.set('kiosk', '1');
     if (opts.preview) url.searchParams.set('preview', '1');
@@ -912,6 +916,7 @@
     }
     var workshop = /\bworkshops?\b/i.test(ev.name);
     $('reg-row').hidden = !workshop;
+    $('reg-trying').hidden = !state.workshopPages;
     if (workshop) {
       // Settings' Workshop pages link (the check-in's dev link while workshops are tried), or the site's register/ page.
       var reg = state.workshopPages ? new URL(state.workshopPages) : new URL('register/', state.publicUrl.replace(/\/?$/, '/'));
