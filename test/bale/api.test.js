@@ -214,10 +214,10 @@ const checkin = g.__other(setting('Check-in Sheet'), { 'Survey Links': [LINK_HEA
   [OPEN_LATER, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', ''],
   [NO_EMAIL, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C003', 'V003', 'Sam Sample', '', '2026-12-19 10:20']] });
 g.__token = '';
-refused('an email with no account and no after survey can\'t sign in', g.__run('signInStart', { email: 'someone@example.org' }), 'opens after a Bale Gardening Workshop and its after survey');
-refused('nor an email whose after survey isn\'t sent yet', g.__run('signInStart', { email: 'lee@example.org' }), 'after survey');
+refused('an email with no account and no after survey can\'t sign in', g.__run('signInStart', { email: 'someone@example.org' }), '^Bale Gardener Class web application is only available after attending a Bale Gardening Workshop and completing its survey\\.$');
+refused('nor an email whose after survey isn\'t sent yet', g.__run('signInStart', { email: 'lee@example.org' }), 'only available after attending');
 refused('a link that isn\'t a survey\'s is refused', g.__run('passIn', { pass: 'f'.repeat(32) }), 'isn\'t one the Bale Gardener Class knows');
-refused('a survey link not answered yet doesn\'t open it', g.__run('passIn', { pass: OPEN_LATER }), 'once your after survey is sent');
+refused('a survey link not answered yet doesn\'t open it', g.__run('passIn', { pass: OPEN_LATER }), '^Send your workshop survey first\\. Its link is in your email\\.$');
 refused('a survey with no email can\'t make an account', g.__run('passIn', { pass: NO_EMAIL }), 'no email');
 check('nothing is made by those', tab('Accounts').getLastRow() === 2, tab('Accounts').data);
 r = g.__run('passIn', { pass: PASS });

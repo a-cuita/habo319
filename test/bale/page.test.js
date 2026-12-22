@@ -415,7 +415,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.fill('#si-email', 'someone@example.org');
   await pg.click('#signin-email button[type=submit]');
   await pg.waitForFunction(() => document.querySelector('#si-err').textContent !== '');
-  check('an email with no workshop survey is told why it can\'t come in yet', (await pg.textContent('#si-err')).includes('opens after a Bale Gardening Workshop'), await pg.textContent('#si-err'));
+  check('an email with no workshop survey is told why it can\'t come in yet', (await pg.textContent('#si-err')) === 'Bale Gardener Class web application is only available after attending a Bale Gardening Workshop and completing its survey.', await pg.textContent('#si-err'));
   await pg.fill('#si-email', 'owner@example.org');
   await pg.click('#signin-email button[type=submit]');
   await pg.waitForSelector('#signin-code:not([hidden])');
@@ -453,7 +453,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await ctx.close();
   ({ pg, errs, ctx } = await open(b, { connected: true, token: '', params: { pass: NOT_YET } }));
   await pg.waitForSelector('#v-signin:not([hidden])');
-  check('a survey not sent yet: the sign-in screen, saying to send the survey first', (await pg.textContent('#notice')).includes('once your after survey is sent'), await pg.textContent('#notice'));
+  check('a survey not sent yet: the sign-in screen, saying to send the survey first', (await pg.textContent('#notice')).includes('Send your workshop survey first. Its link is in your email.'), await pg.textContent('#notice'));
   check('and the public page takes the link off its address too', !(await pg.evaluate(() => location.search)), await pg.evaluate(() => location.search));
   await ctx.close();
 

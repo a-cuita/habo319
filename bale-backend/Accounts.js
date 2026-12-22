@@ -40,7 +40,7 @@ function passIn_(req) {
   if (!/^[0-9a-f]{32}$/i.test(pass)) throw new Error(wrong);
   var link = surveyLinks_().filter(function (r) { return r.Link === pass && r.Survey === AFTER_SURVEY; })[0];
   if (!link) throw new Error(wrong);
-  if (!link.Answered) throw new Error('The Bale Gardener Class opens once your after survey is sent. Open the survey from your email, and send it first.');
+  if (!link.Answered) throw new Error('Send your workshop survey first. Its link is in your email.');
   var email = String(link.Email || '').trim().toLowerCase();
   if (!validEmail_(email)) throw new Error('Your check-in has no email, which the Bale Gardener Class needs. Ask HABO to add it.');
   var account = accountByEmail_(email);
@@ -81,8 +81,7 @@ function closed_() {
 }
 
 function notYet_() {
-  return new Error('The Bale Gardener Class opens after a Bale Gardening Workshop and its after survey. Once you\'ve sent the survey, ' +
-    'use the link at its end, or sign in here with the email you gave.');
+  return new Error('Bale Gardener Class web application is only available after attending a Bale Gardening Workshop and completing its survey.');
 }
 
 /* ── Accounts ── */
