@@ -15,10 +15,13 @@
 
 var HOURS_PER_BALE_DAY = 0.25;
 var SETTING_COUNT = 'Count volunteer hours';
+// Testing: Yes lets an admin approve this month before it's over, to try the Approve in one sitting. No for real use.
+var SETTING_APPROVE_NOW = 'Approve this month (testing)';
 var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 var BALE_EVENT = 'Bale Gardener Class';
 
 function counting_() { return !/^(no|off|false|0)$/i.test(setting_(SETTING_COUNT)); }
+function approveNow_() { return /^(yes|y|on|true|1)$/i.test(setting_(SETTING_APPROVE_NOW)); }
 function isStaffGarden_(g) { return /^(yes|y|true|✓|1)$/i.test(String(g['Staff garden'] == null ? '' : g['Staff garden']).trim()); }
 function monthLabel_(ym) { return MONTH_NAMES[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4); }
 function today_() { return now_().slice(0, 10); }
@@ -65,7 +68,7 @@ function hoursMonths_() {
   var sent = {};
   rows_('hoursSent').forEach(function (r) { sent[String(r.Month).slice(0, 7)] = { event: String(r['Event ID']), hours: Number(r.Hours) || 0, at: String(r.Sent), by: String(r.By) }; });
   Object.keys(sent).forEach(function (ym) { months[ym] = months[ym] || {}; });
-  var thisMonth = today_().slice(0, 7);
+  var thisMonth = today_().slice(0, 7), now = approveNow_();
   return Object.keys(months).sort().reverse().map(function (ym) {
     var people = Object.keys(months[ym]).map(function (owner) {
       var a = accounts[owner] || {}, g = months[ym][owner];
@@ -74,7 +77,7 @@ function hoursMonths_() {
       return { account: owner, name: (first + ' ' + last).trim() || String(a.Email || 'A gardener'), email: String(a.Email || ''),
         hours: g.days.reduce(function (t, d) { return t + d.hours; }, 0), days: g.days };
     }).sort(function (x, y) { return y.hours - x.hours || (x.name < y.name ? -1 : 1); });
-    return { month: ym, label: monthLabel_(ym), ended: ym < thisMonth, gardeners: people,
+    return { month: ym, label: monthLabel_(ym), ended: ym < thisMonth || (now && ym === thisMonth), gardeners: people,
       hours: people.reduce(function (t, p) { return t + p.hours; }, 0), sent: sent[ym] || null };
   });
 }
@@ -88,7 +91,7 @@ function requireAdmin_() {
 // The Volunteer hours screen (an admin's).
 function hours_() {
   requireAdmin_();
-  return { counting: counting_(), months: counting_() ? hoursMonths_() : [], staff: baleDays_().staff };
+  return { counting: counting_(), months: counting_() ? hoursMonths_() : [], staff: baleDays_().staff, approveNow: approveNow_() };
 }
 
 // Approve: a month that has ended goes to the check-in Sheet as one event, each gardener with their hours.

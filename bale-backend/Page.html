@@ -189,6 +189,7 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .congrats p { color: #dcfce7; }
 .congrats-mark { font-size: 3.4rem; line-height: 1; animation: congrats-pop 1.2s ease-in-out infinite alternate; }
 .congrats .btn { text-decoration: none; margin-top: 18px; background: #fde047; color: #14532d; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.sv-thanks .btn { text-decoration: none; margin-top: 14px; background: var(--accent); color: #fff; }
 .congrats-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fde047; opacity: 0; animation: congrats-spark 1.8s ease-out infinite; }
 @keyframes congrats-in { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes congrats-pop { from { transform: scale(1) rotate(-6deg); } to { transform: scale(1.15) rotate(6deg); } }
@@ -1951,6 +1952,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       }).join('');
       return '<div class="bg-month" data-month="' + esc(m.month) + '">' + head + status + people + '</div>';
     }).join('');
+    if (d.counting && d.approveNow) out += '<p class="bg-hours-off small bg-hours-testing"><b>Testing:</b> Approve this month (testing) is Yes in the Bale Gardener Class Sheet\'s Settings tab, so this month can be approved before it\'s over. Set it back to No after.</p>';
     if (d.counting && d.staff.length) out += '<p class="muted small">Left out, as gardens kept by HABO\'s staff (Staff garden: Yes, in the Gardens tab): ' + esc(d.staff.join(', ')) + '.</p>';
     $('hours-list').innerHTML = out;
     Array.prototype.forEach.call($('hours-list').querySelectorAll('[data-approve]'), function (b) {

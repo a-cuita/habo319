@@ -1200,6 +1200,7 @@
       }).join('');
       return '<div class="bg-month" data-month="' + esc(m.month) + '">' + head + status + people + '</div>';
     }).join('');
+    if (d.counting && d.approveNow) out += '<p class="bg-hours-off small bg-hours-testing"><b>Testing:</b> Approve this month (testing) is Yes in the Bale Gardener Class Sheet\'s Settings tab, so this month can be approved before it\'s over. Set it back to No after.</p>';
     if (d.counting && d.staff.length) out += '<p class="muted small">Left out, as gardens kept by HABO\'s staff (Staff garden: Yes, in the Gardens tab): ' + esc(d.staff.join(', ')) + '.</p>';
     $('hours-list').innerHTML = out;
     Array.prototype.forEach.call($('hours-list').querySelectorAll('[data-approve]'), function (b) {

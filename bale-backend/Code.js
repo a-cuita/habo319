@@ -116,7 +116,9 @@ var TABS = {
       ['Emails from', ''],
       ['Check-in Sheet', DEFAULT_CHECKIN],
       // Volunteer hours (Hours.js): No turns the counting off at once (|Q1126).
-      ['Count volunteer hours', 'Yes']
+      ['Count volunteer hours', 'Yes'],
+      // For trying the monthly Approve before a month is over (Yes lets this month be approved now). No for real use.
+      ['Approve this month (testing)', 'No']
     ] }
 };
 
@@ -126,7 +128,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r9';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r10';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];

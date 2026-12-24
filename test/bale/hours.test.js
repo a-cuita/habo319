@@ -39,6 +39,7 @@ let r = g.__signIn('owner@example.org');
 check('once it can, the owner signs in, and Admin emails is filled in with the owner\'s address', r.success && r.data.data.me.admin === true && setting('Admin emails') === 'owner@example.org', [r, setting('Admin emails')]);
 const ADMIN = g.__token;
 check('Settings has Count volunteer hours, Yes, and Gardens has Staff garden', setting('Count volunteer hours') === 'Yes' && tab('Gardens').data[0].includes('Staff garden'), tab('Gardens').data[0]);
+check('Settings has Approve this month (testing), No', setting('Approve this month (testing)') === 'No', setting('Approve this month (testing)'));
 
 // The fix for email Google hasn't allowed (|M1910): it says what to allow.
 g.__mailFails = true; g.__mailFailWhy = 'Request had insufficient authentication scopes.';
@@ -109,6 +110,14 @@ check('Pat is the same volunteer as at the workshop (V001); Rae, with none yet, 
 check('the Bale Class keeps what went, in Hours sent', tab('Hours sent').data[1].slice(0, 5).join('|') === '2027-01|E002|Bale Gardener Class, January 2027|1.25|2', tab('Hours sent').data);
 check('…and the screen shows January as sent', r.data.months.find(m => m.month === '2027-01').sent.event === 'E002', r.data.months);
 refused('a month goes once', g.__run('hoursApprove', { month: '2027-01' }), 'was sent already, as E002');
+
+// Testing: Approve this month (testing) Yes lets this month be approved before it's over; No again, and it can't.
+tab('Settings').data.find(x => x[0] === 'Approve this month (testing)')[1] = 'Yes';
+r = g.__run('hours');
+check('testing: with it Yes, this month (February) can be approved now, and the screen says so', r.success && r.data.approveNow === true && r.data.months.find(m => m.month === '2027-02').ended === true, r.data && r.data.months.map(m => [m.month, m.ended]));
+tab('Settings').data.find(x => x[0] === 'Approve this month (testing)')[1] = 'No';
+r = g.__run('hours');
+check('…and No again: February is "so far" once more', r.data.approveNow === false && r.data.months.find(m => m.month === '2027-02').ended === false, r.data.months.map(m => [m.month, m.ended]));
 
 // The off switch.
 tab('Settings').data.find(x => x[0] === 'Count volunteer hours')[1] = 'No';
