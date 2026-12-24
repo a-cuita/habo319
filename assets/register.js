@@ -84,7 +84,8 @@ window.Register = { start: function (params) {
       '<div class="row2">' + field('rg-first', 'First name', 'given-name') + field('rg-last', 'Last name', 'family-name') + '</div>' +
       field('rg-email', 'Email', 'email', 'email') +
       field('rg-phone', 'Phone', 'tel', 'tel', ' inputmode="tel"') +
-      '<p class="muted small">Email or phone, at least one. With an email, we\'ll send you a confirmation and a reminder the day before.</p>' +
+      // Only an email gets the after survey, the way into the Bale Class (your words, Dec 24: a subtle message).
+      '<p class="muted small">Email or phone, at least one. With an email, we\'ll send you a confirmation and a reminder the day before. Email required for the Bale Gardener Class web app.</p>' +
       field('rg-zip', 'ZIP code', 'postal-code', 'text', ' inputmode="numeric" maxlength="10"') +
       '<p class="muted small">Your ZIP helps us shape the workshop for the people coming.</p>' +
       '<button class="btn btn-accent" type="submit">Register</button>' +

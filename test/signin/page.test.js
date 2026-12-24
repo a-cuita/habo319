@@ -86,6 +86,7 @@ async function waits(pg, press, words, name) {
   {
     const { pg, errs, ctx } = await open(b, 'register/?w=E001');
     await pg.waitForSelector('#rg-form');
+    check('register: a quiet note that the Bale Class needs an email (your words, Dec 24)', /Email required for the Bale Gardener Class web app\./.test(await pg.textContent('#rg-form')), await pg.textContent('#rg-form'));
     check('register: the workshop\'s name, day and place', await pg.textContent('.reg-card h2') === 'Bale Gardening Workshop 1' &&
       /Wednesday, December 23 · 10:00 AM – 12:00 PM/.test(await pg.textContent('.reg-card')) && /Trinity/.test(await pg.textContent('.reg-card')), await pg.textContent('.reg-card'));
     const og = await pg.evaluate(() => [...document.querySelectorAll('meta[property^="og:"]')].map(m => m.getAttribute('property') + '=' + m.content));
@@ -125,6 +126,7 @@ async function waits(pg, press, words, name) {
     await pg.waitForSelector('#ci-manual-toggle');
     await pg.click('#ci-manual-toggle');
     check('iPad: the form starts with one box, email or phone, and no name boxes', await pg.isVisible('#ci-contact') && !(await pg.$('#ci-first')) && await pg.isHidden('#ci-rest'), '');
+    check('iPad, at a workshop: under it, "Email required for the Bale Gardener Class web app."', (await pg.textContent('.ci-email-note')) === 'Email required for the Bale Gardener Class web app.', null);
     await pg.fill('#ci-contact', 'PAT.SAMPLE@example.org');
     await waits(pg, () => pg.click('#ci-lookup'), 'Looking you up…', 'Next');
     await pg.waitForSelector('.who-btn');
@@ -134,7 +136,7 @@ async function waits(pg, press, words, name) {
     await shot(pg, 'ipad-chosen');
     await waits(pg, () => pg.click('#ci-submit'), 'Checking you in…', 'Check in');
     await pg.waitForSelector('.done');
-    check('iPad: checked in, with the survey coming tomorrow morning', /Welcome, Pat!/.test(await pg.textContent('.done')) && /Tomorrow morning we'll email you a short survey/.test(await pg.textContent('.done')), await pg.textContent('.done'));
+    check('iPad: checked in, with the survey coming "soon" (your words, Dec 24)', /Welcome, Pat!/.test(await pg.textContent('.done')) && /We'll email you a short survey about today soon\./.test(await pg.textContent('.done')) && !/Tomorrow/.test(await pg.textContent('.done')), await pg.textContent('.done'));
     check('iPad: Pat\'s survey link is made', tab('Survey Links').some(r => r[7] === 'Pat Sample'), tab('Survey Links'));
     await shot(pg, 'ipad-done');
     // The next person: a walk-in, new to HABO.
@@ -160,6 +162,7 @@ async function waits(pg, press, words, name) {
   {
     const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E002'));
     await pg.waitForSelector('#ci-contact');
+    check('phone, at a cleanup (not a workshop): no note about the Bale Class', !(await pg.$('.ci-email-note')) && !/Bale Gardener Class/.test(await pg.textContent('main')), null);
     await pg.fill('#ci-contact', 'ron@example.org');
     await pg.click('#ci-lookup');
     await pg.waitForSelector('.who-btn');
@@ -169,6 +172,7 @@ async function waits(pg, press, words, name) {
     await pg.waitForSelector('.who-btn');
     await pg.click('#ci-none');
     check('phone: "Not me" gives the name boxes, with the email in', await pg.inputValue('#ci-email') === 'ron@example.org' && !(await pg.$('#ci-zip')), '');
+    check('…and their hint has no Bale Class note at a cleanup', !/Bale Gardener Class/.test(await pg.textContent('#ci-who')), await pg.textContent('#ci-who'));
     await pg.reload();
     await pg.waitForSelector('#ci-contact');
     await pg.fill('#ci-contact', 'ron@example.org');

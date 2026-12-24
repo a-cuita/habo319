@@ -175,7 +175,9 @@ window.CheckIn = { start: function (given) {
         '<p class="muted small">For this workshop\'s registration.</p>';
     };
     if (who.stage === 'contact') {
+      // At a workshop, only an email gets the after survey, the way into the Bale Class (your words, Dec 24).
       return title + field('ci-contact', 'Email or phone', 'email', who.contact, 'contact') +
+        (event.workshop ? '<p class="muted small ci-email-note">Email required for the Bale Gardener Class web app.</p>' : '') +
         '<button class="btn btn-primary" type="button" id="ci-lookup">Next</button>';
     }
     if (who.stage === 'pick') {
@@ -200,7 +202,7 @@ window.CheckIn = { start: function (given) {
       '</div>' +
       field('ci-email', 'Email', 'email', email, 'email') +
       field('ci-phone', 'Phone', 'tel', phone, 'tel') +
-      '<p class="muted small">Email or phone, at least one, so we can recognize you next time.</p>' +
+      '<p class="muted small">Email or phone, at least one, so we can recognize you next time.' + (event.workshop ? ' Email required for the Bale Gardener Class web app.' : '') + '</p>' +
       (event.workshop ? zip() : '');
   }
 
@@ -654,10 +656,10 @@ window.CheckIn = { start: function (given) {
             '<div class="muted">' + esc(h.role + (h.title ? ' · ' + h.title : '')) + '</div></div></div>';
         }).join('') + '</section>'
       : '';
-    // At a workshop: the after survey comes by email the next morning (|M1881, |Q1140).
+    // At a workshop: the after survey comes by email (|M1881, |Q1140), the next morning, or sooner with testing timing: "soon" (your words, Dec 24).
     var next = res.workshop
       ? '<p class="done-next muted">' + (res.emailed
-        ? 'Tomorrow morning we\'ll email you a short survey about today. Sending it opens the Bale Class for you.'
+        ? 'We\'ll email you a short survey about today soon. Sending it opens the Bale Class for you.'
         : 'We send a short survey about today by email. Please give an email at the table so we can send it.') + '</p>'
       : '';
     show('done', '<section class="card done"><div class="done-mark" aria-hidden="true">✓</div>' +
