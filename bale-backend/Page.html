@@ -424,7 +424,41 @@ body.is-wide { max-width: 1100px; }
 /* Signing in (S12-P3), and who's signed in, under everything. */
 #signin-code .btn { margin-top: 6px; }
 #si-sent { margin: 12px 0 6px; font-weight: 600; }
-.bg-me { text-align: center; margin: 18px 0 8px; }
+/* Your bar, as the Litter Class's (|C1467): sticky at the top, your name; its panel drops down over the page. */
+.bg-me-bar { position: sticky; top: 0; z-index: 40; margin: -4px 0 14px; }
+.bg-me-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer; text-align: left;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+.bg-me-who { overflow-wrap: anywhere; }
+.bg-me-caret { color: var(--text-dim); }
+.bg-me-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); max-height: calc(100vh - 90px); overflow-y: auto; overscroll-behavior: contain; padding: 12px;
+  background: var(--surface-2, #f4f4f5); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22); }
+.bg-me-panel .card { margin-bottom: 10px; }
+.bg-me-panel .btn + .btn { margin-top: 8px; }
+.bg-me-name { font-size: 1.2rem; font-weight: 800; margin: 0 0 6px; overflow-wrap: anywhere; }
+.bg-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 0.92rem; }
+.bg-facts dt { color: var(--text-dim); }
+.bg-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The first-open tour (|C1466): a card at a time, then a look around the garden with each part lit. */
+.bg-tour { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 32px); overflow-y: auto; width: min(440px, calc(100vw - 32px)); border: none; border-radius: var(--radius); padding: 22px 20px 16px; text-align: center; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+.bg-tour::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.bg-tour h2 { margin: 6px 0 8px; }
+.bg-tour p { margin: 0 0 14px; line-height: 1.45; }
+.bg-tour-mark { font-size: 2.6rem; line-height: 1; }
+.bg-tour-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; }
+.bg-tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.bg-tour-dots span.on { background: var(--primary); }
+.bg-tour-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.bg-tour-row .btn { flex: 1 1 0; width: auto; }
+.bg-tour .btn + .btn { margin-top: 0; }
+.bg-tour .link-btn { margin-top: 12px; }
+.bg-spot { position: fixed; inset: 0; z-index: 60; }
+.bg-spot-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55); outline: 3px solid #fde047; transition: all 0.25s ease; pointer-events: none; }
+.bg-spot-card { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); }
+.bg-spot-card h3 { margin: 0 0 6px; }
+.bg-spot-card p { margin: 0 0 12px; line-height: 1.4; }
+.bg-spot-card .btn { flex: 0 0 auto; width: auto; min-width: 120px; }
 
 /* S12-P3 round 2: volunteer hours, and the follow-up survey */
 .bg-month { border-top: 1px solid var(--border); padding: 12px 0; }
@@ -449,6 +483,38 @@ body.is-wide { max-width: 1100px; }
 </header>
 
 <main>
+  <!-- Your bar, as the Litter Class's (|C1467): your name at the top of every screen once you're signed in; tap it for
+       your details, the admin tools, the tour again, and Sign out on this phone. -->
+  <div class="bg-me-bar" id="me-bar" hidden>
+    <button class="bg-me-toggle" id="me-toggle" type="button" aria-expanded="false" aria-controls="me-panel">
+      <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
+    </button>
+    <div class="bg-me-panel" id="me-panel" hidden>
+      <section class="card" id="me-view">
+        <p class="bg-me-name" id="me-name"></p>
+        <dl class="bg-facts"><dt>Email</dt><dd id="me-email"></dd><dt>This phone</dt><dd>Signed in</dd></dl>
+        <button class="btn btn-secondary" id="me-edit" type="button">Change my details</button>
+        <button class="btn btn-secondary" id="me-tour" type="button">Take the tour again</button>
+      </section>
+      <form class="card" id="me-form" novalidate hidden>
+        <h2>Change my details</h2>
+        <div class="row2">
+          <div class="ig"><label for="me-first">First name</label><input id="me-first" maxlength="60" autocomplete="given-name"></div>
+          <div class="ig"><label for="me-last">Last name</label><input id="me-last" maxlength="60" autocomplete="family-name"></div>
+        </div>
+        <p class="muted small">Your email stays as it is: it's how you sign in.</p>
+        <p class="err" id="me-err"></p>
+        <button class="btn btn-primary" type="submit">Save my details</button>
+        <button class="btn btn-secondary" type="button" id="me-cancel">Cancel</button>
+      </form>
+      <section class="card" id="me-admin" hidden>
+        <h2>Admin</h2>
+        <button class="btn btn-secondary" type="button" id="go-hours">Volunteer hours</button>
+      </section>
+      <div class="center"><button class="link-btn" id="sign-out" type="button">Sign out on this phone</button></div>
+    </div>
+  </div>
+
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
   <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
@@ -489,7 +555,7 @@ body.is-wide { max-width: 1100px; }
       <h2 id="setup-title">Set up your garden</h2>
       <p class="muted small" id="setup-intro">Your bales, as they stand: how many rows, and how many bales in each row.</p>
       <form id="setup-form" novalidate>
-        <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="ASU greenhouse" autocomplete="off"></div>
+        <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="e.g. Back yard" autocomplete="off"></div>
         <div class="ig"><label for="g-place">Where it is</label><input id="g-place" maxlength="120" placeholder="Optional" autocomplete="off"></div>
         <label class="choice-row"><input type="checkbox" id="g-greenhouse" checked> These bales are in a greenhouse</label>
         <p class="muted small">In a greenhouse, the log keeps its daily low and high, and the graph shows them.</p>
@@ -547,7 +613,6 @@ body.is-wide { max-width: 1100px; }
       <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
       <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
       <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
-      <button class="btn btn-secondary" type="button" id="go-hours" hidden>Volunteer hours</button>
       <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
     </div>
     <p class="muted small center" id="credit"></p>
@@ -742,7 +807,29 @@ body.is-wide { max-width: 1100px; }
     </div>
   </section>
 
-  <p class="muted small bg-me" id="me-line" hidden>Signed in as <b id="me-label"></b> <button class="link-btn inline" type="button" id="sign-out">Sign out</button></p>
+  <!-- The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words, for Jeremy to reword. -->
+  <dialog class="bg-tour" id="tour" aria-labelledby="tour-title">
+    <div class="bg-tour-mark" id="tour-mark" aria-hidden="true"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div class="bg-tour-dots" id="tour-dots" aria-hidden="true"></div>
+    <div class="bg-tour-row">
+      <button class="btn btn-secondary" type="button" id="tour-back">Back</button>
+      <button class="btn btn-primary" type="button" id="tour-next">Next</button>
+    </div>
+    <button class="link-btn" type="button" id="tour-skip">Skip the tour</button>
+  </dialog>
+  <div class="bg-spot" id="spot" hidden>
+    <div class="bg-spot-hole" id="spot-hole"></div>
+    <div class="bg-spot-card card" id="spot-card" role="dialog" aria-labelledby="spot-title">
+      <h3 id="spot-title"></h3>
+      <p id="spot-text"></p>
+      <div class="bg-tour-row">
+        <button class="link-btn" type="button" id="spot-skip">Skip</button>
+        <button class="btn btn-primary" type="button" id="spot-next">Next</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <script>
@@ -1515,6 +1602,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   /* ── Views ── */
 
   function show(id) {
+    panel(false);
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
     if ($('bale-dialog').open && id !== 'v-bale') $('bale-dialog').close();
@@ -1979,7 +2067,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('go-plans').onclick = function () { go('#/plans'); };
     $('go-all').onclick = function () { go('#/all'); };
     $('go-settings').onclick = function () { go('#/setup'); };
-    $('go-hours').onclick = function () { go('#/hours'); };
+    $('go-hours').onclick = function () { panel(false); go('#/hours'); };
+    wireMe();
+    wireTour();
     $('survey-later').onclick = function () { state.surveyLater = true; route(); };
     $('go-new-garden').onclick = function () { go('#/setup/new'); };
     $('bale-log').onclick = function () { go('#/log/' + state.baleId); };
@@ -2075,6 +2165,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         if (made) state.gardenId = made.id;
         notice(made ? 'Your garden is set up.' : 'Saved.', true);
         go('#/garden');
+        // After the tour's cards, the look around: once the first garden is there.
+        if (made && state.spotAfterSetup) { state.spotAfterSetup = false; setTimeout(spotStart, 200); }
       }, function (err) { $('setup-err').textContent = err.message; });
     });
 
@@ -2172,21 +2264,153 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   }
   function loaded(d) {
     state.data = d;
-    $('me-label').textContent = d.me ? d.me.label : '';
-    $('me-line').hidden = !d.me;
-    $('go-hours').hidden = !(d.me && d.me.admin);
+    drawMe();
     drawSurveyCard();
     // The follow-up survey, when it's due: shown first, the next time they sign on (|Q1135), until Later.
     if (d.survey && !state.surveyLater) return drawSurvey();
     route();
+    // The first-open tour (|C1466), once for each gardener: Take the tour again, in your bar, shows it any time.
+    if (d.me && !d.me.tourSeen && !state.tourShown) { state.tourShown = true; tourStart(); }
   }
   function signedOut(why) {
     state.token = '';
     state.data = null;
     store(TOKEN_KEY, '');
-    $('me-line').hidden = true;
+    drawMe();
     showSignIn();
     if (why) notice(why);
+  }
+
+  /* ── Your bar (|C1467): as the Litter Class's, your name on every screen; its panel has your details and Sign out ── */
+
+  function drawMe() {
+    var me = state.data && state.data.me;
+    $('me-bar').hidden = !me;
+    if (!me) { panel(false); return; }
+    $('me-public').textContent = me.name || me.email;
+    $('me-name').textContent = me.name || me.email;
+    $('me-email').textContent = me.email;
+    $('me-admin').hidden = !me.admin;
+  }
+  function panel(open) {
+    if (!$('me-panel')) return;
+    $('me-panel').hidden = !open;
+    $('me-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('me-caret').textContent = open ? '▴' : '▾';
+    if (!open) { $('me-form').hidden = true; $('me-view').hidden = false; }
+  }
+  function wireMe() {
+    $('me-toggle').onclick = function () { panel($('me-panel').hidden); };
+    $('me-edit').onclick = function () {
+      var me = state.data.me;
+      $('me-first').value = me.first || '';
+      $('me-last').value = me.last || '';
+      $('me-err').textContent = '';
+      $('me-view').hidden = true;
+      $('me-form').hidden = false;
+      $('me-first').focus();
+    };
+    $('me-cancel').onclick = function () { $('me-form').hidden = true; $('me-view').hidden = false; };
+    $('me-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      $('me-err').textContent = '';
+      var done = cover('Saving your details…');
+      ask('meSave', { first: $('me-first').value, last: $('me-last').value }).then(function (r) {
+        done();
+        state.data.me = r.me;
+        drawMe();
+        $('me-form').hidden = true;
+        $('me-view').hidden = false;
+        notice('Your details are saved.', true);
+      }, function (err) { done(); $('me-err').textContent = err.message; });
+    });
+    $('me-tour').onclick = function () { panel(false); tourStart(); };
+    document.addEventListener('click', function (e) {
+      if (!$('me-panel').hidden && !e.target.closest('#me-bar')) panel(false);
+    });
+  }
+
+  /* ── The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words. ── */
+
+  var TOUR = [
+    { mark: '🌾', title: 'Welcome to the Bale Gardener Class', text: 'This is your helper for the bale garden you build at home, after the workshop. First, the workshop in a minute; then a look around your garden.' },
+    { mark: '💧', title: '1. Condition your bales', text: 'Before anything is planted, each bale is fed and watered on a set schedule, so it starts to compost inside: day by day, from the book\'s chart (Straw Bale Solutions, page 20). Each bale\'s plan shows what to do today.' },
+    { mark: '🌡️', title: '2. Watch it warm, then cool', text: 'As a bale conditions, its inside warms up, then cools again. Take its temperature and record it: the graph shows each bale\'s rise and fall, beside the weather.' },
+    { mark: '🌱', title: '3. Plant', text: 'On planting day (day 12 on the book\'s traditional plan, day 17 on its organic one), plant in the top of the bale, or in its sides. Record each planting where you put it: turn the bale to that face, and tap the spot.' },
+    { mark: '📓', title: '4. Keep the log', text: 'Water, feed, temperatures and notes, day by day. Each day you record something for a bale also counts as 15 minutes of volunteer time with HABO.' },
+    { mark: '🏡', title: 'Your turn', text: '' }
+  ];
+  var SPOTS = [
+    { el: 'diagram', title: 'Your bales', text: 'Each bale, as it stands in your garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
+    { el: 'today-list', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
+    { el: 'garden-chart', title: 'Temperatures', text: 'Every bale\'s temperatures as you record them, with the day\'s weather.' },
+    { el: 'go-log', title: 'The log', text: 'Record water, feed and temperatures for all your bales at once.' },
+    { el: 'me-toggle', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
+  ];
+  function tourStart() {
+    state.tourStep = 0;
+    drawTour();
+    var t = $('tour');
+    if (!t.open) { try { t.showModal(); } catch (e) { t.setAttribute('open', ''); } }
+  }
+  function drawTour() {
+    var i = state.tourStep, s = TOUR[i], last = i === TOUR.length - 1, fresh = !gardens().length;
+    $('tour-mark').textContent = s.mark;
+    $('tour-title').textContent = s.title;
+    $('tour-text').textContent = last ? (fresh ? 'Set up your garden: how many rows of bales, and how many bales in each row. Then a quick look around it.'
+      : 'Now a quick look around your garden.') : s.text;
+    $('tour-dots').innerHTML = TOUR.map(function (x, j) { return '<span' + (j === i ? ' class="on"' : '') + '></span>'; }).join('');
+    $('tour-back').style.visibility = i ? 'visible' : 'hidden';
+    $('tour-next').textContent = last ? (fresh ? 'Set up my garden' : 'Show me') : 'Next';
+  }
+  function tourSeen() {
+    var me = state.data && state.data.me;
+    if (!me || me.tourSeen) return;
+    me.tourSeen = true;
+    ask('tourDone').then(function () {}, function () {});   // nothing to wait for: it's only remembered
+  }
+  function tourEnd(skipped) {
+    var t = $('tour');
+    if (t.open) t.close();
+    tourSeen();
+    if (skipped) return;
+    if (gardens().length) return spotStart();
+    state.spotAfterSetup = true;
+    go('#/setup');
+  }
+  function spotStart() {
+    state.spot = 0;
+    if (location.hash.replace(/^#\/?/, '').split('/')[0] !== 'garden') go('#/garden');
+    setTimeout(drawSpot, 60);
+  }
+  function drawSpot() {
+    var s = SPOTS[state.spot], el = $(s.el);
+    if (!el || $('v-garden').hidden && s.el !== 'me-toggle') return spotEnd();
+    var target = el.closest('.card') && s.el !== 'go-log' ? el.closest('.card') : el;
+    $('spot').hidden = false;
+    $('spot-title').textContent = s.title;
+    $('spot-text').textContent = s.text;
+    $('spot-next').textContent = state.spot === SPOTS.length - 1 ? 'Done' : 'Next';
+    target.scrollIntoView({ block: 'center' });
+    setTimeout(function () {
+      var r = target.getBoundingClientRect(), pad = 6, hole = $('spot-hole'), card = $('spot-card');
+      hole.style.left = (r.left - pad) + 'px'; hole.style.top = (r.top - pad) + 'px';
+      hole.style.width = (r.width + pad * 2) + 'px'; hole.style.height = (r.height + pad * 2) + 'px';
+      var below = r.bottom + 14, h = card.offsetHeight || 160;
+      card.style.top = (below + h < window.innerHeight ? below : Math.max(12, r.top - h - 14)) + 'px';
+    }, 120);
+  }
+  function spotEnd() { $('spot').hidden = true; }
+  function wireTour() {
+    $('tour-next').onclick = function () {
+      if (state.tourStep < TOUR.length - 1) { state.tourStep++; drawTour(); } else tourEnd(false);
+    };
+    $('tour-back').onclick = function () { if (state.tourStep) { state.tourStep--; drawTour(); } };
+    $('tour-skip').onclick = function () { tourEnd(true); };
+    $('tour').addEventListener('cancel', function (e) { e.preventDefault(); tourEnd(true); });
+    $('spot-next').onclick = function () { if (state.spot < SPOTS.length - 1) { state.spot++; drawSpot(); } else spotEnd(); };
+    $('spot-skip').onclick = spotEnd;
+    window.addEventListener('resize', function () { if (!$('spot').hidden) drawSpot(); });
   }
   function showSignIn() {
     $('signin-email').hidden = false;
@@ -2226,7 +2450,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('sign-out').onclick = function () {
       if (state.grids.some(function (g) { return g.grid.unsaved(); }) && !window.confirm('Some rows aren\'t saved yet. Sign out anyway?')) return;
       var done = cover('Signing out…'), token = state.token;
-      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('Signed out.', true); },
+      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this phone.', true); },
         function () { done(); signedOut(); });
     };
   }

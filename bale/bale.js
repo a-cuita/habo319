@@ -763,6 +763,7 @@
   /* ── Views ── */
 
   function show(id) {
+    panel(false);
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
     if ($('bale-dialog').open && id !== 'v-bale') $('bale-dialog').close();
@@ -1227,7 +1228,9 @@
     $('go-plans').onclick = function () { go('#/plans'); };
     $('go-all').onclick = function () { go('#/all'); };
     $('go-settings').onclick = function () { go('#/setup'); };
-    $('go-hours').onclick = function () { go('#/hours'); };
+    $('go-hours').onclick = function () { panel(false); go('#/hours'); };
+    wireMe();
+    wireTour();
     $('survey-later').onclick = function () { state.surveyLater = true; route(); };
     $('go-new-garden').onclick = function () { go('#/setup/new'); };
     $('bale-log').onclick = function () { go('#/log/' + state.baleId); };
@@ -1323,6 +1326,8 @@
         if (made) state.gardenId = made.id;
         notice(made ? 'Your garden is set up.' : 'Saved.', true);
         go('#/garden');
+        // After the tour's cards, the look around: once the first garden is there.
+        if (made && state.spotAfterSetup) { state.spotAfterSetup = false; setTimeout(spotStart, 200); }
       }, function (err) { $('setup-err').textContent = err.message; });
     });
 
@@ -1420,21 +1425,153 @@
   }
   function loaded(d) {
     state.data = d;
-    $('me-label').textContent = d.me ? d.me.label : '';
-    $('me-line').hidden = !d.me;
-    $('go-hours').hidden = !(d.me && d.me.admin);
+    drawMe();
     drawSurveyCard();
     // The follow-up survey, when it's due: shown first, the next time they sign on (|Q1135), until Later.
     if (d.survey && !state.surveyLater) return drawSurvey();
     route();
+    // The first-open tour (|C1466), once for each gardener: Take the tour again, in your bar, shows it any time.
+    if (d.me && !d.me.tourSeen && !state.tourShown) { state.tourShown = true; tourStart(); }
   }
   function signedOut(why) {
     state.token = '';
     state.data = null;
     store(TOKEN_KEY, '');
-    $('me-line').hidden = true;
+    drawMe();
     showSignIn();
     if (why) notice(why);
+  }
+
+  /* ── Your bar (|C1467): as the Litter Class's, your name on every screen; its panel has your details and Sign out ── */
+
+  function drawMe() {
+    var me = state.data && state.data.me;
+    $('me-bar').hidden = !me;
+    if (!me) { panel(false); return; }
+    $('me-public').textContent = me.name || me.email;
+    $('me-name').textContent = me.name || me.email;
+    $('me-email').textContent = me.email;
+    $('me-admin').hidden = !me.admin;
+  }
+  function panel(open) {
+    if (!$('me-panel')) return;
+    $('me-panel').hidden = !open;
+    $('me-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('me-caret').textContent = open ? '▴' : '▾';
+    if (!open) { $('me-form').hidden = true; $('me-view').hidden = false; }
+  }
+  function wireMe() {
+    $('me-toggle').onclick = function () { panel($('me-panel').hidden); };
+    $('me-edit').onclick = function () {
+      var me = state.data.me;
+      $('me-first').value = me.first || '';
+      $('me-last').value = me.last || '';
+      $('me-err').textContent = '';
+      $('me-view').hidden = true;
+      $('me-form').hidden = false;
+      $('me-first').focus();
+    };
+    $('me-cancel').onclick = function () { $('me-form').hidden = true; $('me-view').hidden = false; };
+    $('me-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      $('me-err').textContent = '';
+      var done = cover('Saving your details…');
+      ask('meSave', { first: $('me-first').value, last: $('me-last').value }).then(function (r) {
+        done();
+        state.data.me = r.me;
+        drawMe();
+        $('me-form').hidden = true;
+        $('me-view').hidden = false;
+        notice('Your details are saved.', true);
+      }, function (err) { done(); $('me-err').textContent = err.message; });
+    });
+    $('me-tour').onclick = function () { panel(false); tourStart(); };
+    document.addEventListener('click', function (e) {
+      if (!$('me-panel').hidden && !e.target.closest('#me-bar')) panel(false);
+    });
+  }
+
+  /* ── The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words. ── */
+
+  var TOUR = [
+    { mark: '🌾', title: 'Welcome to the Bale Gardener Class', text: 'This is your helper for the bale garden you build at home, after the workshop. First, the workshop in a minute; then a look around your garden.' },
+    { mark: '💧', title: '1. Condition your bales', text: 'Before anything is planted, each bale is fed and watered on a set schedule, so it starts to compost inside: day by day, from the book\'s chart (Straw Bale Solutions, page 20). Each bale\'s plan shows what to do today.' },
+    { mark: '🌡️', title: '2. Watch it warm, then cool', text: 'As a bale conditions, its inside warms up, then cools again. Take its temperature and record it: the graph shows each bale\'s rise and fall, beside the weather.' },
+    { mark: '🌱', title: '3. Plant', text: 'On planting day (day 12 on the book\'s traditional plan, day 17 on its organic one), plant in the top of the bale, or in its sides. Record each planting where you put it: turn the bale to that face, and tap the spot.' },
+    { mark: '📓', title: '4. Keep the log', text: 'Water, feed, temperatures and notes, day by day. Each day you record something for a bale also counts as 15 minutes of volunteer time with HABO.' },
+    { mark: '🏡', title: 'Your turn', text: '' }
+  ];
+  var SPOTS = [
+    { el: 'diagram', title: 'Your bales', text: 'Each bale, as it stands in your garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
+    { el: 'today-list', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
+    { el: 'garden-chart', title: 'Temperatures', text: 'Every bale\'s temperatures as you record them, with the day\'s weather.' },
+    { el: 'go-log', title: 'The log', text: 'Record water, feed and temperatures for all your bales at once.' },
+    { el: 'me-toggle', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
+  ];
+  function tourStart() {
+    state.tourStep = 0;
+    drawTour();
+    var t = $('tour');
+    if (!t.open) { try { t.showModal(); } catch (e) { t.setAttribute('open', ''); } }
+  }
+  function drawTour() {
+    var i = state.tourStep, s = TOUR[i], last = i === TOUR.length - 1, fresh = !gardens().length;
+    $('tour-mark').textContent = s.mark;
+    $('tour-title').textContent = s.title;
+    $('tour-text').textContent = last ? (fresh ? 'Set up your garden: how many rows of bales, and how many bales in each row. Then a quick look around it.'
+      : 'Now a quick look around your garden.') : s.text;
+    $('tour-dots').innerHTML = TOUR.map(function (x, j) { return '<span' + (j === i ? ' class="on"' : '') + '></span>'; }).join('');
+    $('tour-back').style.visibility = i ? 'visible' : 'hidden';
+    $('tour-next').textContent = last ? (fresh ? 'Set up my garden' : 'Show me') : 'Next';
+  }
+  function tourSeen() {
+    var me = state.data && state.data.me;
+    if (!me || me.tourSeen) return;
+    me.tourSeen = true;
+    ask('tourDone').then(function () {}, function () {});   // nothing to wait for: it's only remembered
+  }
+  function tourEnd(skipped) {
+    var t = $('tour');
+    if (t.open) t.close();
+    tourSeen();
+    if (skipped) return;
+    if (gardens().length) return spotStart();
+    state.spotAfterSetup = true;
+    go('#/setup');
+  }
+  function spotStart() {
+    state.spot = 0;
+    if (location.hash.replace(/^#\/?/, '').split('/')[0] !== 'garden') go('#/garden');
+    setTimeout(drawSpot, 60);
+  }
+  function drawSpot() {
+    var s = SPOTS[state.spot], el = $(s.el);
+    if (!el || $('v-garden').hidden && s.el !== 'me-toggle') return spotEnd();
+    var target = el.closest('.card') && s.el !== 'go-log' ? el.closest('.card') : el;
+    $('spot').hidden = false;
+    $('spot-title').textContent = s.title;
+    $('spot-text').textContent = s.text;
+    $('spot-next').textContent = state.spot === SPOTS.length - 1 ? 'Done' : 'Next';
+    target.scrollIntoView({ block: 'center' });
+    setTimeout(function () {
+      var r = target.getBoundingClientRect(), pad = 6, hole = $('spot-hole'), card = $('spot-card');
+      hole.style.left = (r.left - pad) + 'px'; hole.style.top = (r.top - pad) + 'px';
+      hole.style.width = (r.width + pad * 2) + 'px'; hole.style.height = (r.height + pad * 2) + 'px';
+      var below = r.bottom + 14, h = card.offsetHeight || 160;
+      card.style.top = (below + h < window.innerHeight ? below : Math.max(12, r.top - h - 14)) + 'px';
+    }, 120);
+  }
+  function spotEnd() { $('spot').hidden = true; }
+  function wireTour() {
+    $('tour-next').onclick = function () {
+      if (state.tourStep < TOUR.length - 1) { state.tourStep++; drawTour(); } else tourEnd(false);
+    };
+    $('tour-back').onclick = function () { if (state.tourStep) { state.tourStep--; drawTour(); } };
+    $('tour-skip').onclick = function () { tourEnd(true); };
+    $('tour').addEventListener('cancel', function (e) { e.preventDefault(); tourEnd(true); });
+    $('spot-next').onclick = function () { if (state.spot < SPOTS.length - 1) { state.spot++; drawSpot(); } else spotEnd(); };
+    $('spot-skip').onclick = spotEnd;
+    window.addEventListener('resize', function () { if (!$('spot').hidden) drawSpot(); });
   }
   function showSignIn() {
     $('signin-email').hidden = false;
@@ -1474,7 +1611,7 @@
     $('sign-out').onclick = function () {
       if (state.grids.some(function (g) { return g.grid.unsaved(); }) && !window.confirm('Some rows aren\'t saved yet. Sign out anyway?')) return;
       var done = cover('Signing out…'), token = state.token;
-      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('Signed out.', true); },
+      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this phone.', true); },
         function () { done(); signedOut(); });
     };
   }

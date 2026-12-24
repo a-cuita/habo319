@@ -32,9 +32,16 @@ let slowAll = 0;          // ms it takes to answer anything, to see the page sho
 const weatherAsked = [];  // what the page asked Open-Meteo
 
 // token: the sign-in this phone starts with (the admin's unless given; '' for none). params: the address's, like ?pass=.
-async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false, token = ADMIN, params = {} } = {}) {
+async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false, token = ADMIN, params = {}, tour = false } = {}) {
   const ctx = await b.newContext(touch ? Object.assign({}, devices['Pixel 7'], { timezoneId: 'America/Chicago', deviceScaleFactor: 1 })
     : { viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
+  // The first-open tour (|C1466) is skipped, as a gardener who's seen it would, except where it's what's tried.
+  if (!tour) await ctx.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const t = document.getElementById('tour');
+      if (t) new MutationObserver(() => { if (t.open) document.getElementById('tour-skip').click(); }).observe(t, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   // The phone's sign-in, put in its storage once, as an earlier visit would have left it.
   await ctx.addInitScript(t => {
     try { if (!localStorage.getItem('test-seeded')) { localStorage.setItem('test-seeded', '1'); if (t) localStorage.setItem('habo-bale-token', t); } } catch (e) { /* about:blank */ }
@@ -409,7 +416,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // Signing in (S12-P3), on the public site: a phone that's never signed in, by email and a code.
   ({ pg, errs, ctx } = await open(b, { connected: true, token: '' }));
   await pg.waitForSelector('#v-signin:not([hidden])');
-  check('a phone not signed in gets the sign-in screen, and no garden', !(await visible(pg, 'v-garden')) && !(await visible(pg, 'me-line')) &&
+  check('a phone not signed in gets the sign-in screen, and no garden', !(await visible(pg, 'v-garden')) && !(await visible(pg, 'me-bar')) &&
     (await pg.textContent('#v-signin')).includes('Enter your email, and we\'ll send you a code.'), '');
   await shot(pg, '7-signin');
   await pg.fill('#si-email', 'someone@example.org');
@@ -428,14 +435,21 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.fill('#si-code', lastCode());
   await pg.click('#signin-code button[type=submit]');
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('the right code: the admin\'s garden, and who\'s signed in under it', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && (await pg.textContent('#me-line')).includes('Signed in as owner@example.org'), await pg.textContent('#me-line'));
+  check('the right code: the admin\'s garden, and who\'s signed in, in the bar at the top (|C1467)', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && (await pg.textContent('#me-public')) === 'owner@example.org' &&
+    await pg.evaluate(() => document.getElementById('me-bar').getBoundingClientRect().top < 120), await pg.textContent('#me-public'));
   await pg.reload();
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('a reload stays signed in: the phone keeps its sign-in', await visible(pg, 'me-line'), '');
+  check('a reload stays signed in: the phone keeps its sign-in', await visible(pg, 'me-bar'), '');
   const ended = g.__book.getSheetByName('Devices').data.filter(x => x[6]).length;
+  check('Sign out is in your bar\'s panel, not on the page', !(await visible(pg, 'sign-out')), '');
+  await pg.click('#me-toggle');
+  check('the panel: your email, Change my details, Take the tour again, the admin tools, and Sign out on this phone', (await pg.textContent('#me-email')) === 'owner@example.org' &&
+    await visible(pg, 'me-edit') && await visible(pg, 'me-tour') && await visible(pg, 'go-hours') && (await pg.textContent('#sign-out')) === 'Sign out on this phone', await pg.textContent('#me-panel'));
+  await shot(pg, '8b-panel');
   await pg.click('#sign-out');
   await pg.waitForSelector('#v-signin:not([hidden])');
-  check('Sign out: back to signing in, and that phone\'s sign-in ended in the Sheet', g.__book.getSheetByName('Devices').data.filter(x => x[6]).length === ended + 1 && !(await visible(pg, 'me-line')), '');
+  check('Sign out: back to signing in, "You\'re signed out on this phone.", and that phone\'s sign-in ended in the Sheet', g.__book.getSheetByName('Devices').data.filter(x => x[6]).length === ended + 1 &&
+    !(await visible(pg, 'me-bar')) && /You're signed out on this phone\./.test(await pg.textContent('#notice')), await pg.textContent('#notice'));
   await pg.reload();
   await pg.waitForSelector('#v-signin:not([hidden])');
   check('and a reload doesn\'t sign it back in', !(await visible(pg, 'v-garden')), '');
@@ -444,9 +458,25 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
 
   // The after survey's link, on the dev link: Pat's phone is signed in, to Pat's own (empty) Bale Class.
   slowAll = 0;
-  ({ pg, errs, ctx } = await open(b, { preview: true, token: '', params: { pass: PASS } }));
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: '', params: { pass: PASS }, tour: true }));
+  await pg.waitForSelector('#tour[open]');
+  // The first-open tour (|C1466): the workshop in a minute, before setting up.
+  check('the tour opens first, for a gardener new to the Bale Class: "Welcome to the Bale Gardener Class"', (await pg.textContent('#tour-title')) === 'Welcome to the Bale Gardener Class' &&
+    (await pg.$$('#tour-dots span')).length === 6, await pg.textContent('#tour-title'));
+  await shot(pg, '9a-tour');
+  const titles = [];
+  for (let i = 0; i < 5; i++) { await pg.click('#tour-next'); titles.push(await pg.textContent('#tour-title')); }
+  check('its cards: condition, warm then cool, plant, the log, your turn', titles.join(' | ') === '1. Condition your bales | 2. Watch it warm, then cool | 3. Plant | 4. Keep the log | Your turn' &&
+    (await pg.textContent('#tour-next')) === 'Set up my garden', titles);
+  await pg.click('#tour-back');
+  check('Back goes back a card', (await pg.textContent('#tour-title')) === '4. Keep the log', '');
+  await pg.click('#tour-next');
+  await pg.click('#tour-next');
   await pg.waitForSelector('#v-setup:not([hidden])');
-  check('the survey\'s link signs Pat in: Pat sets up a garden, and sees none of the admin\'s', (await pg.textContent('#me-line')).includes('Signed in as Pat S.') && (await pg.textContent('#setup-title')) === 'Set up your garden', await pg.textContent('#me-line'));
+  check('Set up my garden: the tour closes on setting up, and it\'s remembered for Pat', !(await pg.evaluate(() => document.getElementById('tour').open)) &&
+    !!g.__book.getSheetByName('Accounts').data.find(x => x[1] === 'gardener@example.org')[8], g.__book.getSheetByName('Accounts').data);
+  check('the survey\'s link signs Pat in: Pat sets up a garden, and sees none of the admin\'s', (await pg.textContent('#me-public')) === 'Pat Sample' && (await pg.textContent('#setup-title')) === 'Set up your garden', await pg.textContent('#me-public'));
+  check('setting up says nothing of the ASU greenhouse (|C1466)', (await pg.getAttribute('#g-name', 'placeholder')) === 'e.g. Back yard', await pg.getAttribute('#g-name', 'placeholder'));
   check('and the link is taken off the address', (await pg.evaluate(() => window.__replaced)).length === 1, await pg.evaluate(() => window.__replaced));
   await shot(pg, '9-pass');
   check('no errors by the survey\'s link', errs.length === 0, errs);
@@ -500,7 +530,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   g.__run('logSaveMany', { token: patTok, rows: [{ key: 1, bale: pb, date: '2026-11-20', temp: 75 }, { key: 2, bale: pb, date: '2026-11-21', temp: 80 }] });
   ({ pg, errs, ctx } = await open(b, { preview: true }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('an admin\'s garden page has Volunteer hours', await visible(pg, 'go-hours'), null);
+  check('an admin has Volunteer hours, in their bar\'s panel, under Admin (|C1467)', !(await visible(pg, 'go-hours')) && (await pg.click('#me-toggle'), await visible(pg, 'go-hours')), null);
   slowAll = 800;
   await pg.click('#go-hours');
   await pg.waitForSelector('#working-box[open]');
@@ -527,9 +557,39 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     evRow[0] === 'E001' && evRow[1] === 'Bale Gardener Class, November 2026' && /Sent as E001/.test(await pg.textContent('[data-month="2026-11"]')), [await pg.textContent('#notice'), evRow]);
   check('Volunteer hours: no page errors', errs.length === 0, errs);
   await ctx.close();
-  ({ pg, errs, ctx } = await open(b, { preview: true, token: patTok }));
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: patTok, tour: true }));   // Pat has seen the tour: it opens only by Take the tour again
   await pg.waitForSelector('#v-garden:not([hidden])');
-  check('a gardener who isn\'t an admin has no Volunteer hours', !(await visible(pg, 'go-hours')) && !(await visible(pg, 'survey-card')), null);
+  await pg.click('#me-toggle');
+  check('a gardener who isn\'t an admin has no Volunteer hours, and no Admin in the panel', !(await visible(pg, 'go-hours')) && !(await visible(pg, 'me-admin')) && !(await visible(pg, 'survey-card')), null);
+  // Change my details (|C1467): first and last name.
+  await pg.click('#me-edit');
+  await pg.fill('#me-first', 'Patricia');
+  slowAll = 800;
+  await pg.click('#me-form button[type=submit]');
+  await pg.waitForSelector('#working-box[open]');
+  check('Change my details: Save dims the screen with "Saving your details…"', (await pg.textContent('#working-box')).includes('Saving your details…'), await pg.textContent('#working-box'));
+  await pg.waitForFunction(() => document.getElementById('me-public').textContent === 'Patricia Sample');
+  slowAll = 0;
+  check('…and the bar and the Sheet have the new name', g.__book.getSheetByName('Accounts').data.find(x => x[1] === 'gardener@example.org')[2] === 'Patricia', '');
+  g.__run('meSave', { token: patTok, first: 'Pat', last: 'Sample' });
+  // Take the tour again: its cards, then the look around the garden, each part lit.
+  if (!(await visible(pg, 'me-tour'))) await pg.click('#me-toggle');   // the panel stays open after saving your details
+  await pg.click('#me-tour');
+  await pg.waitForSelector('#tour[open]');
+  for (let i = 0; i < 5; i++) await pg.click('#tour-next');
+  check('Take the tour again: its last card offers Show me, for a gardener with a garden', (await pg.textContent('#tour-next')) === 'Show me', await pg.textContent('#tour-next'));
+  await pg.click('#tour-next');
+  await pg.waitForSelector('#spot:not([hidden])');
+  await pg.waitForTimeout(300);
+  check('the look around starts on your bales, lit', (await pg.textContent('#spot-title')) === 'Your bales' &&
+    await pg.evaluate(() => { const h = document.getElementById('spot-hole').getBoundingClientRect(), d = document.getElementById('diagram').getBoundingClientRect(); return h.top <= d.top && h.bottom >= d.bottom; }), await pg.textContent('#spot-title'));
+  await shot(pg, '9b-spot');
+  const spots = [await pg.textContent('#spot-title')];
+  for (let i = 0; i < 4; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
+  check('then Today, Temperatures, The log, and You (your bar)', spots.join(' | ') === 'Your bales | Today | Temperatures | The log | You' && (await pg.textContent('#spot-next')) === 'Done', spots);
+  await pg.click('#spot-next');
+  check('Done closes it', !(await visible(pg, 'spot')), '');
+  check('the tour: no page errors', errs.length === 0, errs);
   await ctx.close();
   ci.sheets['Survey Links'].getRange(4, 1, 1, 10).setValues([[FOLLOW, '2026-12-20 8:00', 'Follow-up', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'gardener@example.org', '']]);
   Object.keys(g.__cache).filter(k => /^survey-due:/.test(k)).forEach(k => delete g.__cache[k]);

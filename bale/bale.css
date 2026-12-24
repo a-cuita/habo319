@@ -222,7 +222,41 @@ body.is-wide { max-width: 1100px; }
 /* Signing in (S12-P3), and who's signed in, under everything. */
 #signin-code .btn { margin-top: 6px; }
 #si-sent { margin: 12px 0 6px; font-weight: 600; }
-.bg-me { text-align: center; margin: 18px 0 8px; }
+/* Your bar, as the Litter Class's (|C1467): sticky at the top, your name; its panel drops down over the page. */
+.bg-me-bar { position: sticky; top: 0; z-index: 40; margin: -4px 0 14px; }
+.bg-me-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer; text-align: left;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+.bg-me-who { overflow-wrap: anywhere; }
+.bg-me-caret { color: var(--text-dim); }
+.bg-me-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); max-height: calc(100vh - 90px); overflow-y: auto; overscroll-behavior: contain; padding: 12px;
+  background: var(--surface-2, #f4f4f5); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22); }
+.bg-me-panel .card { margin-bottom: 10px; }
+.bg-me-panel .btn + .btn { margin-top: 8px; }
+.bg-me-name { font-size: 1.2rem; font-weight: 800; margin: 0 0 6px; overflow-wrap: anywhere; }
+.bg-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 0.92rem; }
+.bg-facts dt { color: var(--text-dim); }
+.bg-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The first-open tour (|C1466): a card at a time, then a look around the garden with each part lit. */
+.bg-tour { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 32px); overflow-y: auto; width: min(440px, calc(100vw - 32px)); border: none; border-radius: var(--radius); padding: 22px 20px 16px; text-align: center; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+.bg-tour::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.bg-tour h2 { margin: 6px 0 8px; }
+.bg-tour p { margin: 0 0 14px; line-height: 1.45; }
+.bg-tour-mark { font-size: 2.6rem; line-height: 1; }
+.bg-tour-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; }
+.bg-tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.bg-tour-dots span.on { background: var(--primary); }
+.bg-tour-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.bg-tour-row .btn { flex: 1 1 0; width: auto; }
+.bg-tour .btn + .btn { margin-top: 0; }
+.bg-tour .link-btn { margin-top: 12px; }
+.bg-spot { position: fixed; inset: 0; z-index: 60; }
+.bg-spot-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55); outline: 3px solid #fde047; transition: all 0.25s ease; pointer-events: none; }
+.bg-spot-card { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); }
+.bg-spot-card h3 { margin: 0 0 6px; }
+.bg-spot-card p { margin: 0 0 12px; line-height: 1.4; }
+.bg-spot-card .btn { flex: 0 0 auto; width: auto; min-width: 120px; }
 
 /* S12-P3 round 2: volunteer hours, and the follow-up survey */
 .bg-month { border-top: 1px solid var(--border); padding: 12px 0; }

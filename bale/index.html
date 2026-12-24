@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener Class</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=9">
+<link rel="stylesheet" href="bale.css?v=10">
 </head>
 <body>
 
@@ -15,6 +15,38 @@
 </header>
 
 <main>
+  <!-- Your bar, as the Litter Class's (|C1467): your name at the top of every screen once you're signed in; tap it for
+       your details, the admin tools, the tour again, and Sign out on this phone. -->
+  <div class="bg-me-bar" id="me-bar" hidden>
+    <button class="bg-me-toggle" id="me-toggle" type="button" aria-expanded="false" aria-controls="me-panel">
+      <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
+    </button>
+    <div class="bg-me-panel" id="me-panel" hidden>
+      <section class="card" id="me-view">
+        <p class="bg-me-name" id="me-name"></p>
+        <dl class="bg-facts"><dt>Email</dt><dd id="me-email"></dd><dt>This phone</dt><dd>Signed in</dd></dl>
+        <button class="btn btn-secondary" id="me-edit" type="button">Change my details</button>
+        <button class="btn btn-secondary" id="me-tour" type="button">Take the tour again</button>
+      </section>
+      <form class="card" id="me-form" novalidate hidden>
+        <h2>Change my details</h2>
+        <div class="row2">
+          <div class="ig"><label for="me-first">First name</label><input id="me-first" maxlength="60" autocomplete="given-name"></div>
+          <div class="ig"><label for="me-last">Last name</label><input id="me-last" maxlength="60" autocomplete="family-name"></div>
+        </div>
+        <p class="muted small">Your email stays as it is: it's how you sign in.</p>
+        <p class="err" id="me-err"></p>
+        <button class="btn btn-primary" type="submit">Save my details</button>
+        <button class="btn btn-secondary" type="button" id="me-cancel">Cancel</button>
+      </form>
+      <section class="card" id="me-admin" hidden>
+        <h2>Admin</h2>
+        <button class="btn btn-secondary" type="button" id="go-hours">Volunteer hours</button>
+      </section>
+      <div class="center"><button class="link-btn" id="sign-out" type="button">Sign out on this phone</button></div>
+    </div>
+  </div>
+
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
   <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
@@ -55,7 +87,7 @@
       <h2 id="setup-title">Set up your garden</h2>
       <p class="muted small" id="setup-intro">Your bales, as they stand: how many rows, and how many bales in each row.</p>
       <form id="setup-form" novalidate>
-        <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="ASU greenhouse" autocomplete="off"></div>
+        <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="e.g. Back yard" autocomplete="off"></div>
         <div class="ig"><label for="g-place">Where it is</label><input id="g-place" maxlength="120" placeholder="Optional" autocomplete="off"></div>
         <label class="choice-row"><input type="checkbox" id="g-greenhouse" checked> These bales are in a greenhouse</label>
         <p class="muted small">In a greenhouse, the log keeps its daily low and high, and the graph shows them.</p>
@@ -113,7 +145,6 @@
       <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
       <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
       <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
-      <button class="btn btn-secondary" type="button" id="go-hours" hidden>Volunteer hours</button>
       <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
     </div>
     <p class="muted small center" id="credit"></p>
@@ -308,11 +339,33 @@
     </div>
   </section>
 
-  <p class="muted small bg-me" id="me-line" hidden>Signed in as <b id="me-label"></b> <button class="link-btn inline" type="button" id="sign-out">Sign out</button></p>
+  <!-- The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words, for Jeremy to reword. -->
+  <dialog class="bg-tour" id="tour" aria-labelledby="tour-title">
+    <div class="bg-tour-mark" id="tour-mark" aria-hidden="true"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div class="bg-tour-dots" id="tour-dots" aria-hidden="true"></div>
+    <div class="bg-tour-row">
+      <button class="btn btn-secondary" type="button" id="tour-back">Back</button>
+      <button class="btn btn-primary" type="button" id="tour-next">Next</button>
+    </div>
+    <button class="link-btn" type="button" id="tour-skip">Skip the tour</button>
+  </dialog>
+  <div class="bg-spot" id="spot" hidden>
+    <div class="bg-spot-hole" id="spot-hole"></div>
+    <div class="bg-spot-card card" id="spot-card" role="dialog" aria-labelledby="spot-title">
+      <h3 id="spot-title"></h3>
+      <p id="spot-text"></p>
+      <div class="bg-tour-row">
+        <button class="link-btn" type="button" id="spot-skip">Skip</button>
+        <button class="btn btn-primary" type="button" id="spot-next">Next</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=10"></script>
+<script src="bale.js?v=11"></script>
 </body>
 </html>

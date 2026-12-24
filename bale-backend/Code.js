@@ -96,8 +96,9 @@ var TABS = {
   // The day's low and high outside, at the place in Settings, from Open-Meteo (open-meteo.com).
   weather: { name: 'Weather', head: ['Date', 'Low (°F)', 'High (°F)', 'Place', 'Source', 'Added'], text: ['Date', 'Place', 'Source', 'Added'] },
   // Gardeners (Accounts.js): one row each, made when they first sign in. A date in Removed closes one.
-  accounts: { name: 'Accounts', head: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed'],
-    text: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed'] },
+  // Tour seen (round 2, |C1466): when the gardener finished or skipped the first-open tour; blank shows it.
+  accounts: { name: 'Accounts', head: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed', 'Tour seen'],
+    text: ['Account ID', 'Email', 'First name', 'Last name', 'Came by', 'Check-in ID', 'Created', 'Removed', 'Tour seen'] },
   // Signed-in phones: each keeps a secret, and this keeps only its fingerprint. A date in Ended signs one out.
   devices: { name: 'Devices', head: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'],
     text: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'] },
@@ -128,7 +129,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r10';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r11';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -221,7 +222,9 @@ function actions_() {
     noteAdd: noteAdd_,
     noteRemove: function (req) { return remove_('notes', 'Note ID', req.id); },
     hours: hours_,
-    hoursApprove: hoursApprove_
+    hoursApprove: hoursApprove_,
+    meSave: meSave_,
+    tourDone: tourDone_
   };
 }
 

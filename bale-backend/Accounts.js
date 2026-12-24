@@ -150,7 +150,27 @@ function setMe_(account) {
 function meOut_() {
   var a = me_.account, first = String(a['First name'] || '').trim(), last = String(a['Last name'] || '').trim();
   return { label: first ? first + (last ? ' ' + last.charAt(0) + '.' : '') : String(a.Email), email: String(a.Email),
+    first: first, last: last, name: (first + ' ' + last).trim(), tourSeen: !!String(a['Tour seen'] || '').trim(),
     admin: admins_().indexOf(String(a.Email).toLowerCase()) !== -1 };
+}
+
+// Change my details (your bar's panel, as the Litter Class's, |C1467): first and last name.
+function meSave_(req) {
+  var first = text_(req.first, 60, 'Your first name'), last = text_(req.last, 60, 'Your last name');
+  if (!first) throw new Error('Give your first name.');
+  put_('accounts', { 'First name': first, 'Last name': last }, me_.account._row);
+  me_.account['First name'] = first;
+  me_.account['Last name'] = last;
+  return { me: meOut_() };
+}
+
+// The first-open tour, finished or skipped (|C1466): it isn't shown again on its own; Take the tour again shows it.
+function tourDone_() {
+  if (!String(me_.account['Tour seen'] || '').trim()) {
+    put_('accounts', { 'Tour seen': now_() }, me_.account._row);
+    me_.account['Tour seen'] = now_();
+  }
+  return { me: meOut_() };
 }
 
 /* ── What the account owns ── */
