@@ -94,6 +94,9 @@
   .ws-staff h3 { margin: 0 0 4px; font-size: 1rem; }
   .ws-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
   .ws-pin { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+  .ws-pin-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
+  .ws-pin-form input { width: 9em; }
+  .ws-pin-form p { flex-basis: 100%; margin: 0; }
   .admin-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38);
     backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
   .admin-scrim[hidden] { display: none; }
@@ -419,7 +422,7 @@
       <div class="bar">
         <div class="seg" id="views">
           <button type="button" data-view="preview" class="on">Preview</button>
-          <button type="button" data-view="qr">QR code</button>
+          <button type="button" data-view="qr">Links</button>
         </div>
         <div class="seg" id="devices">
           <button type="button" data-device="phone" class="on">Phone</button>
@@ -457,7 +460,7 @@
         <!-- Its own staff (Dec 24, Jeremy): a Workshop leader or Workshop assistant, each with their own PIN. -->
         <div class="ws-staff" id="ws-staff">
           <h3>Workshop staff</h3>
-          <p class="muted">Each gets their own PIN for this workshop's Staff sign-in, on its check-in pages, while its check-in is open: the head count and the roll. HABO Invoicing emails them their invitation, with their PIN, from HABO's address.</p>
+          <p class="muted">Each gets their own PIN for this workshop's Staff sign-in, on its check-in pages, while its check-in is open: the roll, and Change my PIN. HABO Invoicing emails them their invitation, with their PIN, from HABO's address.</p>
           <div id="ws-list"></div>
           <div class="field"><label for="ws-person">Who</label><select id="ws-person"></select></div>
           <div class="row">
@@ -639,7 +642,33 @@
       var row = el('div', 'ws-row');
       var who = el('span', null, s.name + ' · ' + s.role + ' · ');
       who.appendChild(el('span', 'ws-pin', 'PIN ' + s.pin));
+      if (s.changedBy === 'Themselves') who.appendChild(el('span', 'muted', ' (they chose it)'));
       row.appendChild(who);
+      // Round 3 (|Q1193 (a)): type their PIN, or press New PIN. Either sends them a fresh invitation with it.
+      var change = el('button', 'btn', 'Change PIN');
+      change.type = 'button';
+      var form = el('div', 'ws-pin-form');
+      form.hidden = true;
+      var input = el('input');
+      input.inputMode = 'numeric'; input.maxLength = 8; input.autocomplete = 'off';
+      input.placeholder = '4 to 8 numbers';
+      input.setAttribute('aria-label', 'New PIN for ' + s.name);
+      var save = el('button', 'btn primary', 'Save PIN'), fresh = el('button', 'btn', 'New PIN');
+      save.type = 'button'; fresh.type = 'button';
+      var hint = el('p', 'muted', 'They get a fresh invitation with it, from HABO Invoicing.');
+      [input, save, fresh, hint].forEach(function (x) { form.appendChild(x); });
+      change.addEventListener('click', function () { form.hidden = !form.hidden; if (!form.hidden) input.focus(); });
+      var setPin = function (pin) {
+        $('ws-error').textContent = '';
+        var done = dim(pin ? 'Saving the PIN…' : 'Making a new PIN…');
+        call('adminSetWorkshopPin', { id: s.id, pin: pin }).then(function (data) { done(); apply(data); }, function (err) { done(); $('ws-error').textContent = message(err); });
+      };
+      save.addEventListener('click', function () {
+        if (!/^[0-9]{4,8}$/.test(input.value.trim())) { $('ws-error').textContent = 'A PIN is 4 to 8 numbers.'; return; }
+        setPin(input.value.trim());
+      });
+      fresh.addEventListener('click', function () { setPin(''); });
+      row.appendChild(change);
       var rm = el('button', 'btn', 'Remove');
       rm.type = 'button';
       rm.addEventListener('click', function () {
@@ -649,6 +678,7 @@
       });
       row.appendChild(rm);
       list.appendChild(row);
+      list.appendChild(form);
     });
     var pick = $('ws-person');
     pick.innerHTML = '';
@@ -989,7 +1019,7 @@
     var box = $('qr-box');
     if (!ev) {
       $('qr-name').textContent = '';
-      box.innerHTML = '<p class="muted">Pick an event to see its QR code.</p>';
+      box.innerHTML = '<p class="muted">Pick an event to see its links.</p>';
       $('qr-url').value = '';
       $('open-link').removeAttribute('href');
       $('kiosk-url').value = '';

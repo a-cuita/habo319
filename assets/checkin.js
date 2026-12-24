@@ -177,7 +177,7 @@ window.CheckIn = { start: function (given) {
     if (who.stage === 'contact') {
       // At a workshop, only an email gets the after survey, the way into the Bale Class (your words, Dec 24).
       return title + field('ci-contact', 'Email or phone', 'email', who.contact, 'contact') +
-        (event.workshop ? '<p class="muted small ci-email-note">Email required for the Bale Gardener Class web app.</p>' : '') +
+        (event.workshop ? '<p class="muted small ci-email-note">Email required for the HABO Bale Gardener web app.</p>' : '') +
         '<button class="btn btn-primary" type="button" id="ci-lookup">Next</button>';
     }
     if (who.stage === 'pick') {
@@ -202,7 +202,7 @@ window.CheckIn = { start: function (given) {
       '</div>' +
       field('ci-email', 'Email', 'email', email, 'email') +
       field('ci-phone', 'Phone', 'tel', phone, 'tel') +
-      '<p class="muted small">Email or phone, at least one, so we can recognize you next time.' + (event.workshop ? ' Email required for the Bale Gardener Class web app.' : '') + '</p>' +
+      '<p class="muted small">Email or phone, at least one, so we can recognize you next time.' + (event.workshop ? ' Email required for the HABO Bale Gardener web app.' : '') + '</p>' +
       (event.workshop ? zip() : '');
   }
 
@@ -659,7 +659,7 @@ window.CheckIn = { start: function (given) {
     // At a workshop: the after survey comes by email (|M1881, |Q1140), the next morning, or sooner with testing timing: "soon" (your words, Dec 24).
     var next = res.workshop
       ? '<p class="done-next muted">' + (res.emailed
-        ? 'We\'ll email you a short survey about today soon. Sending it opens the Bale Class for you.'
+        ? 'We\'ll email you a short survey about today soon. Sending it opens the HABO Bale Gardener web app for you.'
         : 'We send a short survey about today by email. Please give an email at the table so we can send it.') + '</p>'
       : '';
     show('done', '<section class="card done"><div class="done-mark" aria-hidden="true">✓</div>' +
@@ -724,7 +724,7 @@ window.CheckIn = { start: function (given) {
   function renderStaffMenu() {
     show('staff-menu', eventHeader() +
       '<section class="card"><h2>Staff</h2><p class="muted">Signed in as ' + esc(staff.name) + '.</p></section>' +
-      '<button class="btn btn-primary" type="button" id="st-menu-count">Head count</button>' +
+      '<button class="btn btn-primary" type="button" id="st-menu-count">' + (event && event.workshop ? 'The roll' : 'Head count') + '</button>' +
       '<button class="btn btn-secondary" type="button" id="st-menu-admin">Admin tools: events, people, waivers, cards</button>' +
       '<button class="btn btn-secondary" type="button" id="st-menu-out">Sign out</button>' +
       '<p class="err" id="st-err" role="alert"></p>', false);
@@ -769,15 +769,28 @@ window.CheckIn = { start: function (given) {
       (saved ? '<p class="st-saved">Head count saved: ' + esc(saved.counted) + ' counted, ' + esc(saved.system) + ' checked in' +
         (saved.counted === saved.system ? ' ✓' : ' (difference ' + esc(saved.counted - saved.system) + ')') + '.</p>' : '') +
       '</section>' +
-      '<form class="card" id="st-record" novalidate><h3>Record a head count</h3>' +
-      '<div class="row2"><div class="ig"><label for="st-name">Your name</label><input id="st-name" autocomplete="off"></div>' +
-      '<div class="ig"><label for="st-counted">People counted</label><input id="st-counted" type="number" inputmode="numeric" min="0"></div></div>' +
-      '<div class="ig"><label for="st-note">Note (optional)</label><input id="st-note" autocomplete="off"></div>' +
-      '<button class="btn btn-primary" type="submit">Save head count</button>' +
-      '<p class="err" id="st-err" role="alert"></p></form>' +
+      // Round 3 (|Q1195): a workshop's roll is its count, so it has no head count to record; other events keep theirs.
+      (data.workshop ? '' :
+        '<form class="card" id="st-record" novalidate><h3>Record a head count</h3>' +
+        '<div class="row2"><div class="ig"><label for="st-name">Your name</label><input id="st-name" autocomplete="off"></div>' +
+        '<div class="ig"><label for="st-counted">People counted</label><input id="st-counted" type="number" inputmode="numeric" min="0"></div></div>' +
+        '<div class="ig"><label for="st-note">Note (optional)</label><input id="st-note" autocomplete="off"></div>' +
+        '<button class="btn btn-primary" type="submit">Save head count</button>' +
+        '<p class="err" id="st-err" role="alert"></p></form>') +
       '<section class="card"><h3>' + (data.workshop ? 'The roll' : 'Checked in') + '</h3>' +
-        (data.workshop ? '<p class="muted small">Everyone who checked in is ticked. Untick anyone who isn\'t here: they get no thank-you, no survey, no Bale Gardener Class and no hours.</p>' : '') +
-        list + '</section>', false);
+        (data.workshop ? '<p class="muted small">Everyone who checked in is ticked. Untick anyone who isn\'t here: they get no thank-you, no survey, no HABO Bale Gardener and no hours.</p>' +
+          '<p class="err" id="st-err" role="alert"></p>' : '') +
+        list + '</section>' +
+      // Round 3 (|Q1193 (a)): a workshop staff member can change their own PIN here.
+      (staff && !staff.token && staff.who ?
+        '<section class="card"><h3>Your PIN</h3><p class="muted small">Pick one you\'ll remember: 4 to 8 numbers. It works for ' + esc(data.eventName) + ' only.</p>' +
+        '<button class="btn btn-secondary" type="button" id="st-pin-open">Change my PIN</button>' +
+        '<form id="st-pin-form" novalidate hidden>' +
+        '<div class="row2"><div class="ig"><label for="st-pin-new">New PIN</label><input id="st-pin-new" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+        '<div class="ig"><label for="st-pin-again">The same again</label><input id="st-pin-again" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div></div>' +
+        '<button class="btn btn-primary" type="submit">Save my PIN</button>' +
+        '<p class="err" id="st-pin-err" role="alert"></p></form>' +
+        '<p class="st-saved" id="st-pin-done" hidden>Your PIN is changed. Use it next time you sign in.</p></section>' : ''), false);
     Array.prototype.forEach.call(root.querySelectorAll('[data-present]'), function (box) {
       box.addEventListener('change', function () {
         var y = window.scrollY;
@@ -788,17 +801,45 @@ window.CheckIn = { start: function (given) {
       });
     });
     document.getElementById('st-done').addEventListener('click', staff && staff.token ? renderStaffMenu : signOut);
-    document.getElementById('st-record').addEventListener('submit', recordCount);
-    if (staff && (staff.name || staff.who)) document.getElementById('st-name').value = staff.name || staff.who;
+    var rec = document.getElementById('st-record');
+    if (rec) rec.addEventListener('submit', recordCount);
+    if (rec && staff && (staff.name || staff.who)) document.getElementById('st-name').value = staff.name || staff.who;
+    var pinOpen = document.getElementById('st-pin-open');
+    if (pinOpen) {
+      pinOpen.addEventListener('click', function () {
+        pinOpen.hidden = true;
+        document.getElementById('st-pin-form').hidden = false;
+        document.getElementById('st-pin-new').focus();
+      });
+      document.getElementById('st-pin-form').addEventListener('submit', changePin);
+    }
     timers.staff = setInterval(refreshStaff, STAFF_REFRESH_MS);
   }
 
+  // Round 3 (|Q1193 (a)): a workshop staff member's own new PIN. Nothing is emailed: they chose it.
+  function changePin(e) {
+    e.preventDefault();
+    var err = document.getElementById('st-pin-err');
+    var pin = document.getElementById('st-pin-new').value.trim(), again = document.getElementById('st-pin-again').value.trim();
+    err.textContent = '';
+    if (!/^[0-9]{4,8}$/.test(pin)) { err.textContent = 'A PIN is 4 to 8 numbers.'; return; }
+    if (pin !== again) { err.textContent = 'The two don\'t match. Type it again.'; return; }
+    App.working('Changing your PIN…', App.api('staffChangePin', { code: event.code, staffCode: staff.code, newPin: pin, kiosk: kiosk }))
+      .then(function () {
+        staff.code = pin;
+        document.getElementById('st-pin-form').hidden = true;
+        document.getElementById('st-pin-done').hidden = false;
+      })
+      .catch(function (error) { err.textContent = error.message; });
+  }
+
   function refreshStaff() {
-    // Don't redraw while someone is typing a head count.
-    var form = document.getElementById('st-record');
+    // Don't redraw while someone is typing a head count, or a new PIN.
+    var form = document.getElementById('st-record'), pinForm = document.getElementById('st-pin-form');
     var typed = form && Array.prototype.some.call(form.querySelectorAll('input'), function (i) {
       return i.value && !(i.id === 'st-name' && staff && i.value === staff.name);
     });
+    if (pinForm && !pinForm.hidden) typed = true;
     if (typed || !staff) return;
     App.api('staffHeadcount', Object.assign({ code: event.code }, staffAuth()))
       .then(function (data) {

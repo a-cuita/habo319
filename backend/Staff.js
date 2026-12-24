@@ -93,6 +93,7 @@ function adminCall_(req) {
     adminSaveCard: adminSaveCard,
     adminAddWorkshopStaff: adminAddWorkshopStaff,
     adminRemoveWorkshopStaff: adminRemoveWorkshopStaff,
+    adminSetWorkshopPin: adminSetWorkshopPin,
     adminListHeadshots: adminListHeadshots,
     adminListImages: adminListImages,
     adminGetImage: adminGetImage

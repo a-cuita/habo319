@@ -43,7 +43,7 @@ window.AfterSurvey = { start: function (params) {
 
   function heading() {
     if (isAfter(survey.survey)) return { title: 'Thanks for coming, ' + survey.first + '!',
-      text: survey.eventName + ': a few questions about the workshop. About two minutes. Sending them opens the Bale Gardener Class web application for you, to help you build your bale garden at home.' };
+      text: survey.eventName + ': a few questions about the workshop. About two minutes. Sending them opens the HABO Bale Gardener web app for you, to help you build your bale garden at home.' };
     if (isFollowUp(survey.survey)) return { title: 'How\'s your bale garden, ' + survey.first + '?',
       text: survey.eventName + ': a few questions about how it\'s going since the workshop. About two minutes.' };
     return { title: 'Hi, ' + survey.first + '!',
@@ -96,9 +96,9 @@ window.AfterSurvey = { start: function (params) {
     }
     root.innerHTML = '<section class="card congrats">' + sparks +
       '<div class="congrats-mark" aria-hidden="true">🌱</div>' +
-      '<h2>' + esc(res.already ? 'You\'ve already sent your answers, ' + res.first + '!' : 'You\'re a Bale Class gardener, ' + res.first + '!') + '</h2>' +
-      '<p>' + (res.already ? 'The Bale Class is open for you.' : 'Thank you. Your answers help us plan the next workshop, and the Bale Class is open for you now.') + '</p>' +
-      '<a class="btn" id="sv-bale" href="' + esc(res.bale) + '" target="_top" rel="noopener">Open the Bale Class</a>' +
+      '<h2>' + esc(res.already ? 'You\'ve already sent your answers, ' + res.first + '!' : 'You\'re a bale gardener, ' + res.first + '!') + '</h2>' +
+      '<p>' + (res.already ? 'HABO Bale Gardener is open for you.' : 'Thank you. Your answers help us plan the next workshop, and the HABO Bale Gardener web app is open for you now.') + '</p>' +
+      '<a class="btn" id="sv-bale" href="' + esc(res.bale) + '" target="_top" rel="noopener">Open HABO Bale Gardener</a>' +
       '<p class="small" style="margin-top:12px">Grow your bales at home with it: conditioning, temperatures, plantings and notes.</p>' +
       '</section>';
     window.scrollTo(0, 0);
@@ -110,8 +110,8 @@ window.AfterSurvey = { start: function (params) {
     root.innerHTML = '<section class="card sv-thanks">' +
       '<h2>' + esc(res.already ? 'You\'ve already sent your answers, ' + res.first + '. Thank you!' : 'Thank you, ' + res.first + '!') + '</h2>' +
       '<p>' + esc(planted ? 'Your answers help us plan the next workshops and show what they do.' :
-        'Your answers help us plan the next workshops. Whenever you\'re ready to plant, the Bale Class is there to help.') + '</p>' +
-      '<a class="btn" id="sv-bale" href="' + esc(res.bale) + '" target="_top" rel="noopener">Open the Bale Class</a>' +
+        'Your answers help us plan the next workshops. Whenever you\'re ready to plant, HABO Bale Gardener is there to help.') + '</p>' +
+      '<a class="btn" id="sv-bale" href="' + esc(res.bale) + '" target="_top" rel="noopener">Open HABO Bale Gardener</a>' +
       '</section>';
     window.scrollTo(0, 0);
   }

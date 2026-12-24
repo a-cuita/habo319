@@ -86,7 +86,7 @@ async function waits(pg, press, words, name) {
   {
     const { pg, errs, ctx } = await open(b, 'register/?w=E001');
     await pg.waitForSelector('#rg-form');
-    check('register: a quiet note that the Bale Class needs an email (your words, Dec 24)', /Email required for the Bale Gardener Class web app\./.test(await pg.textContent('#rg-form')), await pg.textContent('#rg-form'));
+    check('register: a quiet note that HABO Bale Gardener needs an email (your words, Dec 24; the name, |Q1189 (a))', /Email required for the HABO Bale Gardener web app\./.test(await pg.textContent('#rg-form')), await pg.textContent('#rg-form'));
     check('register: the workshop\'s name, day and place', await pg.textContent('.reg-card h2') === 'Bale Gardening Workshop 1' &&
       /Wednesday, December 23 · 10:00 AM – 12:00 PM/.test(await pg.textContent('.reg-card')) && /Trinity/.test(await pg.textContent('.reg-card')), await pg.textContent('.reg-card'));
     const og = await pg.evaluate(() => [...document.querySelectorAll('meta[property^="og:"]')].map(m => m.getAttribute('property') + '=' + m.content));
@@ -126,7 +126,7 @@ async function waits(pg, press, words, name) {
     await pg.waitForSelector('#ci-manual-toggle');
     await pg.click('#ci-manual-toggle');
     check('iPad: the form starts with one box, email or phone, and no name boxes', await pg.isVisible('#ci-contact') && !(await pg.$('#ci-first')) && await pg.isHidden('#ci-rest'), '');
-    check('iPad, at a workshop: under it, "Email required for the Bale Gardener Class web app."', (await pg.textContent('.ci-email-note')) === 'Email required for the Bale Gardener Class web app.', null);
+    check('iPad, at a workshop: under it, "Email required for the HABO Bale Gardener web app."', (await pg.textContent('.ci-email-note')) === 'Email required for the HABO Bale Gardener web app.', null);
     await pg.fill('#ci-contact', 'PAT.SAMPLE@example.org');
     await waits(pg, () => pg.click('#ci-lookup'), 'Looking you up…', 'Next');
     await pg.waitForSelector('.who-btn');
@@ -198,7 +198,7 @@ async function waits(pg, press, words, name) {
     await pg.waitForSelector('.staff');
     check('Staff, with Lena\'s own PIN: "Signed in as Lena Leader, Workshop leader", and the roll, everyone ticked', /Signed in as Lena Leader, Workshop leader\./.test(await pg.textContent('.staff')) &&
       (await pg.textContent('#checkin')).includes('The roll') && (await pg.$$('[data-present]')).length >= 2 && (await pg.$$eval('[data-present]', bs => bs.every(x => x.checked))), await pg.textContent('#checkin'));
-    check('her name is in the head count\'s Your name', (await pg.inputValue('#st-name')) === 'Lena Leader', await pg.inputValue('#st-name'));
+    check('round 3: a workshop\'s Staff screen is the roll, with no head count to record (|Q1195)', !(await pg.$('#st-record')) && !(await pg.textContent('#checkin')).includes('Record a head count'), '');
     const debBox = await pg.$$eval('.st-roll', ls => ls.findIndex(l => /Deb Walker/.test(l.textContent)));
     await waits(pg, () => pg.locator('.st-roll').nth(debBox).locator('input').uncheck(), 'Marking them not here…', 'the roll: unticking Deb');
     await pg.waitForFunction(() => /1 not here/.test(document.querySelector('.st-count').textContent));
@@ -207,6 +207,18 @@ async function waits(pg, press, words, name) {
     await shot(pg, 'staff-roll');
     await waits(pg, () => pg.locator('.st-roll').nth(debBox).locator('input').check(), 'Marking them here…', 'the roll: ticking Deb again');
     check('ticked again, she\'s here', tab('Check-ins').find(r => r[5] === 'Deb Walker')[13] === '', tab('Check-ins').find(r => r[5] === 'Deb Walker'));
+    // Round 3 (|Q1193 (a)): Change my PIN.
+    await pg.click('#st-pin-open');
+    await pg.fill('#st-pin-new', '8642');
+    await pg.fill('#st-pin-again', '8643');
+    await pg.click('#st-pin-form button[type=submit]');
+    check('Change my PIN: two that don\'t match are caught', /don't match/.test(await pg.textContent('#st-pin-err')), await pg.textContent('#st-pin-err'));
+    await pg.fill('#st-pin-again', '8642');
+    await waits(pg, () => pg.click('#st-pin-form button[type=submit]'), 'Changing your PIN…', 'Change my PIN');
+    await pg.waitForSelector('#st-pin-done:not([hidden])');
+    check('…saved: "Your PIN is changed", and it\'s hers in the Workshop Staff tab, changed by Themselves', tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[7] === '8642' &&
+      tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[10] === 'Themselves', tab('Workshop Staff'));
+    await shot(pg, 'staff-pin');
     check('Staff: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);
     await ctx.close();
   }
@@ -229,7 +241,7 @@ async function waits(pg, press, words, name) {
     await waits(pg, () => pg.click('#sv-send'), 'Sending…', 'Send');
     await pg.waitForSelector('.congrats');
     const href = await pg.getAttribute('#sv-bale', 'href');
-    check('survey: the green congratulations, and Open the Bale Class with the survey\'s link', /You're a Bale Class gardener, Pat!/.test(await pg.textContent('.congrats')) && href.endsWith('?pass=' + patLink), href);
+    check('survey: the green congratulations, and Open the Bale Class with the survey\'s link', /You're a bale gardener, Pat!/.test(await pg.textContent('.congrats')) && href.endsWith('?pass=' + patLink), href);
     check('survey: it\'s green', await pg.evaluate(() => /22, 163, 74|74, 222, 128/.test(getComputedStyle(document.querySelector('.congrats')).backgroundImage)), '');
     check('survey: the answers are in the Sheet', tab('Survey Answers').filter(r => r[6] === 'Pat Sample').length === 5, tab('Survey Answers').length);
     await pg.waitForTimeout(900);   // its fade-in

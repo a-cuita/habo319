@@ -76,9 +76,11 @@ var TABS = {
   // opens that workshop's Staff screen while its check-in is open. HABO Invoicing emails them their invitation.
   workshopStaff: {
     name: 'Workshop Staff',
-    header: ['Staff ID', 'Added', 'Event ID', 'Event', 'Name', 'Email', 'Role', 'PIN', 'Removed'],
-    widths: [90, 150, 80, 220, 180, 220, 150, 80, 150],
-    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: 'yyyy-mm-dd h:mm' }
+    // Round 3 (|Q1193 (a)): a PIN can be typed by an admin, or changed by its owner. Each admin change sends a fresh invitation
+    // (HABO Invoicing sends one more whenever Admin PIN changes is more than the invitations sent less one).
+    header: ['Staff ID', 'Added', 'Event ID', 'Event', 'Name', 'Email', 'Role', 'PIN', 'Removed', 'PIN changed', 'PIN changed by', 'Admin PIN changes'],
+    widths: [90, 150, 80, 220, 180, 220, 150, 80, 150, 150, 130, 130],
+    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm' }
   },
   registrations: {
     name: 'Registrations',
@@ -224,6 +226,7 @@ function actions_() {
     staffHeadcount: staffHeadcount_,
     staffRecordCount: staffRecordCount_,
     staffSetPresent: staffSetPresent_,
+    staffChangePin: staffChangePin_,
     adminPage: adminPage_,
     admin: adminCall_,
     workshopInfo: workshopInfo_,

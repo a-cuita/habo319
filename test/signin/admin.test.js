@@ -22,7 +22,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
   let slow = 0;
   await ctx.exposeFunction('__gs', async (name, args) => {
-    if (slow && /WorkshopStaff/.test(name)) await new Promise(r => setTimeout(r, slow));
+    if (slow && /WorkshopStaff|WorkshopPin/.test(name)) await new Promise(r => setTimeout(r, slow));
     try { return JSON.stringify({ value: g[name].apply(null, JSON.parse(args)) }); } catch (e) { return JSON.stringify({ error: e.message || String(e) }); }
   });
   await ctx.addInitScript(() => {
@@ -55,6 +55,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   const code = g.readEvents_([], []).find(e => e.id === id).code;
   const frame = await pg.getAttribute('#frame', 'src');
   check('the window\'s preview stays on the public site (an Apps Script link can\'t show inside it)', !!frame && frame.startsWith(SITE) && frame.includes('preview=1'), frame);
+  check('round 3: the view beside Preview is Links (|Q1194)', (await pg.textContent('[data-view="qr"]')) === 'Links', await pg.textContent('[data-view="qr"]'));
   await pg.click('[data-view="qr"]');
   await pg.waitForSelector('#reg-row:not([hidden])');
   check('a workshop: its registration link is on the check-in\'s dev link, while workshops are tried', (await pg.inputValue('#reg-url')) === DEV + '?w=' + id && (await pg.getAttribute('#reg-link', 'href')) === DEV + '?w=' + id, await pg.inputValue('#reg-url'));
@@ -78,12 +79,26 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   slow = 0;
   check('…then Lena is on its staff, Workshop leader, with her PIN', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && r[6] === 'Workshop leader' && /^\d{6}$/.test(r[7])), g.__tab('Workshop Staff').data);
   if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-staff.png') });
+  // Round 3 (|Q1193 (a)): Change PIN, typed or New PIN, with the window dimmed.
+  await pg.click('#ws-list .ws-row button:has-text("Change PIN")');
+  await pg.fill('.ws-pin-form input', '5791');
+  slow = 900;
+  await pg.click('.ws-pin-form button:has-text("Save PIN")');
+  await pg.waitForSelector('#admin-scrim:not([hidden])');
+  check('Change PIN, Save PIN: the window dims, "Saving the PIN…"', (await pg.textContent('#admin-scrim')) === 'Saving the PIN…', await pg.textContent('#admin-scrim'));
+  await pg.waitForFunction(() => /PIN 5791/.test(document.getElementById('ws-list').textContent));
+  slow = 0;
+  check('…then Lena\'s PIN is 5791, changed by Admin', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && r[7] === '5791' && r[10] === 'Admin'), g.__tab('Workshop Staff').data);
+  await pg.click('#ws-list .ws-row button:has-text("Change PIN")');
+  await pg.click('.ws-pin-form button:has-text("New PIN")');
+  await pg.waitForFunction(() => /PIN \d{6}/.test(document.getElementById('ws-list').textContent));
+  check('New PIN: a new 6-digit one, 2 admin changes', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && /^\d{6}$/.test(r[7]) && r[11] === 2), g.__tab('Workshop Staff').data);
   await pg.fill('#ws-name', 'No Email');
   await pg.click('#ws-add');
   await pg.waitForFunction(() => document.getElementById('ws-error').textContent !== '');
   check('without an email, it says why', /their email/.test(await pg.textContent('#ws-error')), await pg.textContent('#ws-error'));
   pg.once('dialog', d => d.accept());
-  await pg.click('#ws-list .ws-row button');
+  await pg.click('#ws-list .ws-row button:has-text("Remove")');
   await pg.waitForFunction(() => /No one yet/.test(document.getElementById('ws-list').textContent));
   check('Remove takes her off (and her PIN stops working)', g.readWorkshopStaff_().length === 0, g.readWorkshopStaff_());
   await saveEvent('Litter cleanup');

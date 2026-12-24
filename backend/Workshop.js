@@ -413,7 +413,7 @@ function workshopPageLink_(param, value) {
 /* ── A workshop's own staff (Dec 24, Jeremy): a Workshop leader or Workshop assistant, each with their own PIN ── */
 
 var WORKSHOP_ROLES = ['Workshop leader', 'Workshop assistant'];
-var STAFF_COL = { id: 1, added: 2, eventId: 3, eventName: 4, name: 5, email: 6, role: 7, pin: 8, removed: 9 };
+var STAFF_COL = { id: 1, added: 2, eventId: 3, eventName: 4, name: 5, email: 6, role: 7, pin: 8, removed: 9, changed: 10, changedBy: 11, adminChanges: 12 };
 
 // Everyone on a workshop's staff, not removed.
 function readWorkshopStaff_() {
@@ -421,10 +421,11 @@ function readWorkshopStaff_() {
   if (!sheet) return [];
   var last = lastRowWith_(sheet, STAFF_COL.id);
   if (last < 2) return [];
-  return sheet.getRange(2, 1, last - 1, STAFF_COL.removed).getDisplayValues().map(function (r, i) {
+  return sheet.getRange(2, 1, last - 1, STAFF_COL.adminChanges).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[STAFF_COL.id - 1].trim(), eventId: r[STAFF_COL.eventId - 1].trim(), eventName: r[STAFF_COL.eventName - 1].trim(),
       name: r[STAFF_COL.name - 1].trim(), email: r[STAFF_COL.email - 1].trim(), role: r[STAFF_COL.role - 1].trim(),
-      pin: r[STAFF_COL.pin - 1].trim(), added: r[STAFF_COL.added - 1].trim(), removed: r[STAFF_COL.removed - 1].trim() };
+      pin: r[STAFF_COL.pin - 1].trim(), added: r[STAFF_COL.added - 1].trim(), removed: r[STAFF_COL.removed - 1].trim(),
+      changed: r[STAFF_COL.changed - 1].trim(), changedBy: r[STAFF_COL.changedBy - 1].trim(), adminChanges: Number(r[STAFF_COL.adminChanges - 1]) || 0 };
   }).filter(function (s) { return s.id && s.pin && !s.removed; });
 }
 
@@ -435,12 +436,25 @@ function workshopStaffFor_(ev, pin) {
   return readWorkshopStaff_().filter(function (s) { return s.eventId === ev.id && s.pin === p; })[0] || null;
 }
 
-// A PIN no one else has: not an admin's, an event's staff code, or another workshop staff member's.
-function newWorkshopPin_() {
+// Every PIN and code in use: admins', events' staff codes, and workshop staff's (but `exceptId`'s own).
+function takenPins_(exceptId) {
   var taken = {};
   readAdminPins_().forEach(function (a) { taken[a.pin] = true; });
   readEvents_([], []).forEach(function (e) { if (e.staffCode) taken[e.staffCode] = true; });
-  readWorkshopStaff_().forEach(function (s) { taken[s.pin] = true; });
+  readWorkshopStaff_().forEach(function (s) { if (s.id !== exceptId) taken[s.pin] = true; });
+  return taken;
+}
+
+// A PIN typed for someone (|Q1193 (a)): 4 to 8 numbers. Null when it's in use; the message is the caller's.
+function typedPin_(pin, exceptId) {
+  var p = String(pin == null ? '' : pin).trim();
+  if (!/^[0-9]{4,8}$/.test(p)) throw new Error('A PIN is 4 to 8 numbers.');
+  return takenPins_(exceptId)[p] ? null : p;
+}
+
+// A PIN no one else has: not an admin's, an event's staff code, or another workshop staff member's.
+function newWorkshopPin_() {
+  var taken = takenPins_('');
   for (var i = 0; i < 200; i++) {
     var pin = String(100000 + Math.floor(Math.random() * 900000));
     if (!taken[pin]) return pin;
@@ -473,6 +487,25 @@ function adminAddWorkshopStaff(input) {
   return adminLoad();
 }
 
+// Sets a workshop staff member's PIN (|Q1193 (a)): the one typed, or a new one when none is. HABO Invoicing then
+// emails them a fresh invitation with it.
+function adminSetWorkshopPin(input) {
+  ensureSchema_();
+  input = input || {};
+  var st = readWorkshopStaff_().filter(function (x) { return x.id === clean_(input.id, 20); })[0];
+  if (!st) throw new Error('They\'re not on the staff any more. Reload.');
+  var typed = String(input.pin == null ? '' : input.pin).trim();
+  var pin = typed ? typedPin_(typed, st.id) : newWorkshopPin_();
+  if (!pin) throw new Error('That PIN is someone else\'s: an admin\'s, a staff code, or another staff member\'s. Pick another.');
+  if (pin === st.pin) throw new Error('That\'s their PIN already.');
+  withLock_(function () {
+    var sheet = getDb_().getSheetByName(TABS.workshopStaff.name);
+    sheet.getRange(st.row, STAFF_COL.pin).setNumberFormat('@').setValue(pin);
+    sheet.getRange(st.row, STAFF_COL.changed, 1, 3).setValues([[new Date(), 'Admin', st.adminChanges + 1]]);
+  });
+  return adminLoad();
+}
+
 // Takes someone off a workshop's staff: their PIN stops working at once.
 function adminRemoveWorkshopStaff(id) {
   ensureSchema_();
@@ -480,4 +513,25 @@ function adminRemoveWorkshopStaff(id) {
   if (!s) throw new Error('They\'re not on the staff any more. Reload.');
   withLock_(function () { getDb_().getSheetByName(TABS.workshopStaff.name).getRange(s.row, STAFF_COL.removed).setValue(new Date()); });
   return adminLoad();
+}
+
+// A workshop staff member changes their own PIN, signed in on Staff while its check-in is open (|Q1193 (a)). No invitation
+// is sent: they chose it. A PIN in use counts as a wrong try, as at sign-in, so it can't be used to find others' PINs.
+function staffChangePin_(req) {
+  ensureSchema_();
+  var ev = findEventByCode_(req.code);
+  if (!ev) throw new Error('We couldn\'t find that event. Reload the screen.');
+  requireNotLocked_(SIGNIN_SCOPE);
+  if (checkinWindow_(ev).status !== 'open') throw new Error('Your PIN can be changed while check-in is open.');
+  var st = workshopStaffFor_(ev, req.staffCode);
+  if (!st) throw new Error('Sign in again with your PIN, then change it.');
+  var pin = typedPin_(req.newPin, st.id);
+  if (!pin) noteWrongCode_(SIGNIN_SCOPE, 'Pick a different PIN.');
+  if (pin !== st.pin) withLock_(function () {
+    var sheet = getDb_().getSheetByName(TABS.workshopStaff.name);
+    sheet.getRange(st.row, STAFF_COL.pin).setNumberFormat('@').setValue(pin);
+    sheet.getRange(st.row, STAFF_COL.changed, 1, 2).setValues([[new Date(), 'Themselves']]);
+  });
+  logSignIn_('Workshop staff: PIN changed', st.name + ' (' + st.role + ')', ev, req.kiosk === true ? 'iPad' : 'Phone or computer');
+  return { changed: true };
 }
