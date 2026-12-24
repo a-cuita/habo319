@@ -189,6 +189,7 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .congrats p { color: #dcfce7; }
 .congrats-mark { font-size: 3.4rem; line-height: 1; animation: congrats-pop 1.2s ease-in-out infinite alternate; }
 .congrats .btn { text-decoration: none; margin-top: 18px; background: #fde047; color: #14532d; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.sv-thanks .btn { text-decoration: none; margin-top: 14px; background: var(--accent); color: #fff; }
 .congrats-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fde047; opacity: 0; animation: congrats-spark 1.8s ease-out infinite; }
 @keyframes congrats-in { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes congrats-pop { from { transform: scale(1) rotate(-6deg); } to { transform: scale(1.15) rotate(6deg); } }
@@ -1800,7 +1801,9 @@ window.Register = { start: function (params) {
 // the link in the thank-you email HABO Invoicing sends the morning after
 // (|M1881, |Q1140). The questions come from the Survey Questions tab. Sending
 // it brings a green, flashy congratulations and the way into the Bale Class,
-// whose link signs that phone in (|M1881, |Q1137).
+// whose link signs that phone in (|M1881, |Q1137). Round 2: the same page answers the
+// later surveys, Follow-up (after a first planting) and 90-day (no planting yet),
+// with their own words and a plain thank-you (|Q1129, |Q1135).
 window.AfterSurvey = { start: function (params) {
   'use strict';
 
@@ -1833,10 +1836,23 @@ window.AfterSurvey = { start: function (params) {
       '<div class="ig"><textarea id="q-' + esc(q.id) + '" aria-label="' + esc(q.text) + '"></textarea></div></section>';
   }
 
+  var AFTER = 'After';
+  function isAfter(kind) { return !kind || String(kind).toLowerCase() === AFTER.toLowerCase(); }
+  function isFollowUp(kind) { return String(kind || '').toLowerCase() === 'follow-up'; }
+
+  function heading() {
+    if (isAfter(survey.survey)) return { title: 'Thanks for coming, ' + survey.first + '!',
+      text: survey.eventName + ': a few questions about the workshop. About two minutes. Sending them opens the Bale Class for you.' };
+    if (isFollowUp(survey.survey)) return { title: 'How\'s your bale garden, ' + survey.first + '?',
+      text: survey.eventName + ': a few questions about how it\'s going since the workshop. About two minutes.' };
+    return { title: 'Hi, ' + survey.first + '!',
+      text: survey.eventName + ': a few questions about the months since the workshop. About two minutes.' };
+  }
+
   function form() {
-    root.innerHTML = '<section class="card"><h2>' + esc('Thanks for coming, ' + survey.first + '!') + '</h2>' +
-      '<p class="muted">' + esc(survey.eventName) + ': a few questions about the workshop. About two minutes. ' +
-      'Sending them opens the Bale Class for you.</p></section>' +
+    var head = heading();
+    root.innerHTML = '<section class="card"><h2>' + esc(head.title) + '</h2>' +
+      '<p class="muted">' + esc(head.text) + '</p></section>' +
       survey.questions.map(questionHtml).join('') +
       '<button class="btn btn-accent" type="button" id="sv-send">Send</button>' +
       '<p class="err" id="sv-err" role="alert"></p>';
@@ -1866,7 +1882,7 @@ window.AfterSurvey = { start: function (params) {
       return;
     }
     App.working('Sending…', App.api('surveySave', { s: token, answers: answers }))
-      .then(congrats)
+      .then(function (res) { (isAfter(res.survey || survey.survey) ? congrats : thanks)(res); })
       .catch(function (error) { err.textContent = error.message; });
   }
 
@@ -1887,6 +1903,18 @@ window.AfterSurvey = { start: function (params) {
     window.scrollTo(0, 0);
   }
 
+  // A later survey's plain thank-you, with the Bale Class's own link.
+  function thanks(res) {
+    var planted = isFollowUp(res.survey || survey.survey);
+    root.innerHTML = '<section class="card sv-thanks">' +
+      '<h2>' + esc(res.already ? 'You\'ve already sent your answers, ' + res.first + '. Thank you!' : 'Thank you, ' + res.first + '!') + '</h2>' +
+      '<p>' + esc(planted ? 'Your answers help us plan the next workshops and show what they do.' :
+        'Your answers help us plan the next workshops. Whenever you\'re ready to plant, the Bale Class is there to help.') + '</p>' +
+      '<a class="btn" id="sv-bale" href="' + esc(res.bale) + '" target="_top" rel="noopener">Open the Bale Class</a>' +
+      '</section>';
+    window.scrollTo(0, 0);
+  }
+
   root.innerHTML = '<section class="card"><p class="muted">Loading…</p></section>';
   if (!App.isConfigured) { message('Not available', 'The survey is not set up yet.'); return; }
   if (!token) { message('Survey not found', 'This link is missing its survey. Please use the link in your email.'); return; }
@@ -1894,7 +1922,7 @@ window.AfterSurvey = { start: function (params) {
     .then(function (res) {
       survey = res;
       document.title = 'Survey: ' + res.eventName;
-      if (res.answered) congrats({ first: res.first, already: true, bale: res.bale });
+      if (res.answered) (isAfter(res.survey) ? congrats : thanks)({ first: res.first, already: true, survey: res.survey, bale: res.bale });
       else form();
     })
     .catch(function (error) { message('Survey not found', error.message); });

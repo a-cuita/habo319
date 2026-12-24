@@ -388,6 +388,7 @@ function ensureSchema_(force) {
     ensureTab_(ss, TABS.surveyQuestions, function (sheet) {
       sheet.getRange(2, 1, SEED_SURVEY.length, SEED_SURVEY[0].length).setValues(SEED_SURVEY).setWrap(true);
     });
+    ensureLaterSurveys_(ss);
     ensureTab_(ss, TABS.surveyLinks);
     ensureTab_(ss, TABS.surveyAnswers);
     Object.keys(TABS).forEach(function (k) { ensureColumns_(ss, TABS[k]); });
@@ -426,7 +427,9 @@ function missingSettings_(ss) {
     [SETTING_CLOSES_AFTER, '60'],
     [SETTING_BANNER_SECONDS, '8'],
     [SETTING_BALE_LINK, DEFAULT_BALE_LINK],
-    [SETTING_WORKSHOP_PAGES, DEFAULT_WORKSHOP_PAGES]
+    [SETTING_WORKSHOP_PAGES, DEFAULT_WORKSHOP_PAGES],
+    [SETTING_FOLLOWUP_DAYS, '14'],
+    [SETTING_NO_PLANTING_DAYS, '90']
   ].filter(function (s) { return have.indexOf(s[0]) === -1; });
 }
 

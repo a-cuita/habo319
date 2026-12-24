@@ -17,7 +17,23 @@ const err = res => res.success ? '' : res.error;
 // The Sheet set up, as the health check does.
 check('health sets up the Sheet', g.__post('health').success, g.__errors);
 ['Registrations', 'Survey Questions', 'Survey Links', 'Survey Answers'].forEach(n => check('tab ' + n + ' made', !!tab(n), Object.keys(g.__book.sheets)));
-check('the after survey\'s draft questions are there, six of them', rows('Survey Questions').length === 6 && rows('Survey Questions').every(r => r[0] === 'After'), rows('Survey Questions').map(r => r[1]));
+const qOf = k => rows('Survey Questions').filter(r => r[0] === k);
+check('the after survey\'s draft questions are there, six of them', qOf('After').length === 6, rows('Survey Questions').map(r => r[1]));
+check('round 2: the follow-up and no-planting surveys\' drafts are there, six each', qOf('Follow-up').length === 6 && qOf('90-day').length === 6 &&
+  qOf('Follow-up')[0][1] === 'F1' && qOf('90-day')[4][1] === 'N5' && /kept you from planting/.test(qOf('90-day')[4][2]), rows('Survey Questions').map(r => r[1]));
+check('round 2: Settings has the two surveys\' days, 14 and 90', rows('Settings').some(r => r[0] === 'Follow-up survey (days after first planting)' && String(r[1]) === '14') &&
+  rows('Settings').some(r => r[0] === 'No-planting survey (days after the workshop)' && String(r[1]) === '90'), rows('Settings').map(r => r[0]));
+{ // A round-1 Sheet: only the after survey's questions. The later ones are added once, and only once.
+  const qs = g.__book.getSheetByName('Survey Questions');
+  qs.data = qs.data.filter((r, i) => i === 0 || r[0] === 'After');
+  delete g.__cache['schema-ok:' + g.schemaFingerprint_()];
+  g.__book.getSheetByName('Settings').data = g.__book.getSheetByName('Settings').data.filter(r => !/^(Follow-up|No-planting) survey/.test(r[0]));
+  g.settingsMemo_ = null;
+  g.__post('health');
+  delete g.__cache['schema-ok:' + g.schemaFingerprint_()];
+  g.__post('health');
+  check('round 2: a round-1 Sheet gets the later questions once', qOf('After').length === 6 && qOf('Follow-up').length === 6 && qOf('90-day').length === 6, rows('Survey Questions').map(r => r[1]));
+}
 check('Banner Cards has an Event ID column', tab('Banner Cards').data[0][11] === 'Event ID', tab('Banner Cards').data[0]);
 check('Settings has the Workshop pages link, the check-in\'s dev link', rows('Settings').some(r => r[0] === 'Workshop pages link' && /script\.google\.com\/macros\/s\/.+\/dev$/.test(r[1])), rows('Settings').map(r => r[0]));
 check('Settings has the Bale Class link', rows('Settings').some(r => r[0] === 'Bale Class link' && /script\.google\.com\/macros\/s\/.+\/dev$/.test(r[1])), rows('Settings').map(r => r[0]));
@@ -115,6 +131,17 @@ check('survey: one row per answer given, with the question as asked', ans.length
 check('survey: its link is marked Answered', rows('Survey Links')[0][9] instanceof Date, rows('Survey Links')[0][9]);
 check('survey: sending again says it\'s done, and adds nothing', g.__post('surveySave', { s: link1[0], answers: { A1: '1', A2: '1', A3: '1', A4: 'No' } }).data.already === true && rows('Survey Answers').length === 5, rows('Survey Answers').length);
 check('survey: loading it again says it\'s answered, with the Bale Class link', g.__post('surveyLoad', { s: link1[0] }).data.answered === true && /pass=/.test(g.__post('surveyLoad', { s: link1[0] }).data.bale), '');
+
+// Round 2: a later survey's link, as HABO Invoicing makes it in Survey Links.
+const LATER = 'ab'.repeat(16);
+tab('Survey Links').data.push([LATER, new Date(NOW), 'Follow-up', 'E001', 'Bale Gardening Workshop 1', 'C001', link1[6], 'Pat Sample', 'pat.sample@example.org', '']);
+const fl = g.__post('surveyLoad', { s: LATER });
+check('follow-up: Pat\'s, with its six questions', fl.success && fl.data.survey === 'Follow-up' && fl.data.questions.length === 6 && fl.data.questions[0].id === 'F1' && fl.data.answered === false, fl);
+const fs = g.__post('surveySave', { s: LATER, answers: { F1: '4', F3: 'Saved money', F4: 'About $40 on tomatoes', F5: '5' } });
+check('follow-up: sent, with the Bale Class\'s plain link (no pass)', fs.success && fs.data.survey === 'Follow-up' && !/pass=/.test(fs.data.bale) && /\/dev$/.test(fs.data.bale), fs);
+check('follow-up: its answers are kept as Follow-up', rows('Survey Answers').filter(r => r[1] === 'Follow-up').length === 4, rows('Survey Answers').length);
+check('follow-up: loading it again says it\'s answered, no pass', g.__post('surveyLoad', { s: LATER }).data.answered === true && !/pass=/.test(g.__post('surveyLoad', { s: LATER }).data.bale), '');
+check('the after survey\'s link still carries its pass', /pass=/.test(g.__post('surveyLoad', { s: link1[0] }).data.bale), '');
 
 // The iPad: the workshop's card with its registration link, until the workshop is over.
 const ipad = g.__post('getEvent', { code: codeOf('E002'), kiosk: true });

@@ -181,6 +181,7 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .congrats p { color: #dcfce7; }
 .congrats-mark { font-size: 3.4rem; line-height: 1; animation: congrats-pop 1.2s ease-in-out infinite alternate; }
 .congrats .btn { text-decoration: none; margin-top: 18px; background: #fde047; color: #14532d; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.sv-thanks .btn { text-decoration: none; margin-top: 14px; background: var(--accent); color: #fff; }
 .congrats-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fde047; opacity: 0; animation: congrats-spark 1.8s ease-out infinite; }
 @keyframes congrats-in { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes congrats-pop { from { transform: scale(1) rotate(-6deg); } to { transform: scale(1.15) rotate(6deg); } }

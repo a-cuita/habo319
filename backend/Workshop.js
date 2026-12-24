@@ -31,6 +31,12 @@ var DEFAULT_BALE_LINK = 'https://script.google.com/macros/s/AKfycbzlecv8jDpbUSrE
 var SETTING_WORKSHOP_PAGES = 'Workshop pages link';
 var DEFAULT_WORKSHOP_PAGES = 'https://script.google.com/macros/s/AKfycbzDyO2LjZ95ph6zSjtIAYgwUOGUa-9bPwWo6jj7Qak/dev';
 var AFTER_SURVEY = 'After';
+// Round 2 (plan items 10 and 11): the follow-up survey, a set number of days after a gardener's first planting, and the
+// no-planting one, a set number of days after the workshop with none. HABO Invoicing reads these two settings, makes
+// each person's link here (Survey Links) when it's due, and emails it (|Q1129, |Q1135).
+var FOLLOWUP_SURVEY = 'Follow-up', NO_PLANTING_SURVEY = '90-day';
+var SETTING_FOLLOWUP_DAYS = 'Follow-up survey (days after first planting)';
+var SETTING_NO_PLANTING_DAYS = 'No-planting survey (days after the workshop)';
 var MAX_REGISTRATIONS_AN_HOUR = 100;   // for one workshop: a guard against a machine filling in the form
 var MAX_LOOKUPS = 300;                 // for one event, in 10 minutes
 
@@ -45,6 +51,31 @@ var SEED_SURVEY = [
   [AFTER_SURVEY, 'A5', 'What, if anything, will you do differently at home because of the workshop?', 'Written', '', 'No'],
   [AFTER_SURVEY, 'A6', 'Anything else you\'d like us to know?', 'Written', '', 'No']
 ];
+// Drafts, for Jeremy to reword in the Sheet: the grant's Phase 2 (what's changed, money saved or earned) and how it's
+// going; the no-planting survey asks the same, for comparison, and what's kept them from planting (|M1881).
+var SEED_LATER_SURVEYS = [
+  [FOLLOWUP_SURVEY, 'F1', 'Since the workshop, how much have you used what you learned?', 'Scale 1 to 5', 'Not at all | A lot', 'Yes'],
+  [FOLLOWUP_SURVEY, 'F2', 'What have you changed at home since the workshop: in your garden, your yard, or where the rain runs off it?', 'Written', '', 'No'],
+  [FOLLOWUP_SURVEY, 'F3', 'Has your bale garden saved you money, or earned you any?', 'Choice', 'Saved money | Earned money | Both | Not yet', 'Yes'],
+  [FOLLOWUP_SURVEY, 'F4', 'About how much, and how?', 'Written', '', 'No'],
+  [FOLLOWUP_SURVEY, 'F5', 'How\'s your bale garden going?', 'Scale 1 to 5', 'Not well | Very well', 'Yes'],
+  [FOLLOWUP_SURVEY, 'F6', 'Anything you\'d like us to know, or help with?', 'Written', '', 'No'],
+  [NO_PLANTING_SURVEY, 'N1', 'Since the workshop, how much have you used what you learned?', 'Scale 1 to 5', 'Not at all | A lot', 'Yes'],
+  [NO_PLANTING_SURVEY, 'N2', 'What have you changed at home since the workshop: in your garden, your yard, or where the rain runs off it?', 'Written', '', 'No'],
+  [NO_PLANTING_SURVEY, 'N3', 'Has anything you learned at the workshop saved you money, or earned you any?', 'Choice', 'Saved money | Earned money | Both | Not yet', 'Yes'],
+  [NO_PLANTING_SURVEY, 'N4', 'About how much, and how?', 'Written', '', 'No'],
+  [NO_PLANTING_SURVEY, 'N5', 'What has kept you from planting a bale garden so far?', 'Choice', 'Couldn\'t find bales | No room | No time | The cost | The weather or the season | Something else', 'Yes'],
+  [NO_PLANTING_SURVEY, 'N6', 'What would help you start one?', 'Written', '', 'No']
+];
+
+// The later surveys' draft questions, added once to a Survey Questions tab that has none for them (a tab made in round 1).
+function ensureLaterSurveys_(ss) {
+  var sheet = ss.getSheetByName(TABS.surveyQuestions.name);
+  var last = lastRowWith_(sheet, QUESTION_COL.survey);
+  var have = last > 1 ? sheet.getRange(2, QUESTION_COL.survey, last - 1, 1).getDisplayValues().map(function (r) { return lower_(r[0]); }) : [];
+  var add = SEED_LATER_SURVEYS.filter(function (r) { return have.indexOf(lower_(r[0])) === -1; });
+  if (add.length) sheet.getRange(last + 1, 1, add.length, add[0].length).setValues(add).setWrap(true);
+}
 
 function isWorkshop_(ev) {
   return /\bworkshops?\b/i.test(String(ev && ev.name || ''));
@@ -252,7 +283,7 @@ function surveyLoad_(req) {
   ensureSchema_();
   var link = findSurveyLink_(req.s);
   return { first: link.name.split(' ')[0], eventName: link.eventName, survey: link.survey, questions: surveyQuestions_(link.survey),
-    answered: !!link.answered, bale: link.answered ? baleLink_(link.link) : '' };
+    answered: !!link.answered, bale: link.answered ? baleLink_(link.link, link.survey) : '' };
 }
 
 // Saves someone's answers, one row each, and opens the Bale Class for them.
@@ -263,7 +294,7 @@ function surveySave_(req) {
   return withLock_(function () {
     var link = findSurveyLink_(req.s);
     var first = link.name.split(' ')[0];
-    if (link.answered) return { first: first, already: true, bale: baleLink_(link.link) };
+    if (link.answered) return { first: first, already: true, survey: link.survey, bale: baleLink_(link.link, link.survey) };
     questions = surveyQuestions_(link.survey);
     var given = req.answers || {};
     var now = new Date(), rows = [];
@@ -278,7 +309,7 @@ function surveySave_(req) {
     var answers = getDb_().getSheetByName(TABS.surveyAnswers.name);
     if (rows.length) answers.getRange(answers.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
     getDb_().getSheetByName(TABS.surveyLinks.name).getRange(link.row, LINK_COL.answered).setValue(now);
-    return { first: first, already: false, bale: baleLink_(link.link) };
+    return { first: first, already: false, survey: link.survey, bale: baleLink_(link.link, link.survey) };
   });
 }
 
@@ -313,9 +344,11 @@ function surveyQuestions_(survey) {
     });
 }
 
-// The Bale Class's link, carrying the survey's link so it can sign that phone in.
-function baleLink_(token) {
+// The Bale Class's link, carrying the after survey's link so it can sign that phone in. After a later survey, the plain
+// link: the gardener is signed in there already, or signs in by email.
+function baleLink_(token, survey) {
   var base = getSetting_(SETTING_BALE_LINK) || DEFAULT_BALE_LINK;
+  if (survey && survey !== AFTER_SURVEY) return base;
   return base + (base.indexOf('?') === -1 ? '?' : '&') + 'pass=' + token;
 }
 

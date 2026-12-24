@@ -221,6 +221,45 @@ async function waits(pg, press, words, name) {
     await ctx.close();
   }
 
+  // ── Round 2: the later surveys, from links HABO Invoicing makes ──
+  const patRow = tab('Survey Links').find(r => r[7] === 'Pat Sample');
+  const laterLink = (kind, link) => { g.__tab('Survey Links').data.push([link, new Date(), kind].concat(patRow.slice(3, 9), [''])); return link; };
+  {
+    const fu = laterLink('Follow-up', 'cd'.repeat(16));
+    const { pg, errs, ctx } = await open(b, 'survey/?s=' + fu);
+    await pg.waitForSelector('#sv-send');
+    check('follow-up: asks how Pat\'s bale garden is going, with its six questions', /How's your bale garden, Pat\?/.test(await pg.textContent('main')) && (await pg.$$('.q-card')).length === 6 &&
+      !/opens the Bale Class/.test(await pg.textContent('main')), await pg.textContent('main'));
+    await pg.click('.q-card[data-q="F1"] [data-v="4"]');
+    await pg.click('.q-card[data-q="F3"] [data-v="Saved money"]');
+    await pg.click('.q-card[data-q="F5"] [data-v="5"]');
+    await shot(pg, 'follow-up-form');
+    await waits(pg, () => pg.click('#sv-send'), 'Sending…', 'follow-up: Send');
+    await pg.waitForSelector('.sv-thanks');
+    const href = await pg.getAttribute('#sv-bale', 'href');
+    check('follow-up: a plain thank-you (no congratulations), and the Bale Class\'s own link', /Thank you, Pat!/.test(await pg.textContent('.sv-thanks')) && !(await pg.$('.congrats')) && !/pass=/.test(href), href);
+    check('follow-up: the answers are in the Sheet as Follow-up', tab('Survey Answers').filter(r => r[1] === 'Follow-up').length === 3, tab('Survey Answers').length);
+    await shot(pg, 'follow-up-thanks');
+    check('follow-up: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const nd = laterLink('90-day', 'ef'.repeat(16));
+    const { pg, errs, ctx } = await open(b, 'survey/?s=' + nd);
+    await pg.waitForSelector('#sv-send');
+    check('90-day: its own words, and what kept them from planting', /Hi, Pat!/.test(await pg.textContent('main')) && /the months since the workshop/.test(await pg.textContent('main')) &&
+      /kept you from planting/.test(await pg.textContent('main')), await pg.textContent('main'));
+    await pg.click('.q-card[data-q="N1"] [data-v="2"]');
+    await pg.click('.q-card[data-q="N3"] [data-v="Not yet"]');
+    await pg.click('.q-card[data-q="N5"] [data-v="No time"]');
+    await shot(pg, 'ninety-form');
+    await waits(pg, () => pg.click('#sv-send'), 'Sending…', '90-day: Send');
+    await pg.waitForSelector('.sv-thanks');
+    check('90-day: the thank-you says the Bale Class is there when they\'re ready', /ready to plant/.test(await pg.textContent('.sv-thanks')), await pg.textContent('.sv-thanks'));
+    check('90-day: no page errors', errs.length === 0, errs);
+    await ctx.close();
+  }
+
   // ── The dev link: the same pages through google.script.run ──
   {
     const { pg, errs, ctx } = await open(b, '?w=E003', { dev: true });
