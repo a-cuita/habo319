@@ -244,6 +244,10 @@ check('the link again, on another phone: the same account', r.success && tab('Ac
 
 // Pat's own garden, and the admin's, each kept apart.
 g.__token = PAT;
+// The details are every gardener's (|Q1146 (a)): only an admin adds one or changes its kind; anyone adds a choice.
+refused('a gardener can\'t add a detail every bale keeps', g.__run('fieldAdd', { name: 'Color', kind: 'Text' }), 'Only HABO\'s admins add a detail');
+refused('…nor change a detail\'s kind', g.__run('fieldChange', { name: 'Bale type', kind: 'Text' }), 'Only HABO\'s admins');
+check('…but adds a choice to a list', g.__run('fieldChoiceAdd', { name: 'Bale type', choice: 'Rye' }).success, '');
 r = g.__post('gardenSave', { garden: { name: 'Pat\'s bales', rows: 1, cols: 2 } });
 const PG = r.data.gardens[0].id, PB = r.data.bales[0].id;
 check('Pat sets up a garden, and sees only it', r.success && r.data.gardens.length === 1 && r.data.bales.length === 2, r);

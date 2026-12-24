@@ -798,7 +798,8 @@
       : 'Your bales, as they stand: how many rows, and how many bales in each row.';
     $('g-name').value = g ? g.name : '';
     $('g-place').value = g ? g.place : '';
-    $('g-greenhouse').checked = g ? g.greenhouse : true;
+    // A new garden is in a greenhouse for an admin (HABO's own); a workshop gardener's starts outdoors (|Q1187 (a)).
+    $('g-greenhouse').checked = g ? g.greenhouse : !!(state.data && state.data.me && state.data.me.admin);
     $('g-rows').value = g ? g.rows : 2;
     $('g-cols').value = g ? g.cols : 2;
     $('setup-cancel').hidden = !gardens().length;
@@ -1452,6 +1453,9 @@
     $('me-name').textContent = me.name || me.email;
     $('me-email').textContent = me.email;
     $('me-admin').hidden = !me.admin;
+    // Every gardener's bales keep the same details (|Q1146 (a)): only admins add one or change its kind.
+    $('field-open').hidden = !me.admin;
+    $('fc-open').hidden = !me.admin;
   }
   function panel(open) {
     if (!$('me-panel')) return;

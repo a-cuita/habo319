@@ -147,6 +147,10 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const top = await pg.locator('#bale-top svg').boundingBox();
   await pg.mouse.click(top.x + top.width * 0.25, top.y + top.height * 0.5);
   await pg.fill('#p-what', 'Roma tomato');
+  const fits = await pg.evaluate(() => { const d = document.getElementById('p-day').getBoundingClientRect(), f = document.getElementById('plant-form').getBoundingClientRect();
+    return d.right <= f.right + 0.5 && d.right <= innerWidth; });
+  check('the Planted date keeps inside its form on a phone (|C1577)', fits, null);
+  await shot(pg, '4a-plant-form');
   await pg.click('#plant-form button[type=submit]');
   await pg.waitForFunction(() => document.querySelectorAll('#bale-plantings li').length === 1);
   check('a planting, tapped on the diagram', (await pg.textContent('#bale-plantings')).includes('1. Roma tomato · Top'), await pg.textContent('#bale-plantings'));
@@ -477,6 +481,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     !!g.__book.getSheetByName('Accounts').data.find(x => x[1] === 'gardener@example.org')[8], g.__book.getSheetByName('Accounts').data);
   check('the survey\'s link signs Pat in: Pat sets up a garden, and sees none of the admin\'s', (await pg.textContent('#me-public')) === 'Pat Sample' && (await pg.textContent('#setup-title')) === 'Set up your garden', await pg.textContent('#me-public'));
   check('setting up says nothing of the ASU greenhouse (|C1466)', (await pg.getAttribute('#g-name', 'placeholder')) === 'e.g. Back yard', await pg.getAttribute('#g-name', 'placeholder'));
+  check('|Q1187 (a): a workshop gardener\'s new garden starts outdoors (greenhouse unticked)', !(await pg.isChecked('#g-greenhouse')), '');
+  check('|Q1146 (a): a gardener has no Add a detail or Change a detail', await pg.$eval('#field-open', e => e.hidden) && await pg.$eval('#fc-open', e => e.hidden), '');
   check('and the link is taken off the address', (await pg.evaluate(() => window.__replaced)).length === 1, await pg.evaluate(() => window.__replaced));
   await shot(pg, '9-pass');
   check('no errors by the survey\'s link', errs.length === 0, errs);

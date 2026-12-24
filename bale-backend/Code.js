@@ -652,6 +652,7 @@ function detail_(f, v) {
 
 // A new detail for every bale: a row in Bale fields, and its column in Bales.
 function fieldAdd_(req) {
+  onlyAdmins_();
   var name = text_(req.name, 40, 'The detail\'s name');
   if (!name) throw new Error('Name the detail first.');
   var kind = KINDS.indexOf(req.kind) === -1 ? 'Text' : req.kind;
@@ -667,6 +668,7 @@ function fieldAdd_(req) {
 // A detail's kind changed, and for a list, its choices. What bales already keep must still fit:
 // a value not in the list is added to it; a number must be a number.
 function fieldChange_(req) {
+  onlyAdmins_();
   var f = field_(req.name), kind = KINDS.indexOf(req.kind) === -1 ? 'Text' : req.kind, name = String(f.Field).trim();
   var list = choices_(req.choices), values = rows_('bales').map(function (b) { return b[name]; }).filter(function (v) { return String(v == null ? '' : v).trim() !== ''; });
   if (kind === 'Choice') {
@@ -676,6 +678,11 @@ function fieldChange_(req) {
   values.forEach(function (v) { detail_({ name: name, kind: kind, choices: list }, v); });
   put_('fields', { Kind: kind, Choices: kind === 'Choice' ? list.join(', ') : '' }, f._row);
   return load_();
+}
+
+// The details are every gardener's (|Q1146 (a)): only an admin adds one or changes its kind; anyone adds a choice to a list.
+function onlyAdmins_() {
+  if (!meOut_().admin) throw new Error('Only HABO\'s admins add a detail or change its kind, since every gardener\'s bales keep the same details. You can add a choice to a list.');
 }
 
 // One more choice on a list, as you go (|C1432: "later there might be Wheat or Oat").

@@ -210,6 +210,9 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 /* Date and time boxes keep to their column on a phone. */
 .row2 > * { min-width: 0; }
 .ig input[type=date], .ig input[type=time], .ig input[type=datetime-local] { min-width: 0; max-width: 100%; }
+/* A phone's date box keeps to its column (|C1577: the Planted date ran off the screen): its own look off, full width, text from the left. */
+.ig input[type=date], .ig input[type=time] { -webkit-appearance: none; appearance: none; display: block; width: 100%; box-sizing: border-box; background: var(--surface); }
+.ig input[type=date]::-webkit-date-and-time-value, .ig input[type=time]::-webkit-date-and-time-value { text-align: left; }
 
 /* Notices and the working bar, at the top while the page talks to HABO. */
 .bg-notice { position: sticky; top: 8px; z-index: 20; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between;
@@ -1642,7 +1645,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       : 'Your bales, as they stand: how many rows, and how many bales in each row.';
     $('g-name').value = g ? g.name : '';
     $('g-place').value = g ? g.place : '';
-    $('g-greenhouse').checked = g ? g.greenhouse : true;
+    // A new garden is in a greenhouse for an admin (HABO's own); a workshop gardener's starts outdoors (|Q1187 (a)).
+    $('g-greenhouse').checked = g ? g.greenhouse : !!(state.data && state.data.me && state.data.me.admin);
     $('g-rows').value = g ? g.rows : 2;
     $('g-cols').value = g ? g.cols : 2;
     $('setup-cancel').hidden = !gardens().length;
@@ -2296,6 +2300,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('me-name').textContent = me.name || me.email;
     $('me-email').textContent = me.email;
     $('me-admin').hidden = !me.admin;
+    // Every gardener's bales keep the same details (|Q1146 (a)): only admins add one or change its kind.
+    $('field-open').hidden = !me.admin;
+    $('fc-open').hidden = !me.admin;
   }
   function panel(open) {
     if (!$('me-panel')) return;

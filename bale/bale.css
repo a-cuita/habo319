@@ -3,6 +3,9 @@
 /* Date and time boxes keep to their column on a phone. */
 .row2 > * { min-width: 0; }
 .ig input[type=date], .ig input[type=time], .ig input[type=datetime-local] { min-width: 0; max-width: 100%; }
+/* A phone's date box keeps to its column (|C1577: the Planted date ran off the screen): its own look off, full width, text from the left. */
+.ig input[type=date], .ig input[type=time] { -webkit-appearance: none; appearance: none; display: block; width: 100%; box-sizing: border-box; background: var(--surface); }
+.ig input[type=date]::-webkit-date-and-time-value, .ig input[type=time]::-webkit-date-and-time-value { text-align: left; }
 
 /* Notices and the working bar, at the top while the page talks to HABO. */
 .bg-notice { position: sticky; top: 8px; z-index: 20; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between;
