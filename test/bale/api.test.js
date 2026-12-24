@@ -200,7 +200,7 @@ check('a day already kept is left as it was', r.data.added === 0 && g.__run('loa
 
 // The web app's own link serves the page; health sets up and counts.
 const page = g.doGet({ parameter: {} });
-check('the dev link serves the page', /HABO Bale Gardener Class/.test(page.html) && page.title === 'HABO Bale Gardener Class', page.title);
+check('the dev link serves the page', /HABO Bale Gardener/.test(page.html) && page.title === 'HABO Bale Gardener', page.title);
 const health = JSON.parse(g.doGet({ parameter: { health: '1' } }).s);
 check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 3 && health.data.tabs.Log === 5 && health.data.tabs.Weather === 2, health);
 check('an unknown action is refused', g.__run('nope').success === false, '');
@@ -214,9 +214,9 @@ const checkin = g.__other(setting('Check-in Sheet'), { 'Survey Links': [LINK_HEA
   [OPEN_LATER, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', ''],
   [NO_EMAIL, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C003', 'V003', 'Sam Sample', '', '2026-12-19 10:20']] });
 g.__token = '';
-refused('an email with no account and no after survey can\'t sign in', g.__run('signInStart', { email: 'someone@example.org' }), '^Bale Gardener Class web application is only available after attending a Bale Gardening Workshop and completing its survey\\.$');
+refused('an email with no account and no after survey can\'t sign in', g.__run('signInStart', { email: 'someone@example.org' }), '^The HABO Bale Gardener web app is only available after attending a Bale Gardening Workshop and completing its survey\\.$');
 refused('nor an email whose after survey isn\'t sent yet', g.__run('signInStart', { email: 'lee@example.org' }), 'only available after attending');
-refused('a link that isn\'t a survey\'s is refused', g.__run('passIn', { pass: 'f'.repeat(32) }), 'isn\'t one the Bale Gardener Class knows');
+refused('a link that isn\'t a survey\'s is refused', g.__run('passIn', { pass: 'f'.repeat(32) }), 'isn\'t one HABO Bale Gardener knows');
 refused('a survey link not answered yet doesn\'t open it', g.__run('passIn', { pass: OPEN_LATER }), '^Send your workshop survey first\\. Its link is in your email\\.$');
 refused('a survey with no email can\'t make an account', g.__run('passIn', { pass: NO_EMAIL }), 'no email');
 check('nothing is made by those', tab('Accounts').getLastRow() === 2, tab('Accounts').data);
@@ -242,6 +242,22 @@ check('the link again, on another phone: the same account', r.success && tab('Ac
   check('…and a check-in it has already is kept', tab('Accounts').data.find(x => x[1] === 'gardener@example.org')[5] === 'C001', '');
 }
 
+{ // Round 3 (|Q1192 (a)): any of a workshop's surveys, answered, opens it; and a switch for people who didn't come to a workshop.
+  const NINETY = 'e'.repeat(32);
+  checkin.getSheetByName('Survey Links').data.push([NINETY, '2026-12-19 9:00', '90-day', 'E001', 'Bale Gardening Workshop', 'C010', 'V010', 'Lou Sample', 'lou@example.org', '2026-12-19 11:00']);
+  const tok0 = g.__token; g.__token = '';
+  const rl = g.__run('passIn', { pass: NINETY });
+  const lou = tab('Accounts').data.find(x => x[1] === 'lou@example.org');
+  check('round 3: a 90-day survey\'s link opens it too, for someone who skipped the after survey', rl.success && !!lou && lou[4] === '90-day survey' && lou[5] === 'C010', lou);
+  refused('someone who never came to a workshop still can\'t sign in', g.__run('signInStart', { email: 'walkby@example.org' }), 'only available after attending');
+  const openRow = tab('Settings').data.find(x => x[0] === 'Open to people who didn\'t come to a workshop');
+  check('Settings has Open to people who didn\'t come to a workshop, No', !!openRow && openRow[1] === 'No', openRow);
+  openRow[1] = 'Yes';
+  check('with it Yes, they can: a code is sent', g.__run('signInStart', { email: 'walkby@example.org' }).success, '');
+  openRow[1] = 'No';
+  g.__token = tok0;
+}
+
 // Pat's own garden, and the admin's, each kept apart.
 g.__token = PAT;
 // The details are every gardener's (|Q1146 (a)): only an admin adds one or changes its kind; anyone adds a choice.
@@ -250,6 +266,18 @@ refused('…nor change a detail\'s kind', g.__run('fieldChange', { name: 'Bale t
 check('…but adds a choice to a list', g.__run('fieldChoiceAdd', { name: 'Bale type', choice: 'Rye' }).success, '');
 r = g.__post('gardenSave', { garden: { name: 'Pat\'s bales', rows: 1, cols: 2 } });
 const PG = r.data.gardens[0].id, PB = r.data.bales[0].id;
+{ // The tour's garden (|Q1190 (a)): Shown in the tour, Yes. Anyone signed in can look at it, and not change it.
+  const gRow = tab('Gardens').data.find(x => x[0] === G), col = tab('Gardens').data[0].indexOf('Shown in the tour');
+  check('Gardens has a Shown in the tour column', col > -1, tab('Gardens').data[0]);
+  gRow[col] = 'Yes';
+  const tl = g.__run('tourLoad');
+  check('round 3: the tour\'s garden, for Pat: only that garden, its bales and records, whose it is, and Pat still signed in as Pat', tl.success && tl.data.gardens.length === 1 &&
+    tl.data.gardens[0].id === G && tl.data.bales.length > 0 && tl.data.bales.every(b => b.garden === G) && tl.data.viewing.garden === G && tl.data.me.label === 'Pat S.' && tl.data.survey === null, tl.data && tl.data.viewing);
+  refused('…and Pat can\'t change it', g.__run('plantingAdd', { bale: tl.data.bales[0].id, what: 'Okra', planted: '2026-12-20', along: 0.5, across: 0.5 }), 'isn\'t in the Sheet');
+  check('…nor does it become Pat\'s', !g.__run('load').data.gardens.some(x => x.id === G), '');
+  gRow[col] = '';
+  check('with no garden Shown in the tour, there\'s none to show', g.__run('tourLoad').data.garden === null, '');
+}
 check('Pat sets up a garden, and sees only it', r.success && r.data.gardens.length === 1 && r.data.bales.length === 2, r);
 const admin = id => g.__run('load', { token: ADMIN }).data;
 check('the admin doesn\'t see Pat\'s garden', !admin().gardens.some(x => x.id === PG) && admin().gardens.some(x => x.id === G), admin().gardens.map(x => x.name));
@@ -282,12 +310,12 @@ g.__sent.length = 0;
 r = g.__run('signInStart', { email: 'gardener@example.org' });
 const mail = g.__sent[0];
 check('an account\'s email gets a code, from Emails from, masked on the page', r.success && r.data.sentTo === 'g•••@example.org' && mail.to === 'gardener@example.org' && mail.from === 'Help A Brother Out Foundation <habo@example.org>' &&
-  /^\d{6} is your HABO Bale Gardener Class code$/.test(mail.subject) && /^Hi Pat,/.test(mail.plain) && /works for 10 minutes/.test(mail.plain), [r, mail]);
+  /^\d{6} is your HABO Bale Gardener code$/.test(mail.subject) && /^Hi Pat,/.test(mail.plain) && /works for 10 minutes/.test(mail.plain), [r, mail]);
 const code = /code is (\d{6})/.exec(mail.plain)[1];
 check('the code is kept only as a fingerprint', !Object.values(g.__cache).some(v => String(v) === code), Object.keys(g.__cache));
 refused('a wrong code is refused', g.__run('signInCode', { email: 'gardener@example.org', code: code === '000000' ? '111111' : '000000' }), 'code isn\'t right');
 r = g.__run('signInCode', { email: 'gardener@example.org', code });
-check('the right code signs that phone in, to the same account', r.success && !!r.data.token && r.data.data.me.label === 'Pat S.' && r.data.data.gardens.some(x => x.id === PG) && tab('Accounts').getLastRow() === 3, r);
+check('the right code signs that phone in, to the same account', r.success && !!r.data.token && r.data.data.me.label === 'Pat S.' && r.data.data.gardens.some(x => x.id === PG) && tab('Accounts').getLastRow() === 4, r);
 refused('a code works once', g.__run('signInCode', { email: 'gardener@example.org', code }), 'run out');
 for (let i = 0; i < 5; i++) g.__run('signInStart', { email: 'gardener@example.org' });
 refused('5 codes an hour at most', g.__run('signInStart', { email: 'gardener@example.org' }), '5 codes in the last hour');
@@ -360,7 +388,7 @@ check('upgrade: only once', r.data.log.length === 1 && r.data.plans.length === 2
 delete u.__book.sheets.Plans;
 r = u.__run('load');
 check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 2 && r.data.log.length === 1, [r.data.plans.length, r.data.log.length]);
-check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 12, u.__book.getSheetByName('Settings').data);
+check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 13, u.__book.getSheetByName('Settings').data);
 check('upgrade: the book\'s credit filled in where it was blank (Joel Karsten, page 20)', r.data.settings.credit === 'Joel Karsten\'s Straw Bale Solutions, page 20, its At-a-Glance Conditioning Summary Chart', r.data.settings.credit);
 put('Settings', [['Setting', 'Value'], ['Book credit', 'Joel Karsten\'s Straw Bale Solutions, page 19, its At-a-Glance Conditioning Summary Chart']]);   // as round 6 filled it in
 u.__cache.schema = '';

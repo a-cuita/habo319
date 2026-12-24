@@ -18,7 +18,7 @@ var SETTING_COUNT = 'Count volunteer hours';
 // Testing: Yes lets an admin approve this month before it's over, to try the Approve in one sitting. No for real use.
 var SETTING_APPROVE_NOW = 'Approve this month (testing)';
 var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-var BALE_EVENT = 'Bale Gardener Class';
+var BALE_EVENT = 'HABO Bale Gardener';
 
 function counting_() { return !/^(no|off|false|0)$/i.test(setting_(SETTING_COUNT)); }
 function approveNow_() { return /^(yes|y|on|true|1)$/i.test(setting_(SETTING_APPROVE_NOW)); }
@@ -132,8 +132,8 @@ function sendMonth_(m) {
   var er = events.next;
   setCells_(events, er, { 'Event ID': eventId, Name: name, Date: serialDate_(lastDay), Start: 0, End: 0, Location: 'Gardeners\' own bales',
     Created: now, Updated: now,
-    Description: 'Volunteer hours from the Bale Gardener Class, ' + m.label + ': 15 minutes for each bale, for each day a gardener recorded anything for it. Sent by ' +
-      me_.account.Email + ' from the Bale Class.' });
+    Description: 'Volunteer hours from HABO Bale Gardener, ' + m.label + ': 15 minutes for each bale, for each day a gardener recorded anything for it. Sent by ' +
+      me_.account.Email + ' from HABO Bale Gardener.' });
   var accounts = {};
   rows_('accounts').forEach(function (a) { accounts[String(a['Account ID'])] = a; });
   var cr = checkins.next, ids = checkins.rows.map(function (r) { return r['Check-in ID']; });
@@ -171,7 +171,7 @@ function checkinBook_() {
   if (m) id = m[1];
   try { return SpreadsheetApp.openById(id); } catch (e) {
     console.error(e);
-    throw new Error('The Bale Gardener Class can\'t open the check-in Sheet just now. Please try again in a few minutes.');
+    throw new Error('HABO Bale Gardener can\'t open the check-in Sheet just now. Please try again in a few minutes.');
   }
 }
 

@@ -31,7 +31,7 @@
  * its thermostat, in a Greenhouse tab.
  */
 
-var SERVICE_NAME = 'HABO Bale Gardener Class';
+var SERVICE_NAME = 'HABO Bale Gardener';
 
 // The sign-in app's Sheet, where the Bale Class reads the after survey (S12-P3).
 var DEFAULT_CHECKIN = '1aWB5Foa0fZ6qTAGdW8yU6SmKLHeiC7OabZv_zrKnNhY';
@@ -42,8 +42,9 @@ var DEFAULT_CHECKIN = '1aWB5Foa0fZ6qTAGdW8yU6SmKLHeiC7OabZv_zrKnNhY';
 var TABS = {
   // Owner is the gardener's Account ID (S12-P3): each gardener sees only their own gardens.
   // Staff garden (round 2): Yes for a garden kept by HABO's paid staff, which stays out of the volunteer hours (|Q1143).
-  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden'],
-    text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden'] },
+  // Shown in the tour (|Q1190 (a)): Yes on the garden the first-open tour lets everyone look at, and not change.
+  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden', 'Shown in the tour'],
+    text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden', 'Shown in the tour'] },
   bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
     text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
@@ -119,7 +120,9 @@ var TABS = {
       // Volunteer hours (Hours.js): No turns the counting off at once (|Q1126).
       ['Count volunteer hours', 'Yes'],
       // For trying the monthly Approve before a month is over (Yes lets this month be approved now). No for real use.
-      ['Approve this month (testing)', 'No']
+      ['Approve this month (testing)', 'No'],
+      // Who can make an account (|Q1192 (a)): No keeps it to people who came to a workshop; Yes lets anyone sign up with their email.
+      ['Open to people who didn\'t come to a workshop', 'No']
     ] }
 };
 
@@ -129,7 +132,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r11';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r12';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -144,7 +147,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.health) return json_({ success: true, data: health_() });
   ensureSchema_();
   return HtmlService.createHtmlOutputFromFile('Page')
-    .setTitle('HABO Bale Gardener Class')
+    .setTitle('HABO Bale Gardener')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -224,7 +227,8 @@ function actions_() {
     hours: hours_,
     hoursApprove: hoursApprove_,
     meSave: meSave_,
-    tourDone: tourDone_
+    tourDone: tourDone_,
+    tourLoad: tourLoad_
   };
 }
 

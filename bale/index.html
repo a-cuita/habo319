@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HABO Bale Gardener Class</title>
+<title>HABO Bale Gardener</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
 <link rel="stylesheet" href="bale.css?v=10">
@@ -11,7 +11,7 @@
 <body>
 
 <header class="brand">
-  <h1><span aria-hidden="true">🌾</span> HABO Bale Gardener Class</h1>
+  <h1><span aria-hidden="true">🌾</span> HABO Bale Gardener</h1>
 </header>
 
 <main>
@@ -47,6 +47,9 @@
     </div>
   </div>
 
+  <!-- Looking at the tour's garden (|Q1190 (a)): whose it is, look only, and back to your own. -->
+  <div class="bg-view-band" id="view-band" hidden><span id="view-band-text"></span> <button class="btn btn-secondary st-small" type="button" id="view-back">Back to mine</button></div>
+
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
   <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
@@ -57,7 +60,7 @@
   <!-- The public site, before the backend is connected. -->
   <section id="v-soon" class="card center" hidden>
     <h2>Coming soon</h2>
-    <p class="muted">The Bale Gardener Class is being tried first, before it opens here.</p>
+    <p class="muted">HABO Bale Gardener is being tried first, before it opens here.</p>
   </section>
 
   <!-- Signing in (S12-P3): the after survey's link signs a phone in; on another phone, email and a code. -->
@@ -78,6 +81,17 @@
         <button class="btn btn-secondary" type="button" id="si-resend">Send a new code</button>
         <button class="link-btn" type="button" id="si-other">Use a different email</button>
       </form>
+    </div>
+  </section>
+
+  <!-- No garden yet (|Q1191 (a)): back here whenever the bales are home. -->
+  <section id="v-nogarden" hidden>
+    <div class="card center">
+      <div class="bg-tour-mark" aria-hidden="true">🪴</div>
+      <h2>No garden yet</h2>
+      <p class="muted">When you have your bales, set up your garden here: how many rows, and how many bales in each row.</p>
+      <button class="btn btn-primary" type="button" id="ng-setup">Set up my garden</button>
+      <button class="btn btn-secondary" type="button" id="ng-look">Look at a real garden</button>
     </div>
   </section>
 
@@ -349,6 +363,7 @@
       <button class="btn btn-secondary" type="button" id="tour-back">Back</button>
       <button class="btn btn-primary" type="button" id="tour-next">Next</button>
     </div>
+    <button class="btn btn-secondary bg-tour-alt" type="button" id="tour-alt" hidden>Not yet: I don't have my bales</button>
     <button class="link-btn" type="button" id="tour-skip">Skip the tour</button>
   </dialog>
   <div class="bg-spot" id="spot" hidden>

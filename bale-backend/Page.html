@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HABO Bale Gardener Class</title>
+<title>HABO Bale Gardener</title>
 <style>
 /* Shared look for the site's pages, carried over from the original volunteer app. */
 :root {
@@ -448,6 +448,15 @@ body.is-wide { max-width: 1100px; }
 .bg-facts dt { color: var(--text-dim); }
 .bg-facts dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Looking at the tour's garden (|Q1190 (a)): a band saying whose, and nothing to change. */
+.bg-view-band { position: sticky; top: 64px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px;
+  background: #fef9c3; color: #713f12; border: 1px solid #fde68a; border-radius: var(--radius-sm); font-weight: 700; font-size: 0.92rem; }
+.bg-view-band .btn { flex: none; width: auto; min-height: 0; padding: 6px 12px; font-size: 0.85rem; }
+body.is-viewing #add-open, body.is-viewing #add-form, body.is-viewing #go-plans, body.is-viewing #go-settings, body.is-viewing #go-new-garden,
+body.is-viewing #garden-pick, body.is-viewing #bale-edit, body.is-viewing #plant-form, body.is-viewing #field-open, body.is-viewing #fc-open,
+body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: none !important; }
+.bg-tour-alt { margin-top: 10px; }
+
 /* The first-open tour (|C1466): a card at a time, then a look around the garden with each part lit. */
 .bg-tour { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 32px); overflow-y: auto; width: min(440px, calc(100vw - 32px)); border: none; border-radius: var(--radius); padding: 22px 20px 16px; text-align: center; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
 .bg-tour::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
@@ -487,7 +496,7 @@ body.is-wide { max-width: 1100px; }
 <body>
 
 <header class="brand">
-  <h1><span aria-hidden="true">🌾</span> HABO Bale Gardener Class</h1>
+  <h1><span aria-hidden="true">🌾</span> HABO Bale Gardener</h1>
 </header>
 
 <main>
@@ -523,6 +532,9 @@ body.is-wide { max-width: 1100px; }
     </div>
   </div>
 
+  <!-- Looking at the tour's garden (|Q1190 (a)): whose it is, look only, and back to your own. -->
+  <div class="bg-view-band" id="view-band" hidden><span id="view-band-text"></span> <button class="btn btn-secondary st-small" type="button" id="view-back">Back to mine</button></div>
+
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
   <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
@@ -533,7 +545,7 @@ body.is-wide { max-width: 1100px; }
   <!-- The public site, before the backend is connected. -->
   <section id="v-soon" class="card center" hidden>
     <h2>Coming soon</h2>
-    <p class="muted">The Bale Gardener Class is being tried first, before it opens here.</p>
+    <p class="muted">HABO Bale Gardener is being tried first, before it opens here.</p>
   </section>
 
   <!-- Signing in (S12-P3): the after survey's link signs a phone in; on another phone, email and a code. -->
@@ -554,6 +566,17 @@ body.is-wide { max-width: 1100px; }
         <button class="btn btn-secondary" type="button" id="si-resend">Send a new code</button>
         <button class="link-btn" type="button" id="si-other">Use a different email</button>
       </form>
+    </div>
+  </section>
+
+  <!-- No garden yet (|Q1191 (a)): back here whenever the bales are home. -->
+  <section id="v-nogarden" hidden>
+    <div class="card center">
+      <div class="bg-tour-mark" aria-hidden="true">🪴</div>
+      <h2>No garden yet</h2>
+      <p class="muted">When you have your bales, set up your garden here: how many rows, and how many bales in each row.</p>
+      <button class="btn btn-primary" type="button" id="ng-setup">Set up my garden</button>
+      <button class="btn btn-secondary" type="button" id="ng-look">Look at a real garden</button>
     </div>
   </section>
 
@@ -825,6 +848,7 @@ body.is-wide { max-width: 1100px; }
       <button class="btn btn-secondary" type="button" id="tour-back">Back</button>
       <button class="btn btn-primary" type="button" id="tour-next">Next</button>
     </div>
+    <button class="btn btn-secondary bg-tour-alt" type="button" id="tour-alt" hidden>Not yet: I don't have my bales</button>
     <button class="link-btn" type="button" id="tour-skip">Skip the tour</button>
   </dialog>
   <div class="bg-spot" id="spot" hidden>
@@ -864,7 +888,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   var GARDEN_KEY = 'habo-bale-garden';
   var TOKEN_KEY = 'habo-bale-token';   // this phone's sign-in (S12-P3): its secret, kept only here
   var COLORS = ['#b45309', '#2563eb', '#2c8a3d', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
-  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
+  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-nogarden', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
   var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -894,7 +918,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       })
       : fetch(config.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
         .then(function (res) {
-          if (!res.ok) throw new Error('The Bale Gardener Class\'s server didn\'t answer (' + res.status + '). Please try again.');
+          if (!res.ok) throw new Error('The HABO Bale Gardener server didn\'t answer (' + res.status + '). Please try again.');
           return res.json();
         });
     return asked.then(function (res) {
@@ -921,6 +945,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   }
   // Writes, and takes the fresh data the backend sends back.
   function write(action, data) {
+    // The tour's garden is for looking at (|Q1190 (a)).
+    if (state.viewing) return Promise.reject(new Error('This garden is for looking at: it can\'t be changed here.'));
     return api(action, data).then(function (d) {
       state.data = d && d.data ? d.data : d;
       return d;
@@ -1622,7 +1648,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (!state.data) return;
     state.grids.forEach(function (g) { g.grid.flush(); });
     var h = location.hash.replace(/^#\/?/, '').split('/');
-    if (!gardens().length || h[0] === 'setup') return drawSetup(h[1] === 'new' || !gardens().length);
+    // No garden yet (|Q1191 (a)): a page to come back to, with Set up my garden for when the bales are home.
+    if (h[0] === 'setup') return drawSetup(h[1] === 'new' || !gardens().length);
+    if (!gardens().length) return drawNoGarden();
     if (h[0] === 'bale' && bale(h[1])) return drawBale(h[1]);
     if (h[0] === 'log') return drawLog(h[1] && bale(h[1]) ? h[1] : '');
     if (h[0] === 'plans') return drawPlans();
@@ -1647,16 +1675,24 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('g-place').value = g ? g.place : '';
     // A new garden is in a greenhouse for an admin (HABO's own); a workshop gardener's starts outdoors (|Q1187 (a)).
     $('g-greenhouse').checked = g ? g.greenhouse : !!(state.data && state.data.me && state.data.me.admin);
-    $('g-rows').value = g ? g.rows : 2;
-    $('g-cols').value = g ? g.cols : 2;
+    // A new garden starts blank (|C1576): no bales drawn until rows and bales are typed.
+    $('g-rows').value = g ? g.rows : '';
+    $('g-cols').value = g ? g.cols : '';
     $('setup-cancel').hidden = !gardens().length;
     $('setup-grid').hidden = !!g;
     $('setup-err').textContent = '';
     drawPreview();
     show('v-setup');
+    // From the tour: each box lit in turn, with a line on what it's for (|Q1191 (a)).
+    if (state.setupHelp && !g) { state.setupHelp = false; spotStart(SETUP_SPOTS, null); }
+  }
+  function drawNoGarden() {
+    show('v-nogarden');
   }
   function drawPreview() {
-    var r = Math.min(12, Math.max(1, parseInt($('g-rows').value, 10) || 1)), c = Math.min(12, Math.max(1, parseInt($('g-cols').value, 10) || 1));
+    var rv = parseInt($('g-rows').value, 10), cv = parseInt($('g-cols').value, 10);
+    if (!(rv > 0) || !(cv > 0)) { $('setup-preview').innerHTML = ''; return; }
+    var r = Math.min(12, Math.max(1, rv)), c = Math.min(12, Math.max(1, cv));
     var cells = '';
     for (var i = 0; i < r * c; i++) cells += '<span></span>';
     $('setup-preview').style.gridTemplateColumns = 'repeat(' + c + ', 1fr)';
@@ -1855,6 +1891,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       return '<button type="button" class="bg-chip" data-go="#/log/' + esc(b.id) + '" aria-pressed="' + (b.id === only) + '"><span style="background:' + colorOf(b) + '"></span>' + esc(b.name) + '</button>';
     }).join('');
     var blank = grid('log').load({
+      readOnly: !!state.viewing,
       cols: [
         { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
         { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock },
@@ -1893,6 +1930,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (g.greenhouse) {
       var temp = function (key, label) { return { key: key, label: label, cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp }; };
       grid('gh').load({
+        readOnly: !!state.viewing,
         cols: [{ key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
           temp('lo', 'Low °F'), temp('hi', 'High °F'),
           { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }],
@@ -1914,6 +1952,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       });
     }
     show('v-log');
+    if (!blank) return;
     blank.scrollIntoView({ block: 'nearest' });
     if (!TOUCH) blank.querySelector(only ? '[data-col="time"]' : '[data-col="bale"]').focus();
   }
@@ -2168,14 +2207,15 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       var g = { id: state.setupFor || '', name: $('g-name').value, place: $('g-place').value, greenhouse: $('g-greenhouse').checked,
         rows: Number($('g-rows').value), cols: Number($('g-cols').value) };
       if (!g.name.trim()) { $('setup-err').textContent = 'Give the garden a name.'; return; }
+      if (!state.setupFor && (!(g.rows > 0) || !(g.cols > 0))) { $('setup-err').textContent = 'Say how many rows of bales, and how many bales in each row.'; return; }
       var before = gardens().map(function (x) { return x.id; });
       writing('Saving…', 'gardenSave', { garden: g }).then(function () {
         var made = gardens().filter(function (x) { return before.indexOf(x.id) === -1; })[0];
         if (made) state.gardenId = made.id;
         notice(made ? 'Your garden is set up.' : 'Saved.', true);
         go('#/garden');
-        // After the tour's cards, the look around: once the first garden is there.
-        if (made && state.spotAfterSetup) { state.spotAfterSetup = false; setTimeout(spotStart, 200); }
+        // Its own garden, once it's made: the look around, if the tour had no garden to show.
+        if (made && state.spotAfterSetup) { state.spotAfterSetup = false; setTimeout(function () { spotStart(GARDEN_SPOTS, null); }, 200); }
       }, function (err) { $('setup-err').textContent = err.message; });
     });
 
@@ -2336,29 +2376,44 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         notice('Your details are saved.', true);
       }, function (err) { done(); $('me-err').textContent = err.message; });
     });
-    $('me-tour').onclick = function () { panel(false); tourStart(); };
+    $('me-tour').onclick = function () { panel(false); endViewing(); tourStart(); };
+    $('ng-setup').onclick = function () { go('#/setup'); };
+    $('ng-look').onclick = function () {
+      viewTourGarden(function (shown) { if (!shown) notice('HABO hasn\'t picked a garden to show yet.'); });
+    };
     document.addEventListener('click', function (e) {
       if (!$('me-panel').hidden && !e.target.closest('#me-bar')) panel(false);
     });
   }
 
-  /* ── The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words. ── */
+  /* ── The first-open tour (|C1466, round 3): the workshop in a minute, a look around a real garden (|Q1190 (a)), then
+        setting up, a box at a time, or Not yet (|Q1191 (a)). DRAFT words, for Jeremy to reword. ── */
 
   var TOUR = [
-    { mark: '🌾', title: 'Welcome to the Bale Gardener Class', text: 'This is your helper for the bale garden you build at home, after the workshop. First, the workshop in a minute; then a look around your garden.' },
+    { mark: '🌾', title: 'Welcome to HABO Bale Gardener', text: 'This is your helper for the bale garden you build at home, after the workshop. First, the workshop in a minute; then a look around a real garden.' },
     { mark: '💧', title: '1. Condition your bales', text: 'Before anything is planted, each bale is fed and watered on a set schedule, so it starts to compost inside: day by day, from the book\'s chart (Straw Bale Solutions, page 20). Each bale\'s plan shows what to do today.' },
     { mark: '🌡️', title: '2. Watch it warm, then cool', text: 'As a bale conditions, its inside warms up, then cools again. Take its temperature and record it: the graph shows each bale\'s rise and fall, beside the weather.' },
     { mark: '🌱', title: '3. Plant', text: 'On planting day (day 12 on the book\'s traditional plan, day 17 on its organic one), plant in the top of the bale, or in its sides. Record each planting where you put it: turn the bale to that face, and tap the spot.' },
     { mark: '📓', title: '4. Keep the log', text: 'Water, feed, temperatures and notes, day by day. Each day you record something for a bale also counts as 15 minutes of volunteer time with HABO.' },
-    { mark: '🏡', title: 'Your turn', text: '' }
+    { mark: '🏡', title: 'A real garden', text: 'Next, a look around a real one, with its bales, its records and its plantings. You can look at everything, and change nothing.' }
   ];
-  var SPOTS = [
-    { el: 'diagram', title: 'Your bales', text: 'Each bale, as it stands in your garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
-    { el: 'today-list', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
-    { el: 'garden-chart', title: 'Temperatures', text: 'Every bale\'s temperatures as you record them, with the day\'s weather.' },
-    { el: 'go-log', title: 'The log', text: 'Record water, feed and temperatures for all your bales at once.' },
-    { el: 'me-toggle', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
+  // The look around: a garden's parts, each lit in turn.
+  var GARDEN_SPOTS = [
+    { el: 'diagram', box: 'card', title: 'The bales', text: 'Each bale, as it stands in the garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
+    { el: 'today-list', box: 'card', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
+    { el: 'garden-chart', box: 'card', title: 'Temperatures', text: 'Every bale\'s temperatures as they\'re recorded, with the day\'s weather.' },
+    { el: 'go-log', box: 'self', title: 'The log', text: 'Water, feed and temperatures for all the bales at once.' },
+    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
   ];
+  // Setting up, a box at a time (|Q1191 (a)).
+  var SETUP_SPOTS = [
+    { el: 'g-name', box: 'field', title: 'Your garden\'s name', text: 'Whatever you call it: Back yard, say, or By the fence.' },
+    { el: 'g-place', box: 'field', title: 'Where it is', text: 'If you like: a word or two to know it by. You can leave it blank.' },
+    { el: 'g-greenhouse', box: 'row', title: 'In a greenhouse?', text: 'Tick it only if your bales are in a greenhouse: then the log keeps the greenhouse\'s low and high each day.' },
+    { el: 'g-rows', box: 'pair', title: 'How your bales stand', text: 'How many rows of bales, and how many bales in each row. They\'re drawn below as you type. You can add bales one at a time later.' },
+    { el: 'setup-save', box: 'self', title: 'Save', text: 'Your garden is ready. Each bale then gets its own plan and start date, on its page.' }
+  ];
+
   function tourStart() {
     state.tourStep = 0;
     drawTour();
@@ -2366,43 +2421,103 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (!t.open) { try { t.showModal(); } catch (e) { t.setAttribute('open', ''); } }
   }
   function drawTour() {
-    var i = state.tourStep, s = TOUR[i], last = i === TOUR.length - 1, fresh = !gardens().length;
-    $('tour-mark').textContent = s.mark;
-    $('tour-title').textContent = s.title;
-    $('tour-text').textContent = last ? (fresh ? 'Set up your garden: how many rows of bales, and how many bales in each row. Then a quick look around it.'
-      : 'Now a quick look around your garden.') : s.text;
-    $('tour-dots').innerHTML = TOUR.map(function (x, j) { return '<span' + (j === i ? ' class="on"' : '') + '></span>'; }).join('');
-    $('tour-back').style.visibility = i ? 'visible' : 'hidden';
-    $('tour-next').textContent = last ? (fresh ? 'Set up my garden' : 'Show me') : 'Next';
+    var i = state.tourStep, turn = i === 'turn', s = turn ? null : TOUR[i], last = !turn && i === TOUR.length - 1;
+    $('tour-mark').textContent = turn ? '🪴' : s.mark;
+    $('tour-title').textContent = turn ? 'Your turn' : s.title;
+    $('tour-text').textContent = turn ? 'When you have your bales, set up your garden: how many rows, and how many bales in each row. Not yet? Come back whenever you\'re ready: HABO Bale Gardener keeps your place.' : s.text;
+    $('tour-dots').innerHTML = turn ? '' : TOUR.map(function (x, j) { return '<span' + (j === i ? ' class="on"' : '') + '></span>'; }).join('');
+    $('tour-back').style.visibility = !turn && i ? 'visible' : 'hidden';
+    $('tour-next').textContent = turn ? 'Set up my garden' : last ? 'Show me' : 'Next';
+    $('tour-alt').hidden = !turn;
+    $('tour-skip').hidden = turn;
   }
   function tourSeen() {
     var me = state.data && state.data.me;
     if (!me || me.tourSeen) return;
     me.tourSeen = true;
+    if (state.own && state.own.me) state.own.me.tourSeen = true;
     ask('tourDone').then(function () {}, function () {});   // nothing to wait for: it's only remembered
   }
-  function tourEnd(skipped) {
-    var t = $('tour');
-    if (t.open) t.close();
+  function closeTour() { var t = $('tour'); if (t.open) t.close(); }
+  // Show me: the garden the tour shows, look only; with none picked, the gardener's own.
+  function tourShowMe() {
+    closeTour();
     tourSeen();
-    if (skipped) return;
-    if (gardens().length) return spotStart();
-    state.spotAfterSetup = true;
-    go('#/setup');
+    viewTourGarden(function (shown) {
+      if (shown) return spotStart(GARDEN_SPOTS, afterLookAround);
+      if (gardens().length) return spotStart(GARDEN_SPOTS, null);
+      yourTurn();
+    });
   }
-  function spotStart() {
-    state.spot = 0;
-    if (location.hash.replace(/^#\/?/, '').split('/')[0] !== 'garden') go('#/garden');
+  function afterLookAround() {
+    endViewing();
+    if (!gardens().length) yourTurn();
+  }
+  function yourTurn() {
+    state.tourStep = 'turn';
+    drawTour();
+    var t = $('tour');
+    if (!t.open) { try { t.showModal(); } catch (e) { t.setAttribute('open', ''); } }
+  }
+
+  /* ── Looking at the tour's garden (|Q1190 (a)): its records, as its owner keeps them; nothing can be changed ── */
+
+  function viewTourGarden(then) {
+    if (state.viewing) return then(true);
+    var done = cover('Opening the garden…');
+    ask('tourLoad').then(function (d) {
+      done();
+      if (!d || !d.viewing) return then(false);
+      state.own = state.data;
+      state.ownGardenId = state.gardenId;
+      state.data = d;
+      state.viewing = d.viewing;
+      state.gardenId = d.viewing.garden;
+      document.body.classList.add('is-viewing');
+      $('view-band-text').textContent = 'Looking at ' + d.viewing.whose + ' garden, ' + d.viewing.name + ': look only.';
+      $('view-band').hidden = false;
+      drawGarden();
+      then(true);
+    }, function (err) { done(); notice(err.message); then(false); });
+  }
+  function endViewing() {
+    if (!state.viewing) return;
+    spotEnd();
+    state.data = state.own;
+    state.own = null;
+    state.viewing = null;
+    state.gardenId = state.ownGardenId || '';
+    document.body.classList.remove('is-viewing');
+    $('view-band').hidden = true;
+    drawMe();
+    route();
+  }
+
+  /* ── Spotlights: each part lit in turn, with a line on it ── */
+
+  function spotStart(list, after) {
+    state.spots = list;
+    state.spotAfter = after || null;
+    state.tourSpot = 0;
+    if (list === GARDEN_SPOTS && $('v-garden').hidden) drawGarden();
     setTimeout(drawSpot, 60);
   }
+  function spotTarget(s) {
+    var el = $(s.el);
+    if (!el) return null;
+    if (s.box === 'card') return el.closest('.card') || el;
+    if (s.box === 'field') return el.closest('.ig') || el;
+    if (s.box === 'row') return el.closest('label') || el;
+    if (s.box === 'pair') return el.closest('.row2') || el;
+    return el;
+  }
   function drawSpot() {
-    var s = SPOTS[state.spot], el = $(s.el);
-    if (!el || $('v-garden').hidden && s.el !== 'me-toggle') return spotEnd();
-    var target = el.closest('.card') && s.el !== 'go-log' ? el.closest('.card') : el;
+    var s = state.spots[state.tourSpot], target = spotTarget(s);
+    if (!target || !target.offsetParent && s.el !== 'me-toggle') return spotEnd(true);
     $('spot').hidden = false;
     $('spot-title').textContent = s.title;
     $('spot-text').textContent = s.text;
-    $('spot-next').textContent = state.spot === SPOTS.length - 1 ? 'Done' : 'Next';
+    $('spot-next').textContent = state.tourSpot === state.spots.length - 1 ? 'Done' : 'Next';
     target.scrollIntoView({ block: 'center' });
     setTimeout(function () {
       var r = target.getBoundingClientRect(), pad = 6, hole = $('spot-hole'), card = $('spot-card');
@@ -2412,16 +2527,24 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       card.style.top = (below + h < window.innerHeight ? below : Math.max(12, r.top - h - 14)) + 'px';
     }, 120);
   }
-  function spotEnd() { $('spot').hidden = true; }
+  function spotEnd(finished) {
+    var was = !$('spot').hidden, after = state.spotAfter;
+    $('spot').hidden = true;
+    state.spotAfter = null;
+    if (was && after) after(finished);
+  }
   function wireTour() {
     $('tour-next').onclick = function () {
-      if (state.tourStep < TOUR.length - 1) { state.tourStep++; drawTour(); } else tourEnd(false);
+      if (state.tourStep === 'turn') { closeTour(); state.setupHelp = true; return go('#/setup'); }
+      if (state.tourStep < TOUR.length - 1) { state.tourStep++; drawTour(); } else tourShowMe();
     };
-    $('tour-back').onclick = function () { if (state.tourStep) { state.tourStep--; drawTour(); } };
-    $('tour-skip').onclick = function () { tourEnd(true); };
-    $('tour').addEventListener('cancel', function (e) { e.preventDefault(); tourEnd(true); });
-    $('spot-next').onclick = function () { if (state.spot < SPOTS.length - 1) { state.spot++; drawSpot(); } else spotEnd(); };
-    $('spot-skip').onclick = spotEnd;
+    $('tour-back').onclick = function () { if (typeof state.tourStep === 'number' && state.tourStep) { state.tourStep--; drawTour(); } };
+    $('tour-alt').onclick = function () { closeTour(); go('#/garden'); };
+    $('tour-skip').onclick = function () { closeTour(); tourSeen(); };
+    $('tour').addEventListener('cancel', function (e) { e.preventDefault(); closeTour(); tourSeen(); });
+    $('spot-next').onclick = function () { if (state.tourSpot < state.spots.length - 1) { state.tourSpot++; drawSpot(); } else spotEnd(true); };
+    $('spot-skip').onclick = function () { spotEnd(false); };
+    $('view-back').onclick = endViewing;
     window.addEventListener('resize', function () { if (!$('spot').hidden) drawSpot(); });
   }
   function showSignIn() {
@@ -2481,7 +2604,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         dropPass();
         return api('passIn', { pass: pass }).then(function (d) {
           signedIn(d);
-          notice('Welcome to the Bale Gardener Class. You\'re signed in on this phone.', true);
+          notice('Welcome to HABO Bale Gardener. You\'re signed in on this phone.', true);
         }, function (err) {
           if (state.token) { notice(err.message); return loadMine(); }
           showSignIn();

@@ -43,7 +43,7 @@ check('Settings has Approve this month (testing), No', setting('Approve this mon
 
 // The fix for email Google hasn't allowed (|M1910): it says what to allow.
 g.__mailFails = true; g.__mailFailWhy = 'Request had insufficient authentication scopes.';
-refused('a code Google won\'t let it send says to allow email, with Select all', g.__run('signInStart', { email: 'owner@example.org' }), 'Google hasn\'t let the Bale Gardener Class send email yet.*Select all');
+refused('a code Google won\'t let it send says to allow email, with Select all', g.__run('signInStart', { email: 'owner@example.org' }), 'Google hasn\'t let HABO Bale Gardener send email yet.*Select all');
 g.__mailFailWhy = '';
 
 // The admin's own garden, kept by HABO's staff: it shows, and stays out of the hours.
@@ -98,8 +98,8 @@ r = g.__run('hoursApprove', { month: '2027-01' });
 const ev = ci.sheets.Events.data[2], cin = ci.sheets['Check-ins'].data, vols = ci.sheets.Volunteers.data;
 const evCol = h => ci.sheets.Events.data[0].indexOf(h), ckCol = h => cin[0].indexOf(h);
 check('Approve says what went: an hour and 15 minutes, two gardeners, as E002', r.success && /^January 2027 sent: 1 hour 15 minutes for 2 gardeners, as E002 in the check-in Sheet/.test(r.data.done), r);
-check('the check-in Sheet gets one event: "Bale Gardener Class, January 2027", on Jan 31, 12:00 AM to 12:00 AM, the gardeners\' own bales',
-  ev[evCol('Event ID')] === 'E002' && ev[evCol('Name')] === 'Bale Gardener Class, January 2027' && ev[evCol('Date')] === 46418 && ev[evCol('Start')] === 0 && ev[evCol('End')] === 0 &&
+check('the check-in Sheet gets one event: "HABO Bale Gardener, January 2027", on Jan 31, 12:00 AM to 12:00 AM, the gardeners\' own bales',
+  ev[evCol('Event ID')] === 'E002' && ev[evCol('Name')] === 'HABO Bale Gardener, January 2027' && ev[evCol('Date')] === 46418 && ev[evCol('Start')] === 0 && ev[evCol('End')] === 0 &&
   ev[evCol('Location')] === 'Gardeners\' own bales' && /15 minutes for each bale/.test(ev[evCol('Description')]), ev);
 check('…its Hours column is left to its formula', ev[evCol('Hours')] === undefined || ev[evCol('Hours')] === '', ev[evCol('Hours')]);
 const pc = cin.find(x => x[ckCol('Name')] === 'Pat Sample' && x[ckCol('Event ID')] === 'E002'), rc = cin.find(x => x[ckCol('Name')] === 'Rae Sample' && x[ckCol('Event ID')] === 'E002');
@@ -107,7 +107,7 @@ check('a check-in each, Method Bale Class, the hours in Adjusted hours (Event ho
   pc[ckCol('Method')] === 'Bale Class' && pc[ckCol('Adjusted hours')] === 1 && rc[ckCol('Adjusted hours')] === 0.25 && !pc[ckCol('Event hours')] && !pc[ckCol('Hours')], [pc, rc]);
 check('Pat is the same volunteer as at the workshop (V001); Rae, with none yet, is added to Volunteers by email', pc[ckCol('Volunteer ID')] === 'V001' && rc[ckCol('Volunteer ID')] === 'V002' &&
   vols[2][0] === 'V002' && vols[2][1] === 'Rae' && vols[2][3] === 'rae@example.org', [pc, rc, vols[2]]);
-check('the Bale Class keeps what went, in Hours sent', tab('Hours sent').data[1].slice(0, 5).join('|') === '2027-01|E002|Bale Gardener Class, January 2027|1.25|2', tab('Hours sent').data);
+check('the Bale Class keeps what went, in Hours sent', tab('Hours sent').data[1].slice(0, 5).join('|') === '2027-01|E002|HABO Bale Gardener, January 2027|1.25|2', tab('Hours sent').data);
 check('…and the screen shows January as sent', r.data.months.find(m => m.month === '2027-01').sent.event === 'E002', r.data.months);
 refused('a month goes once', g.__run('hoursApprove', { month: '2027-01' }), 'was sent already, as E002');
 
