@@ -45,6 +45,12 @@ function passIn_(req) {
   if (!validEmail_(email)) throw new Error('Your check-in has no email, which the Bale Gardener Class needs. Ask HABO to add it.');
   var account = accountByEmail_(email);
   if (account && account.Removed) throw closed_();
+  // An account made before the workshop (an admin's, say) gets its workshop check-in now, for its follow-up survey (round 2).
+  var checkin = String(link['Check-in ID'] || '').trim();
+  if (account && checkin && !String(account['Check-in ID'] || '').trim()) {
+    put_('accounts', { 'Check-in ID': checkin }, account._row);
+    account['Check-in ID'] = checkin;
+  }
   return signedIn_(account || newAccount_(email, link.Name, 'After survey', link['Check-in ID']), 'Survey link');
 }
 

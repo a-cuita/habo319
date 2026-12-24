@@ -230,6 +230,17 @@ check('Pat sees no one else\'s garden, and only the templates among plans', r.da
 check('the Devices tab keeps a fingerprint, never the phone\'s secret', tab('Devices').getLastRow() === 3 && !tab('Devices').data.some(row => row.some(v => String(v).includes(PAT))), tab('Devices').data);
 r = g.__run('passIn', { pass: PASS });
 check('the link again, on another phone: the same account', r.success && tab('Accounts').getLastRow() === 3 && r.data.token !== PAT, tab('Accounts').data);
+{ // Round 2: an account made before the workshop (the admin's) gets its workshop check-in from its survey's link, for the follow-up.
+  const ADMIN_PASS = 'd'.repeat(32);
+  checkin.getSheetByName('Survey Links').data.push([ADMIN_PASS, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C009', 'V009', 'Owner Sample', 'owner@example.org', '2026-12-19 10:30']);
+  const before = tab('Accounts').data.find(x => x[1] === 'owner@example.org').slice();
+  const rr = g.__run('passIn', { pass: ADMIN_PASS });
+  const after = tab('Accounts').data.find(x => x[1] === 'owner@example.org');
+  check('round 2: the admin\'s account, made before, gets its workshop check-in from the survey link (no second account)', rr.success && !before[5] && after[5] === 'C009' &&
+    tab('Accounts').getLastRow() === 3 && rr.data.data.me.admin === true, [before, after]);
+  rr.success && g.__run('passIn', { pass: PASS });
+  check('…and a check-in it has already is kept', tab('Accounts').data.find(x => x[1] === 'gardener@example.org')[5] === 'C001', '');
+}
 
 // Pat's own garden, and the admin's, each kept apart.
 g.__token = PAT;
