@@ -63,6 +63,7 @@ function load({ now = Date.now(), tz = 'America/Chicago' } = {}) {
     Object.assign(sh, {
       getName: () => name, getRange: range, getLastRow: lastRow, getLastColumn: lastCol, getMaxRows: () => 1000,
       getDataRange: () => range(1, 1, Math.max(1, lastRow()), Math.max(1, lastCol())),
+      appendRow: vals => { const r = lastRow(); vals.forEach((v, j) => put(r, j, v)); return sh; },
       setFrozenRows: n => { sh.frozen = n; return sh; }, setColumnWidth: () => sh
     });
     return sh;
