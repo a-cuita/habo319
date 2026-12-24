@@ -482,6 +482,68 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('no errors there', errs.length === 0, errs);
   await ctx.close();
 
+  // Round 2 (S12-P3): an admin's Volunteer hours and Approve; a gardener's follow-up survey, shown first on signing on.
+  const ciId = g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1], FOLLOW = 'd'.repeat(32);
+  const ci = g.__other(ciId, {
+    Settings: [['Setting', 'Value'], ['Workshop pages link', 'https://script.google.com/macros/s/CHECKIN/dev']],
+    Events: [['Event ID', 'Name', 'Date', 'Start', 'End', 'Hours', 'Location', 'Check-in code', 'Created', 'Updated', 'Description']],
+    Volunteers: [['Volunteer ID', 'First name', 'Last name', 'Email', 'Phone', 'First check-in', 'Last check-in', 'Check-ins', 'Total hours'], ['V001', 'Pat', 'Sample', 'gardener@example.org', '', '', '', 1, 2]],
+    'Check-ins': [['Check-in ID', 'Checked in', 'Event ID', 'Event', 'Volunteer ID', 'Name', 'Email', 'Phone', 'Method', 'Signed name', 'Event hours', 'Adjusted hours', 'Hours'],
+      ['C001', '2026-12-19 10:00', 'E001', 'Bale Gardening Workshop', 'V001', 'Pat Sample', 'gardener@example.org', '', 'Kiosk', '', 2, '', 2]],
+    'Survey Links': [['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'],
+      [PASS, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'gardener@example.org', '2026-12-19 10:15'],
+      [NOT_YET, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', '']]
+  });
+  const patTok = g.__run('passIn', { pass: PASS }).data.token;
+  const pgard = g.__run('gardenSave', { token: patTok, garden: { name: 'Pat\'s bales', rows: 1, cols: 1 } }).data;
+  const pb = pgard.bales[pgard.bales.length - 1].id;
+  g.__run('logSaveMany', { token: patTok, rows: [{ key: 1, bale: pb, date: '2026-11-20', temp: 75 }, { key: 2, bale: pb, date: '2026-11-21', temp: 80 }] });
+  ({ pg, errs, ctx } = await open(b, { preview: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  check('an admin\'s garden page has Volunteer hours', await visible(pg, 'go-hours'), null);
+  slowAll = 800;
+  await pg.click('#go-hours');
+  await pg.waitForSelector('#working-box[open]');
+  check('opening it dims the screen with "Loading the volunteer hours…" (|S0-U40)', (await pg.textContent('#working-box')).includes('Loading the volunteer hours…'), await pg.textContent('#working-box'));
+  await pg.waitForSelector('#hours-list .bg-month');
+  slowAll = 0;
+  const months = await pg.$$eval('#hours-list .bg-month h3', hs => hs.map(h => h.textContent));
+  check('the months, newest first: December so far, then November', months[0] === 'December 2026' && months.includes('November 2026'), months);
+  check('December can\'t be approved yet; November can', /Approve it once the month is over/.test(await pg.textContent('[data-month="2026-12"]')) &&
+    !!(await pg.$('[data-month="2026-11"] [data-approve]')), await pg.textContent('#hours-list'));
+  await pg.click('[data-month="2026-11"] .bg-gardener summary >> text=Pat Sample');
+  check('a gardener opens to their hours by day: Nov 20 and 21, a bale each, 15 minutes', /Fri, Nov 20 · 1 bale · 15 minutes/.test(await pg.textContent('[data-month="2026-11"]')) &&
+    /Sat, Nov 21 · 1 bale · 15 minutes/.test(await pg.textContent('[data-month="2026-11"]')), await pg.textContent('[data-month="2026-11"]'));
+  await shot(pg, '10-hours');
+  check('the hours fit a phone', await wide(pg) <= 390, await wide(pg));
+  slowAll = 800;
+  await pg.click('[data-month="2026-11"] [data-approve]');   // its confirm is accepted
+  await pg.waitForSelector('#working-box[open]');
+  check('Approve dims the screen with "Sending November 2026…"', (await pg.textContent('#working-box')).includes('Sending November 2026…'), await pg.textContent('#working-box'));
+  await pg.waitForSelector('[data-month="2026-11"] .bg-sent');
+  slowAll = 0;
+  const evRow = ci.sheets.Events.data[1];
+  check('…then November is sent: the notice says so, and the check-in Sheet has its event', /^November 2026 sent:/.test(await pg.textContent('#notice')) &&
+    evRow[0] === 'E001' && evRow[1] === 'Bale Gardener Class, November 2026' && /Sent as E001/.test(await pg.textContent('[data-month="2026-11"]')), [await pg.textContent('#notice'), evRow]);
+  check('Volunteer hours: no page errors', errs.length === 0, errs);
+  await ctx.close();
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: patTok }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  check('a gardener who isn\'t an admin has no Volunteer hours', !(await visible(pg, 'go-hours')) && !(await visible(pg, 'survey-card')), null);
+  await ctx.close();
+  ci.sheets['Survey Links'].getRange(4, 1, 1, 10).setValues([[FOLLOW, '2026-12-20 8:00', 'Follow-up', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'gardener@example.org', '']]);
+  Object.keys(g.__cache).filter(k => /^survey-due:/.test(k)).forEach(k => delete g.__cache[k]);
+  ({ pg, errs, ctx } = await open(b, { preview: true, token: patTok }));
+  await pg.waitForSelector('#v-survey:not([hidden])');
+  check('the follow-up due: signing on shows it first, "How\'s it going, Pat?", with its link', (await pg.textContent('#survey-title')) === 'How\'s it going, Pat?' &&
+    (await pg.getAttribute('#survey-go', 'href')) === 'https://script.google.com/macros/s/CHECKIN/dev?s=' + FOLLOW && /answer it once, here or there/.test(await pg.textContent('#survey-text')), await pg.textContent('#v-survey'));
+  await shot(pg, '11-follow-up');
+  await pg.click('#survey-later');
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  check('Later: the garden, with the survey waiting at the top', await visible(pg, 'survey-card') && (await pg.getAttribute('#survey-card-go', 'href')).endsWith('?s=' + FOLLOW), null);
+  check('the follow-up survey: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
   await b.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

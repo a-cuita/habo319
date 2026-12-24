@@ -109,8 +109,15 @@ function newAccount_(email, name, how, checkin) {
   return a;
 }
 
+// The admins' emails. Admin emails left blank, as it was the first time (Google hadn't yet let the script read its
+// owner's address), is filled in with the owner's as soon as it can be (round 2, from |M1910).
 function admins_() {
-  return setting_(SETTING_ADMINS).toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  var v = setting_(SETTING_ADMINS);
+  if (!v) {
+    var owner = ownerEmail_(), hit = rows_('settings').filter(function (r) { return String(r.Setting) === SETTING_ADMINS; })[0];
+    if (owner && hit) { put_('settings', { Value: owner }, hit._row); v = owner; }
+  }
+  return v.toLowerCase().split(/[\s,;]+/).filter(Boolean);
 }
 
 // The phone is signed in: a new secret for it, and the page's first load. An admin's first sign-in takes
@@ -216,6 +223,9 @@ function sendCode_(email, first) {
     'Type it on HABO\'s Bale Gardener Class page to sign in. It works for ' + CODE_MINUTES + ' minutes.</p>' +
     '<p>If you didn\'t ask for it, you can ignore this email: no one can use it without the code.</p><p>Help A Brother Out Foundation</p>';
   var sent = sendMail_(email, code + ' is your HABO Bale Gardener Class code', plain, html);
+  // Google can allow the Sheet but not email (|M1910): then it says what to allow, not "try again".
+  if (!sent.ok && sent.notAllowed) throw new Error('The code couldn\'t be sent: Google hasn\'t let the Bale Gardener Class send email yet. ' +
+    'HABO\'s admin opens the Bale Class\'s link, signed in to HABO\'s Google account, and allows everything Google asks, with Select all.');
   if (!sent.ok) throw new Error('The code couldn\'t be sent just now (' + sent.why + '). Please try again in a few minutes.');
   cache.put('code:' + email, digestHex_(code), CODE_MINUTES * 60);
   sends.push(Date.now());
@@ -260,7 +270,8 @@ function sendMail_(to, subject, plain, html) {
     return { ok: true };
   } catch (e) {
     console.error(e);
-    return { ok: false, why: String((e && e.message) || e).replace(/^.*?failed with error:\s*/, '') };
+    var why = String((e && e.message) || e).replace(/^.*?failed with error:\s*/, '');
+    return { ok: false, why: why, notAllowed: /insufficient|permission|not authori[sz]ed|scope|authorization is required/i.test(why) };
   }
 }
 
@@ -282,18 +293,9 @@ function htmlEscape_(s) {
 
 /* ── The check-in Sheet's survey links ── */
 
-// Every row of the check-in Sheet's Survey Links tab, keyed by its header. Read only.
-function surveyLinks_() {
-  var id = setting_(SETTING_CHECKIN) || DEFAULT_CHECKIN;
-  var m = /\/d\/([A-Za-z0-9_-]{20,})/.exec(id);
-  if (m) id = m[1];
-  var sh;
-  try {
-    sh = SpreadsheetApp.openById(id).getSheetByName('Survey Links');
-  } catch (e) {
-    console.error(e);
-    throw new Error('The Bale Gardener Class can\'t read the check-in Sheet just now. Please try again in a few minutes.');
-  }
+// Every row of a tab of the check-in Sheet, keyed by its header, as the Sheet shows it. Read only.
+function checkinRows_(book, name) {
+  var sh = book.getSheetByName(name);
   if (!sh) return [];
   var values = sh.getDataRange().getDisplayValues();
   var head = values[0].map(function (h) { return String(h).trim(); });
@@ -302,6 +304,51 @@ function surveyLinks_() {
     head.forEach(function (h, j) { o[h] = String(row[j] == null ? '' : row[j]).trim(); });
     return o;
   });
+}
+
+function surveyLinks_() {
+  var id = setting_(SETTING_CHECKIN) || DEFAULT_CHECKIN;
+  var m = /\/d\/([A-Za-z0-9_-]{20,})/.exec(id);
+  if (m) id = m[1];
+  var book;
+  try {
+    book = SpreadsheetApp.openById(id);
+  } catch (e) {
+    console.error(e);
+    throw new Error('The Bale Gardener Class can\'t read the check-in Sheet just now. Please try again in a few minutes.');
+  }
+  return checkinRows_(book, 'Survey Links');
+}
+
+// The follow-up survey, two weeks after a gardener's first planting, or the 90-day one: HABO Invoicing makes its link in
+// the check-in Sheet when it's due and emails it (|Q1129, |Q1135). Until it's answered, the Bale Class shows it too, the
+// next time the gardener signs on: the same link, answered once, wherever it's opened first. Only for gardeners who came
+// by a workshop; looked up at most every five minutes, so the page stays quick, and never in the way if the Sheet can't be read.
+var LATER_SURVEYS = ['Follow-up', '90-day'];
+function surveyDue_() {
+  var a = me_.account, email = String(a.Email || '').trim().toLowerCase();
+  if (!email || (!String(a['Check-in ID'] || '').trim() && String(a['Came by'] || '') !== 'After survey')) return null;
+  var cache = CacheService.getScriptCache(), key = 'survey-due:' + me_.id, hit = cache.get(key);
+  if (hit) return hit === 'none' ? null : JSON.parse(hit);
+  var out = null;
+  try {
+    var book = checkinBook_();
+    var link = checkinRows_(book, 'Survey Links').filter(function (r) {
+      return LATER_SURVEYS.indexOf(r.Survey) !== -1 && !r.Answered && r.Email.toLowerCase() === email && /^[0-9a-f]{32}$/.test(r.Link);
+    })[0];
+    if (link) {
+      var settings = {};
+      checkinRows_(book, 'Settings').forEach(function (r) { settings[r.Setting] = r.Value; });
+      var pages = String(settings['Workshop pages link'] || '').trim();
+      var site = String(settings['Public site URL'] || 'https://a-cuita.github.io/habo319/').replace(/\/?$/, '/');
+      out = { kind: link.Survey, url: pages ? pages + (pages.indexOf('?') === -1 ? '?' : '&') + 's=' + link.Link : site + 'survey/?s=' + link.Link };
+    }
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
+  cache.put(key, out ? JSON.stringify(out) : 'none', 300);
+  return out;
 }
 
 /* ── Small helpers ── */

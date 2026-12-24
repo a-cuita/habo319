@@ -77,6 +77,11 @@
 
   <!-- The garden: its diagram, and what's next. -->
   <section id="v-garden" hidden>
+    <!-- The follow-up survey, once it's due, until it's answered (S12-P3 round 2). -->
+    <div class="card bg-survey-card" id="survey-card" hidden>
+      <p><b>Your survey is waiting.</b> <span class="muted small" id="survey-card-why"></span></p>
+      <a class="btn btn-primary" id="survey-card-go" target="_top" rel="noopener">Take the survey</a>
+    </div>
     <div class="card">
       <div class="bg-head">
         <div>
@@ -108,6 +113,7 @@
       <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
       <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
       <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
+      <button class="btn btn-secondary" type="button" id="go-hours" hidden>Volunteer hours</button>
       <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
     </div>
     <p class="muted small center" id="credit"></p>
@@ -281,11 +287,32 @@
     </div>
   </section>
 
+  <!-- Volunteer hours, an admin's (S12-P3 round 2): each month, each gardener's hours by day, and Approve. -->
+  <section id="v-hours" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Volunteer hours</h2>
+      <p class="muted small">15 minutes for each bale, for each day a gardener recorded anything for it: a row of the log, a planting, a note on the bale, or a day of its plan ticked. Once a month is over, Approve sends it to the check-in Sheet as one Volunteer event, for HABO Invoicing.</p>
+      <div id="hours-list"></div>
+    </div>
+  </section>
+
+  <!-- The follow-up survey, shown first when it's due (S12-P3 round 2, |Q1135). -->
+  <section id="v-survey" hidden>
+    <div class="card center bg-survey">
+      <div class="bg-survey-mark" aria-hidden="true">🌱</div>
+      <h2 id="survey-title">How's it going?</h2>
+      <p id="survey-text"></p>
+      <a class="btn btn-primary" id="survey-go" target="_top" rel="noopener">Take the survey</a>
+      <button class="btn btn-secondary" type="button" id="survey-later">Later</button>
+    </div>
+  </section>
+
   <p class="muted small bg-me" id="me-line" hidden>Signed in as <b id="me-label"></b> <button class="link-btn inline" type="button" id="sign-out">Sign out</button></p>
 </main>
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=9"></script>
+<script src="bale.js?v=10"></script>
 </body>
 </html>

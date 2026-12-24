@@ -17,12 +17,12 @@
   var GARDEN_KEY = 'habo-bale-garden';
   var TOKEN_KEY = 'habo-bale-token';   // this phone's sign-in (S12-P3): its secret, kept only here
   var COLORS = ['#b45309', '#2563eb', '#2c8a3d', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
-  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all'];
+  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
   var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
-  var state = { token: '', email: '', data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false };
+  var state = { token: '', email: '', data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false, surveyLater: false };
   // Each face of a bale, as drawn to tap: end to end by top to bottom, in proportion (|Q1114 (a)).
   var FACES = { 'Top': [360, 140], 'Front side': [360, 180], 'Back side': [360, 180], 'Left end': [140, 180], 'Right end': [140, 180] };
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -780,6 +780,7 @@
     if (h[0] === 'plans') return drawPlans();
     if (h[0] === 'plan' && planById(h[1])) return drawPlan(h[1]);
     if (h[0] === 'all') return drawAll();
+    if (h[0] === 'hours' && state.data.me && state.data.me.admin) return drawHours();
     drawGarden();
   }
   function go(hash) {
@@ -1139,6 +1140,79 @@
     show('v-all');
   }
 
+  /* ── The follow-up survey (S12-P3 round 2): HABO Invoicing makes its link and emails it; it shows here too ── */
+
+  function surveyWords(s) {
+    return s.kind === '90-day' ? 'A few questions about the workshop, and what\'s happened since: about two minutes.'
+      : 'A few questions about your bale garden since your first planting, and how it\'s going: about two minutes.';
+  }
+  function drawSurvey() {
+    var s = state.data.survey, first = String((state.data.me && state.data.me.label) || '').split(' ')[0];
+    $('survey-title').textContent = 'How\'s it going' + (first && !/@/.test(first) ? ', ' + first : '') + '?';
+    $('survey-text').textContent = surveyWords(s) + ' It\'s the survey in your email too: answer it once, here or there.';
+    $('survey-go').href = s.url;
+    show('v-survey');
+  }
+  function drawSurveyCard() {
+    var s = state.data && state.data.survey;
+    $('survey-card').hidden = !s;
+    if (!s) return;
+    $('survey-card-why').textContent = surveyWords(s);
+    $('survey-card-go').href = s.url;
+  }
+
+  /* ── Volunteer hours (S12-P3 round 2): an admin's ── */
+
+  function hoursWords(h) {
+    var whole = Math.floor(h + 1e-9), mins = Math.round((h - whole) * 60);
+    return [whole ? whole + ' hour' + (whole === 1 ? '' : 's') : '', mins ? mins + ' minutes' : ''].filter(Boolean).join(' ') || '0 hours';
+  }
+  function drawHours() {
+    show('v-hours');
+    $('hours-list').innerHTML = '<p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading the volunteer hours…</p>';
+    var done = cover('Loading the volunteer hours…');
+    ask('hours').then(function (d) { done(); hoursList(d); }, function (err) { done(); $('hours-list').innerHTML = '<p class="err">' + esc(err.message) + '</p>'; });
+  }
+  function hoursList(d) {
+    var out = '';
+    if (!d.counting) {
+      out = '<p class="bg-hours-off"><b>Counting is off.</b> Count volunteer hours is No in the Bale Gardener Class Sheet\'s Settings tab: nothing is counted or sent until it\'s Yes.</p>';
+    } else if (!d.months.length) {
+      out = '<p class="muted">No hours yet: they count once gardeners record something for a bale.</p>';
+    }
+    if (d.counting) out += d.months.map(function (m) {
+      var head = '<h3>' + esc(m.label) + '</h3><p class="small">' + esc(hoursWords(m.hours)) + ' · ' + m.gardeners.length + ' gardener' + (m.gardeners.length === 1 ? '' : 's') + '</p>';
+      var status;
+      if (m.sent) {
+        status = '<p class="bg-sent small">Sent as ' + esc(m.sent.event) + ', ' + esc(fmtTime(m.sent.at)) + ', ' + esc(hoursWords(m.sent.hours)) + '.' +
+          (Math.abs(m.sent.hours - m.hours) > 1e-9 ? ' Now ' + esc(hoursWords(m.hours)) + ', with records added or removed since.' : '') + '</p>';
+      } else if (!m.ended) {
+        status = '<p class="muted small">So far: Approve it once the month is over.</p>';
+      } else if (!m.hours) {
+        status = '<p class="muted small">No hours to send.</p>';
+      } else {
+        status = '<button class="btn btn-primary" type="button" data-approve="' + esc(m.month) + '">Approve ' + esc(m.label) + '</button>';
+      }
+      var people = m.gardeners.map(function (p) {
+        return '<details class="bg-gardener"><summary><span>' + esc(p.name) + '</span><span>' + esc(hoursWords(p.hours)) + '</span></summary><ul>' +
+          p.days.map(function (x) { return '<li>' + esc(fmtDay(x.date, true)) + ' · ' + x.bales + ' bale' + (x.bales === 1 ? '' : 's') + ' · ' + esc(hoursWords(x.hours)) + '</li>'; }).join('') +
+          '</ul></details>';
+      }).join('');
+      return '<div class="bg-month" data-month="' + esc(m.month) + '">' + head + status + people + '</div>';
+    }).join('');
+    if (d.counting && d.staff.length) out += '<p class="muted small">Left out, as gardens kept by HABO\'s staff (Staff garden: Yes, in the Gardens tab): ' + esc(d.staff.join(', ')) + '.</p>';
+    $('hours-list').innerHTML = out;
+    Array.prototype.forEach.call($('hours-list').querySelectorAll('[data-approve]'), function (b) {
+      b.onclick = function () {
+        var m = d.months.filter(function (x) { return x.month === b.dataset.approve; })[0];
+        if (!window.confirm('Send ' + m.label + ' to the check-in Sheet as one Volunteer event: ' + hoursWords(m.hours) + ' for ' + m.gardeners.length +
+          ' gardener' + (m.gardeners.length === 1 ? '' : 's') + '? It goes once.')) return;
+        var done = cover('Sending ' + m.label + '…');
+        ask('hoursApprove', { month: m.month }).then(function (r) { done(); hoursList(r); notice(r.done, true); }, function (err) { done(); notice(err.message); });
+      };
+    });
+  }
+
   /* ── What you press ── */
 
   function wire() {
@@ -1152,6 +1226,8 @@
     $('go-plans').onclick = function () { go('#/plans'); };
     $('go-all').onclick = function () { go('#/all'); };
     $('go-settings').onclick = function () { go('#/setup'); };
+    $('go-hours').onclick = function () { go('#/hours'); };
+    $('survey-later').onclick = function () { state.surveyLater = true; route(); };
     $('go-new-garden').onclick = function () { go('#/setup/new'); };
     $('bale-log').onclick = function () { go('#/log/' + state.baleId); };
     $('bale-edit').onclick = function () { fillBaleForm(bale(state.baleId)); $('bale-dialog').showModal(); };
@@ -1345,6 +1421,10 @@
     state.data = d;
     $('me-label').textContent = d.me ? d.me.label : '';
     $('me-line').hidden = !d.me;
+    $('go-hours').hidden = !(d.me && d.me.admin);
+    drawSurveyCard();
+    // The follow-up survey, when it's due: shown first, the next time they sign on (|Q1135), until Later.
+    if (d.survey && !state.surveyLater) return drawSurvey();
     route();
   }
   function signedOut(why) {

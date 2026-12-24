@@ -424,6 +424,21 @@ body.is-wide { max-width: 1100px; }
 #signin-code .btn { margin-top: 6px; }
 #si-sent { margin: 12px 0 6px; font-weight: 600; }
 .bg-me { text-align: center; margin: 18px 0 8px; }
+
+/* S12-P3 round 2: volunteer hours, and the follow-up survey */
+.bg-month { border-top: 1px solid var(--border); padding: 12px 0; }
+.bg-month:first-child { border-top: none; }
+.bg-month h3 { margin: 0; }
+.bg-month .btn { margin: 8px 0; }
+.bg-sent { color: var(--accent); }
+.bg-hours-off { background: #fef3c7; border-radius: 10px; padding: 10px 12px; }
+.bg-gardener summary { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; cursor: pointer; border-top: 1px solid var(--border); }
+.bg-gardener ul { margin: 0 0 8px 18px; font-size: 0.9rem; color: var(--text-dim); }
+.bg-survey-mark { font-size: 2.4rem; }
+.bg-survey .btn { display: block; width: 100%; margin-top: 10px; }
+.bg-survey-card { border: 2px solid var(--accent); }
+.bg-survey-card .btn { margin-top: 6px; }
+.bg-survey a.btn, .bg-survey-card a.btn { text-decoration: none; }
 </style>
 </head>
 <body>
@@ -495,6 +510,11 @@ body.is-wide { max-width: 1100px; }
 
   <!-- The garden: its diagram, and what's next. -->
   <section id="v-garden" hidden>
+    <!-- The follow-up survey, once it's due, until it's answered (S12-P3 round 2). -->
+    <div class="card bg-survey-card" id="survey-card" hidden>
+      <p><b>Your survey is waiting.</b> <span class="muted small" id="survey-card-why"></span></p>
+      <a class="btn btn-primary" id="survey-card-go" target="_top" rel="noopener">Take the survey</a>
+    </div>
     <div class="card">
       <div class="bg-head">
         <div>
@@ -526,6 +546,7 @@ body.is-wide { max-width: 1100px; }
       <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
       <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
       <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
+      <button class="btn btn-secondary" type="button" id="go-hours" hidden>Volunteer hours</button>
       <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
     </div>
     <p class="muted small center" id="credit"></p>
@@ -699,6 +720,27 @@ body.is-wide { max-width: 1100px; }
     </div>
   </section>
 
+  <!-- Volunteer hours, an admin's (S12-P3 round 2): each month, each gardener's hours by day, and Approve. -->
+  <section id="v-hours" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Volunteer hours</h2>
+      <p class="muted small">15 minutes for each bale, for each day a gardener recorded anything for it: a row of the log, a planting, a note on the bale, or a day of its plan ticked. Once a month is over, Approve sends it to the check-in Sheet as one Volunteer event, for HABO Invoicing.</p>
+      <div id="hours-list"></div>
+    </div>
+  </section>
+
+  <!-- The follow-up survey, shown first when it's due (S12-P3 round 2, |Q1135). -->
+  <section id="v-survey" hidden>
+    <div class="card center bg-survey">
+      <div class="bg-survey-mark" aria-hidden="true">🌱</div>
+      <h2 id="survey-title">How's it going?</h2>
+      <p id="survey-text"></p>
+      <a class="btn btn-primary" id="survey-go" target="_top" rel="noopener">Take the survey</a>
+      <button class="btn btn-secondary" type="button" id="survey-later">Later</button>
+    </div>
+  </section>
+
   <p class="muted small bg-me" id="me-line" hidden>Signed in as <b id="me-label"></b> <button class="link-btn inline" type="button" id="sign-out">Sign out</button></p>
 </main>
 
@@ -726,12 +768,12 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   var GARDEN_KEY = 'habo-bale-garden';
   var TOKEN_KEY = 'habo-bale-token';   // this phone's sign-in (S12-P3): its secret, kept only here
   var COLORS = ['#b45309', '#2563eb', '#2c8a3d', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
-  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all'];
+  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
   var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
-  var state = { token: '', email: '', data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false };
+  var state = { token: '', email: '', data: null, gardenId: '', baleId: '', planId: '', logBale: '', spot: null, face: 'Top', grids: [], weatherAsked: false, surveyLater: false };
   // Each face of a bale, as drawn to tap: end to end by top to bottom, in proportion (|Q1114 (a)).
   var FACES = { 'Top': [360, 140], 'Front side': [360, 180], 'Back side': [360, 180], 'Left end': [140, 180], 'Right end': [140, 180] };
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -1489,6 +1531,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (h[0] === 'plans') return drawPlans();
     if (h[0] === 'plan' && planById(h[1])) return drawPlan(h[1]);
     if (h[0] === 'all') return drawAll();
+    if (h[0] === 'hours' && state.data.me && state.data.me.admin) return drawHours();
     drawGarden();
   }
   function go(hash) {
@@ -1848,6 +1891,79 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     show('v-all');
   }
 
+  /* ── The follow-up survey (S12-P3 round 2): HABO Invoicing makes its link and emails it; it shows here too ── */
+
+  function surveyWords(s) {
+    return s.kind === '90-day' ? 'A few questions about the workshop, and what\'s happened since: about two minutes.'
+      : 'A few questions about your bale garden since your first planting, and how it\'s going: about two minutes.';
+  }
+  function drawSurvey() {
+    var s = state.data.survey, first = String((state.data.me && state.data.me.label) || '').split(' ')[0];
+    $('survey-title').textContent = 'How\'s it going' + (first && !/@/.test(first) ? ', ' + first : '') + '?';
+    $('survey-text').textContent = surveyWords(s) + ' It\'s the survey in your email too: answer it once, here or there.';
+    $('survey-go').href = s.url;
+    show('v-survey');
+  }
+  function drawSurveyCard() {
+    var s = state.data && state.data.survey;
+    $('survey-card').hidden = !s;
+    if (!s) return;
+    $('survey-card-why').textContent = surveyWords(s);
+    $('survey-card-go').href = s.url;
+  }
+
+  /* ── Volunteer hours (S12-P3 round 2): an admin's ── */
+
+  function hoursWords(h) {
+    var whole = Math.floor(h + 1e-9), mins = Math.round((h - whole) * 60);
+    return [whole ? whole + ' hour' + (whole === 1 ? '' : 's') : '', mins ? mins + ' minutes' : ''].filter(Boolean).join(' ') || '0 hours';
+  }
+  function drawHours() {
+    show('v-hours');
+    $('hours-list').innerHTML = '<p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading the volunteer hours…</p>';
+    var done = cover('Loading the volunteer hours…');
+    ask('hours').then(function (d) { done(); hoursList(d); }, function (err) { done(); $('hours-list').innerHTML = '<p class="err">' + esc(err.message) + '</p>'; });
+  }
+  function hoursList(d) {
+    var out = '';
+    if (!d.counting) {
+      out = '<p class="bg-hours-off"><b>Counting is off.</b> Count volunteer hours is No in the Bale Gardener Class Sheet\'s Settings tab: nothing is counted or sent until it\'s Yes.</p>';
+    } else if (!d.months.length) {
+      out = '<p class="muted">No hours yet: they count once gardeners record something for a bale.</p>';
+    }
+    if (d.counting) out += d.months.map(function (m) {
+      var head = '<h3>' + esc(m.label) + '</h3><p class="small">' + esc(hoursWords(m.hours)) + ' · ' + m.gardeners.length + ' gardener' + (m.gardeners.length === 1 ? '' : 's') + '</p>';
+      var status;
+      if (m.sent) {
+        status = '<p class="bg-sent small">Sent as ' + esc(m.sent.event) + ', ' + esc(fmtTime(m.sent.at)) + ', ' + esc(hoursWords(m.sent.hours)) + '.' +
+          (Math.abs(m.sent.hours - m.hours) > 1e-9 ? ' Now ' + esc(hoursWords(m.hours)) + ', with records added or removed since.' : '') + '</p>';
+      } else if (!m.ended) {
+        status = '<p class="muted small">So far: Approve it once the month is over.</p>';
+      } else if (!m.hours) {
+        status = '<p class="muted small">No hours to send.</p>';
+      } else {
+        status = '<button class="btn btn-primary" type="button" data-approve="' + esc(m.month) + '">Approve ' + esc(m.label) + '</button>';
+      }
+      var people = m.gardeners.map(function (p) {
+        return '<details class="bg-gardener"><summary><span>' + esc(p.name) + '</span><span>' + esc(hoursWords(p.hours)) + '</span></summary><ul>' +
+          p.days.map(function (x) { return '<li>' + esc(fmtDay(x.date, true)) + ' · ' + x.bales + ' bale' + (x.bales === 1 ? '' : 's') + ' · ' + esc(hoursWords(x.hours)) + '</li>'; }).join('') +
+          '</ul></details>';
+      }).join('');
+      return '<div class="bg-month" data-month="' + esc(m.month) + '">' + head + status + people + '</div>';
+    }).join('');
+    if (d.counting && d.staff.length) out += '<p class="muted small">Left out, as gardens kept by HABO\'s staff (Staff garden: Yes, in the Gardens tab): ' + esc(d.staff.join(', ')) + '.</p>';
+    $('hours-list').innerHTML = out;
+    Array.prototype.forEach.call($('hours-list').querySelectorAll('[data-approve]'), function (b) {
+      b.onclick = function () {
+        var m = d.months.filter(function (x) { return x.month === b.dataset.approve; })[0];
+        if (!window.confirm('Send ' + m.label + ' to the check-in Sheet as one Volunteer event: ' + hoursWords(m.hours) + ' for ' + m.gardeners.length +
+          ' gardener' + (m.gardeners.length === 1 ? '' : 's') + '? It goes once.')) return;
+        var done = cover('Sending ' + m.label + '…');
+        ask('hoursApprove', { month: m.month }).then(function (r) { done(); hoursList(r); notice(r.done, true); }, function (err) { done(); notice(err.message); });
+      };
+    });
+  }
+
   /* ── What you press ── */
 
   function wire() {
@@ -1861,6 +1977,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('go-plans').onclick = function () { go('#/plans'); };
     $('go-all').onclick = function () { go('#/all'); };
     $('go-settings').onclick = function () { go('#/setup'); };
+    $('go-hours').onclick = function () { go('#/hours'); };
+    $('survey-later').onclick = function () { state.surveyLater = true; route(); };
     $('go-new-garden').onclick = function () { go('#/setup/new'); };
     $('bale-log').onclick = function () { go('#/log/' + state.baleId); };
     $('bale-edit').onclick = function () { fillBaleForm(bale(state.baleId)); $('bale-dialog').showModal(); };
@@ -2054,6 +2172,10 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     state.data = d;
     $('me-label').textContent = d.me ? d.me.label : '';
     $('me-line').hidden = !d.me;
+    $('go-hours').hidden = !(d.me && d.me.admin);
+    drawSurveyCard();
+    // The follow-up survey, when it's due: shown first, the next time they sign on (|Q1135), until Later.
+    if (d.survey && !state.surveyLater) return drawSurvey();
     route();
   }
   function signedOut(why) {

@@ -41,8 +41,9 @@ var DEFAULT_CHECKIN = '1aWB5Foa0fZ6qTAGdW8yU6SmKLHeiC7OabZv_zrKnNhY';
 // lists the columns kept as plain text (dates and times).
 var TABS = {
   // Owner is the gardener's Account ID (S12-P3): each gardener sees only their own gardens.
-  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner'],
-    text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner'] },
+  // Staff garden (round 2): Yes for a garden kept by HABO's paid staff, which stays out of the volunteer hours (|Q1143).
+  gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden'],
+    text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden'] },
   bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
     text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
@@ -100,6 +101,8 @@ var TABS = {
   // Signed-in phones: each keeps a secret, and this keeps only its fingerprint. A date in Ended signs one out.
   devices: { name: 'Devices', head: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'],
     text: ['Device ID', 'Account ID', 'Fingerprint', 'Signed in', 'Last used', 'How', 'Ended'] },
+  // Each month of volunteer hours sent to the check-in Sheet (Hours.js): one row each, so a month goes once.
+  hoursSent: { name: 'Hours sent', head: ['Month', 'Event ID', 'Event', 'Hours', 'Gardeners', 'Sent', 'By'], text: ['Month', 'Event ID', 'Event', 'Sent', 'By'] },
   settings: { name: 'Settings', head: ['Setting', 'Value'],
     seed: [
       ['Traditional planting day', 12],
@@ -111,7 +114,9 @@ var TABS = {
       // Sign-in (S12-P3): codes are emailed from this address, one of the owner's Gmail "Send mail as"
       // addresses; the after survey is read from the check-in Sheet. Admin emails is added once, with the owner's.
       ['Emails from', ''],
-      ['Check-in Sheet', DEFAULT_CHECKIN]
+      ['Check-in Sheet', DEFAULT_CHECKIN],
+      // Volunteer hours (Hours.js): No turns the counting off at once (|Q1126).
+      ['Count volunteer hours', 'Yes']
     ] }
 };
 
@@ -121,7 +126,7 @@ var TEMPLATES = [
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r8';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r9';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -212,7 +217,9 @@ function actions_() {
     plantingAdd: plantingAdd_,
     plantingRemove: function (req) { return remove_('plantings', 'Planting ID', req.id); },
     noteAdd: noteAdd_,
-    noteRemove: function (req) { return remove_('notes', 'Note ID', req.id); }
+    noteRemove: function (req) { return remove_('notes', 'Note ID', req.id); },
+    hours: hours_,
+    hoursApprove: hoursApprove_
   };
 }
 
@@ -491,7 +498,9 @@ function load_() {
     }),
     notes: rows_('notes').filter(live).filter(myGarden).map(function (r) {
       return { id: r['Note ID'], garden: r['Garden ID'], bale: r['Bale ID'], at: r.At, text: r.Text };
-    })
+    }),
+    // The follow-up survey (or the 90-day one), once it's due, until it's answered (S12-P3 round 2, |Q1135).
+    survey: surveyDue_()
   };
 }
 

@@ -75,10 +75,11 @@ function load({ now = Date.now(), tz = 'America/Chicago', owner = 'owner@example
     Date: FakeDate,
     SpreadsheetApp: { getActiveSpreadsheet: () => book,
       openById: id => { if (!others[id]) throw new Error('Unexpected error while getting the method or property openById on object SpreadsheetApp.'); return others[id]; } },
-    Session: { getScriptTimeZone: () => tz, getEffectiveUser: () => ({ getEmail: () => owner }) },
+    // __ownerHidden: Google hasn't yet let the script read its owner's address (the first time, |M1910).
+    Session: { getScriptTimeZone: () => tz, getEffectiveUser: () => ({ getEmail: () => (ctx.__ownerHidden ? '' : owner) }) },
     // Gmail, as the advanced service sends: each email is kept, decoded, in __sent. __mailFails makes the next one fail.
     Gmail: { Users: { Messages: { send: (msg, who) => {
-      if (ctx.__mailFails) { ctx.__mailFails = false; throw new Error('API call to gmail.users.messages.send failed with error: Mail service not enabled'); }
+      if (ctx.__mailFails) { ctx.__mailFails = false; throw new Error('API call to gmail.users.messages.send failed with error: ' + (ctx.__mailFailWhy || 'Mail service not enabled')); }
       sent.push(readMail(msg.raw)); return { id: 'm' + sent.length };
     } } } },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
