@@ -20,7 +20,9 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
+  let slow = 0;
   await ctx.exposeFunction('__gs', async (name, args) => {
+    if (slow && /WorkshopStaff/.test(name)) await new Promise(r => setTimeout(r, slow));
     try { return JSON.stringify({ value: g[name].apply(null, JSON.parse(args)) }); } catch (e) { return JSON.stringify({ error: e.message || String(e) }); }
   });
   await ctx.addInitScript(() => {
@@ -61,8 +63,31 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   check('and its check-in link, for its QR code', (await pg.inputValue('#qr-url')) === DEV + '?e=' + code, await pg.inputValue('#qr-url'));
   if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-workshop.png') });
   check('its Banner card is made, Active', g.__tab('Banner Cards').data.slice(1).some(r => r.includes(id)), g.__tab('Banner Cards').data);
+  // Its own staff (Dec 24): a Workshop leader, with their own PIN; the screen dims while it's saved (|S0-U40).
+  check('Workshop staff, under its registration link: no one yet', await pg.locator('#ws-staff').isVisible() && (await pg.textContent('#ws-list')).includes('No one yet'), await pg.textContent('#ws-list'));
+  await pg.fill('#ws-name', 'Lena Leader');
+  await pg.fill('#ws-email', 'lena.leader@example.org');
+  await pg.selectOption('#ws-role', 'Workshop leader');
+  slow = 900;
+  await pg.click('#ws-add');
+  await pg.waitForSelector('#admin-scrim:not([hidden])');
+  const dimmed = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+    return { text: s.textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter }; });
+  check('Add to the staff: the whole window dims, "Adding them to the staff…"', dimmed.text === 'Adding them to the staff…' && dimmed.w >= 1200 && dimmed.h >= 900 && /blur/.test(dimmed.blur), dimmed);
+  await pg.waitForFunction(() => /Lena Leader · Workshop leader · PIN \d{6}/.test(document.getElementById('ws-list').textContent));
+  slow = 0;
+  check('…then Lena is on its staff, Workshop leader, with her PIN', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && r[6] === 'Workshop leader' && /^\d{6}$/.test(r[7])), g.__tab('Workshop Staff').data);
+  if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-staff.png') });
+  await pg.fill('#ws-name', 'No Email');
+  await pg.click('#ws-add');
+  await pg.waitForFunction(() => document.getElementById('ws-error').textContent !== '');
+  check('without an email, it says why', /their email/.test(await pg.textContent('#ws-error')), await pg.textContent('#ws-error'));
+  pg.once('dialog', d => d.accept());
+  await pg.click('#ws-list .ws-row button');
+  await pg.waitForFunction(() => /No one yet/.test(document.getElementById('ws-list').textContent));
+  check('Remove takes her off (and her PIN stops working)', g.readWorkshopStaff_().length === 0, g.readWorkshopStaff_());
   await saveEvent('Litter cleanup');
-  check('an event that isn\'t a workshop: no registration link, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
+  check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && await pg.locator('#ws-staff').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
   check('no errors in the window', errs.length === 0, errs);
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   await b.close();

@@ -72,6 +72,14 @@ var TABS = {
   },
   // Workshops (Workshop.js): one row per person registered for a workshop,
   // online or at the table on the day, tied to their check-in once they come.
+  // A workshop's own staff (Dec 24, Jeremy): each a Workshop leader or Workshop assistant with their own PIN, which
+  // opens that workshop's Staff screen while its check-in is open. HABO Invoicing emails them their invitation.
+  workshopStaff: {
+    name: 'Workshop Staff',
+    header: ['Staff ID', 'Added', 'Event ID', 'Event', 'Name', 'Email', 'Role', 'PIN', 'Removed'],
+    widths: [90, 150, 80, 220, 180, 220, 150, 80, 150],
+    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: 'yyyy-mm-dd h:mm' }
+  },
   registrations: {
     name: 'Registrations',
     header: ['Registration ID', 'Registered', 'Event ID', 'Event', 'First name', 'Last name', 'Email', 'Phone', 'ZIP', 'How',
@@ -128,8 +136,10 @@ var TABS = {
       'Method', 'Signed name',
       '={"Event hours"; ARRAYFORMULA(IF(C2:C="", "", IFERROR(VLOOKUP(C2:C, Events!A2:F, 6, FALSE), "")))}',
       'Adjusted hours',
-      '={"Hours"; ARRAYFORMULA(IF(C2:C="", "", IF(L2:L<>"", L2:L, K2:K)))}'],
-    widths: [100, 150, 80, 220, 100, 180, 220, 130, 80, 180, 90, 110, 70],
+      '={"Hours"; ARRAYFORMULA(IF(C2:C="", "", IF(L2:L<>"", L2:L, K2:K)))}',
+      // A workshop's roll (Dec 24, |C1467): No when its staff marked someone not there; their hours are 0.
+      'Present'],
+    widths: [100, 150, 80, 220, 100, 180, 220, 130, 80, 180, 90, 110, 70, 80],
     formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 11: '0.00', 12: '0.00', 13: '0.00' }
   },
   // Every staff sign-in from the public pages, and every wrong code (the
@@ -213,6 +223,7 @@ function actions_() {
     staffSignOut: staffSignOut_,
     staffHeadcount: staffHeadcount_,
     staffRecordCount: staffRecordCount_,
+    staffSetPresent: staffSetPresent_,
     adminPage: adminPage_,
     admin: adminCall_,
     workshopInfo: workshopInfo_,
@@ -385,6 +396,7 @@ function ensureSchema_(force) {
     ensureTab_(ss, TABS.headcounts);
     ensureTab_(ss, TABS.staffLog);
     ensureTab_(ss, TABS.registrations);
+    ensureTab_(ss, TABS.workshopStaff);
     ensureTab_(ss, TABS.surveyQuestions, function (sheet) {
       sheet.getRange(2, 1, SEED_SURVEY.length, SEED_SURVEY[0].length).setValues(SEED_SURVEY).setWrap(true);
     });

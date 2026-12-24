@@ -11,7 +11,7 @@
 var WAIVER_COL = { id: 1, title: 2, text: 3, type: 4, active: 5, updated: 6 };
 var VOLUNTEER_COL = { id: 1, first: 2, last: 3, email: 4, phone: 5, firstSeen: 6, lastSeen: 7 };
 var CHECKIN_COL = { id: 1, at: 2, eventId: 3, eventName: 4, volunteerId: 5, name: 6, email: 7, phone: 8,
-  method: 9, signedName: 10, eventHours: 11, adjustedHours: 12 };
+  method: 9, signedName: 10, eventHours: 11, adjustedHours: 12, hours: 13, present: 14 };
 
 var SETTING_SIGNATURES_FOLDER = 'Signatures folder';
 var MAX_SIGNATURE_BYTES = 300 * 1024;
@@ -214,13 +214,14 @@ function staffRecordCount_(req) {
 }
 
 // An admin's sign-in (req.token) works for any event; the event's own staff
-// code works only while its check-in is open.
+// code, or a workshop staff member's own PIN, works only while its check-in is open.
 function requireStaff_(ev, req) {
   if (req.token) {
     requireAdmin_(req.token);
     return;
   }
   if (checkinWindow_(ev).status !== 'open') throw new Error("Check-in isn't open, so the event's staff code doesn't work right now.");
+  if (workshopStaffFor_(ev, req.staffCode)) return;
   if (!ev.staffCode) throw new Error("This event doesn't have a staff code yet. Set one in the admin menu.");
   checkCode_(SIGNIN_SCOPE, req.staffCode, ev.staffCode);
 }
@@ -231,11 +232,12 @@ function headcount_(ev) {
   var time = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'h:mm a') : String(v); };
   var sheet = getDb_().getSheetByName(TABS.checkins.name);
   var last = lastRowWith_(sheet, CHECKIN_COL.id);
-  var rows = last > 1 ? sheet.getRange(2, 1, last - 1, CHECKIN_COL.method).getValues() : [];
+  var rows = last > 1 ? sheet.getRange(2, 1, last - 1, CHECKIN_COL.present).getValues() : [];
   var people = rows
     .filter(function (r) { return String(r[CHECKIN_COL.eventId - 1]).trim() === ev.id; })
     .map(function (r) {
-      return { name: String(r[CHECKIN_COL.name - 1]), time: time(r[CHECKIN_COL.at - 1]), method: String(r[CHECKIN_COL.method - 1]) };
+      return { id: String(r[CHECKIN_COL.id - 1]).trim(), name: String(r[CHECKIN_COL.name - 1]), time: time(r[CHECKIN_COL.at - 1]),
+        method: String(r[CHECKIN_COL.method - 1]), present: String(r[CHECKIN_COL.present - 1] || '').trim().toLowerCase() !== 'no' };
     })
     .reverse();
   var counts = getDb_().getSheetByName(TABS.headcounts.name);
@@ -245,9 +247,39 @@ function headcount_(ev) {
   return {
     eventName: ev.name,
     count: people.length,
+    // A workshop's staff take its roll (|C1467): who checked in but isn't there is unticked.
+    workshop: isWorkshop_(ev),
+    absent: people.filter(function (p) { return !p.present; }).length,
     people: people,
     lastRecorded: latest ? { staffName: String(latest[3]), counted: latest[4], system: latest[5], time: time(latest[0]) } : null
   };
+}
+
+// A workshop's roll (|C1467): its staff untick anyone who checked in but isn't there. Not there, their hours are 0
+// (Adjusted hours) and HABO Invoicing sends them no thank-you or survey; ticked again, they're back as they were.
+function staffSetPresent_(req) {
+  ensureSchema_();
+  var ev = findEventByCode_(req.code);
+  requireStaff_(ev, req);
+  if (!isWorkshop_(ev)) throw new Error('The roll is for workshops.');
+  var id = clean_(req.checkinId, 20), present = req.present !== false;
+  return withLock_(function () {
+    var sheet = getDb_().getSheetByName(TABS.checkins.name);
+    var last = lastRowWith_(sheet, CHECKIN_COL.id);
+    var ids = last > 1 ? sheet.getRange(2, 1, last - 1, CHECKIN_COL.eventId).getDisplayValues() : [];
+    var at = -1;
+    ids.forEach(function (r, i) { if (r[CHECKIN_COL.id - 1].trim() === id && r[CHECKIN_COL.eventId - 1].trim() === ev.id) at = i + 2; });
+    if (at === -1) throw new Error('That check-in isn\'t on this workshop any more. Reload the screen.');
+    var was = String(sheet.getRange(at, CHECKIN_COL.present).getValue() || '').trim().toLowerCase() === 'no';
+    if (!present && !was) {
+      sheet.getRange(at, CHECKIN_COL.present).setValue('No');
+      sheet.getRange(at, CHECKIN_COL.adjustedHours).setValue(0);
+    } else if (present && was) {
+      sheet.getRange(at, CHECKIN_COL.present).setValue('');
+      if (Number(sheet.getRange(at, CHECKIN_COL.adjustedHours).getValue()) === 0) sheet.getRange(at, CHECKIN_COL.adjustedHours).setValue('');
+    }
+    return headcount_(ev);
+  });
 }
 
 var CLOSED_MESSAGES = {

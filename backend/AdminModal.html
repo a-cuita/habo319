@@ -88,7 +88,16 @@
   .device { border: 10px solid #1c1c1e; border-radius: 28px; overflow: hidden; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18); }
   .device iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
 
-  .qr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+  .qr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; text-align: center; overflow-y: auto; padding-bottom: 16px; }
+  /* A workshop's own staff (Dec 24), and the screen dimmed while it saves (|S0-U40). */
+  .ws-staff { width: min(520px, 100%); text-align: left; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 6px; }
+  .ws-staff h3 { margin: 0 0 4px; font-size: 1rem; }
+  .ws-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+  .ws-pin { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+  .admin-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  .admin-scrim[hidden] { display: none; }
+  .admin-scrim-box { background: #fff; border-radius: 12px; padding: 16px 22px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
   .qr-box { width: min(380px, 60vh); background: #fff; padding: 14px; border-radius: var(--radius); border: 1px solid var(--border); }
   .qr-box svg { display: block; width: 100%; height: auto; }
   .qr-name { font-size: 1.1rem; font-weight: 800; }
@@ -445,6 +454,20 @@
         </div>
         <p class="muted">This is a workshop: people register at this link before the day. Share it anywhere, social media too. Its card is in Banner Cards, rotating on every event's iPad until you untick it.</p>
         <p class="muted" id="reg-trying" hidden>While workshops are tried, its links open on the check-in's dev link, which only you can open: Settings, Workshop pages link. Clear that once the site is published, and they're the public site's.</p>
+        <!-- Its own staff (Dec 24, Jeremy): a Workshop leader or Workshop assistant, each with their own PIN. -->
+        <div class="ws-staff" id="ws-staff">
+          <h3>Workshop staff</h3>
+          <p class="muted">Each gets their own PIN for this workshop's Staff sign-in, on its check-in pages, while its check-in is open: the head count and the roll. HABO Invoicing emails them their invitation, with their PIN, from HABO's address.</p>
+          <div id="ws-list"></div>
+          <div class="field"><label for="ws-person">Who</label><select id="ws-person"></select></div>
+          <div class="row">
+            <div class="field"><label for="ws-name">Name</label><input id="ws-name" maxlength="100" autocomplete="off"></div>
+            <div class="field"><label for="ws-email">Email</label><input id="ws-email" type="email" maxlength="200" autocomplete="off"></div>
+          </div>
+          <div class="field"><label for="ws-role">Role</label><select id="ws-role"><option>Workshop leader</option><option>Workshop assistant</option></select></div>
+          <button class="btn primary" type="button" id="ws-add">Add to the staff</button>
+          <p class="error" id="ws-error"></p>
+        </div>
       </div>
     </div>
 
@@ -592,8 +615,68 @@
     return call('adminLoad').then(apply).catch(function (err) { $('load-error').textContent = message(err); });
   }
 
+  // The screen dimmed, with what's happening, while a press waits (|S0-U40).
+  function dim(label) {
+    var s = $('admin-scrim');
+    if (!s) {
+      s = el('div', 'admin-scrim');
+      s.id = 'admin-scrim';
+      s.innerHTML = '<div class="admin-scrim-box"></div>';
+      document.body.appendChild(s);
+    }
+    s.querySelector('.admin-scrim-box').textContent = label;
+    s.hidden = false;
+    return function () { s.hidden = true; };
+  }
+
+  // A workshop's own staff, beside its registration link.
+  function renderWorkshopStaff(ev) {
+    var list = $('ws-list');
+    list.innerHTML = '';
+    var mine = (state.workshopStaff || []).filter(function (s) { return s.eventId === ev.id; });
+    if (!mine.length) list.appendChild(el('p', 'muted', 'No one yet.'));
+    mine.forEach(function (s) {
+      var row = el('div', 'ws-row');
+      var who = el('span', null, s.name + ' · ' + s.role + ' · ');
+      who.appendChild(el('span', 'ws-pin', 'PIN ' + s.pin));
+      row.appendChild(who);
+      var rm = el('button', 'btn', 'Remove');
+      rm.type = 'button';
+      rm.addEventListener('click', function () {
+        if (!window.confirm('Take ' + s.name + ' off ' + ev.name + '\'s staff? Their PIN stops working at once.')) return;
+        var done = dim('Taking ' + s.name + ' off the staff…');
+        call('adminRemoveWorkshopStaff', s.id).then(function (data) { done(); apply(data); }, function (err) { done(); $('ws-error').textContent = message(err); });
+      });
+      row.appendChild(rm);
+      list.appendChild(row);
+    });
+    var pick = $('ws-person');
+    pick.innerHTML = '';
+    var none = el('option', null, 'Someone new: type their name and email');
+    none.value = '';
+    pick.appendChild(none);
+    state.people.filter(function (p) { return p.active && p.email; }).forEach(function (p) {
+      var o = el('option', null, p.name + ' (People)');
+      o.value = p.id;
+      pick.appendChild(o);
+    });
+    pick.onchange = function () {
+      var p = state.people.filter(function (x) { return x.id === pick.value; })[0];
+      $('ws-name').value = p ? p.name : '';
+      $('ws-email').value = p ? p.email : '';
+    };
+    $('ws-add').onclick = function () {
+      $('ws-error').textContent = '';
+      var done = dim('Adding them to the staff…');
+      call('adminAddWorkshopStaff', { eventId: ev.id, name: $('ws-name').value, email: $('ws-email').value, role: $('ws-role').value })
+        .then(function (data) { done(); $('ws-name').value = ''; $('ws-email').value = ''; pick.value = ''; apply(data); },
+          function (err) { done(); $('ws-error').textContent = message(err); });
+    };
+  }
+
   function apply(data) {
     state.events = data.events;
+    state.workshopStaff = data.workshopStaff || [];
     state.people = data.people;
     state.waivers = data.waivers;
     state.cards = data.cards;
@@ -917,6 +1000,7 @@
     var workshop = /\bworkshops?\b/i.test(ev.name);
     $('reg-row').hidden = !workshop;
     $('reg-trying').hidden = !state.workshopPages;
+    if (workshop) renderWorkshopStaff(ev);
     if (workshop) {
       // Settings' Workshop pages link (the check-in's dev link while workshops are tried), or the site's register/ page.
       var reg = state.workshopPages ? new URL(state.workshopPages) : new URL('register/', state.publicUrl.replace(/\/?$/, '/'));

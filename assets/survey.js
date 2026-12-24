@@ -43,7 +43,7 @@ window.AfterSurvey = { start: function (params) {
 
   function heading() {
     if (isAfter(survey.survey)) return { title: 'Thanks for coming, ' + survey.first + '!',
-      text: survey.eventName + ': a few questions about the workshop. About two minutes. Sending them opens the Bale Class for you.' };
+      text: survey.eventName + ': a few questions about the workshop. About two minutes. Sending them opens the Bale Gardener Class web application for you, to help you build your bale garden at home.' };
     if (isFollowUp(survey.survey)) return { title: 'How\'s your bale garden, ' + survey.first + '?',
       text: survey.eventName + ': a few questions about how it\'s going since the workshop. About two minutes.' };
     return { title: 'Hi, ' + survey.first + '!',

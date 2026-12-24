@@ -115,6 +115,41 @@ check('check-in: Ron by tapping needs a ZIP at the workshop', /5-digit ZIP/.test
 check('check-in: Ron with a ZIP is registered at the table', pin(codeOf('E001'), { ref: 'V:V003', contact: '3345550101', zip: '36105' }).success &&
   rows('Registrations').some(r => r[4] === 'Ron' && r[9] === 'At the table' && r[2] === 'E001'), rows('Registrations').map(r => r[4] + ' ' + r[2] + ' ' + r[9]));
 
+// A workshop's own staff (Dec 24, Jeremy): each with their own PIN for its Staff sign-in; and the roll (|C1467).
+const errOf = f => { try { f(); return ''; } catch (e) { return e.message; } };
+let adm = g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Lena Leader', email: 'Lena.Leader@example.org', role: 'Workshop leader' });
+const lena = adm.workshopStaff.find(x => x.name === 'Lena Leader');
+check('workshop staff: Lena added as Workshop leader, with her own 6-digit PIN, in the Workshop Staff tab', !!lena && lena.role === 'Workshop leader' && /^\d{6}$/.test(lena.pin) &&
+  lena.email === 'lena.leader@example.org' && rows('Workshop Staff').length === 1 && rows('Workshop Staff')[0][0] === 'W001', adm.workshopStaff);
+adm = g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Andy Assistant', email: 'andy@example.org', role: 'Workshop assistant' });
+const andy = adm.workshopStaff.find(x => x.name === 'Andy Assistant');
+check('…and Andy as Workshop assistant, with a PIN of his own', !!andy && andy.pin !== lena.pin && andy.role === 'Workshop assistant', adm.workshopStaff);
+check('workshop staff: not for a cleanup', /isn't a workshop/.test(errOf(() => g.adminAddWorkshopStaff({ eventId: 'E002', name: 'Kay', email: 'kay@example.org', role: 'Workshop leader' }))), '');
+check('…an email is needed, for the invitation', /their email/.test(errOf(() => g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Kay', email: '', role: 'Workshop leader' }))), '');
+check('…and no one twice', /already/.test(errOf(() => g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Lena', email: 'lena.leader@example.org', role: 'Workshop assistant' }))), '');
+check('…and an event\'s staff code can\'t take someone\'s PIN', /already in use/.test(errOf(() => g.adminSaveEvent(Object.assign({}, rows('Events').map(r => null)[0] || {}, {
+  id: 'E002', name: 'Litter cleanup', date: '2026-12-23', start: '09:30', end: '11:30', location: 'Trinity Presbyterian Church', staffCode: lena.pin })))), '');
+const st = g.__post('staffSignIn', { code: codeOf('E001'), pin: lena.pin });
+check('Staff, with Lena\'s PIN: her name and role, and the head count with the roll, everyone ticked', st.success && st.data.role === 'staff' && st.data.name === 'Lena Leader' &&
+  st.data.title === 'Workshop leader' && st.data.headcount.workshop === true && st.data.headcount.people.length === 3 &&
+  st.data.headcount.people.every(x => x.present && /^C\d+$/.test(x.id)) && st.data.headcount.absent === 0, st);
+g.adminAddWorkshopStaff({ eventId: 'E003', name: 'Lena Leader', email: 'lena.leader@example.org', role: 'Workshop leader' });
+const lena3 = g.adminLoad().workshopStaff.find(x => x.eventId === 'E003');
+check('her PIN for a workshop next week works only once its check-in is open', /works while its check-in is open/.test(err(g.__post('staffSignIn', { code: codeOf('E003'), pin: lena3.pin }))), '');
+const deb = rows('Check-ins').find(r => r[5] === 'Deb Walker');
+const out = g.__post('staffSetPresent', { code: codeOf('E001'), staffCode: lena.pin, checkinId: deb[0], present: false });
+const debNow = () => rows('Check-ins').find(r => r[0] === deb[0]);
+check('the roll: Lena unticks Deb, who isn\'t there: Present No, Adjusted hours 0, and one not here', out.success && out.data.absent === 1 && debNow()[13] === 'No' && debNow()[11] === 0 &&
+  out.data.people.find(x => x.id === deb[0]).present === false, [out, debNow()]);
+const debLink = rows('Survey Links').find(r => r[5] === deb[0])[0];
+check('Deb, marked not there, can\'t open the after survey (so no Bale Class)', /for the people who came to Bale Gardening Workshop 1/.test(err(g.__post('surveyLoad', { s: debLink }))), '');
+g.__post('staffSetPresent', { code: codeOf('E001'), staffCode: lena.pin, checkinId: deb[0], present: true });
+check('ticked again: as she was, and her survey opens', debNow()[13] === '' && debNow()[11] === '' && g.__post('surveyLoad', { s: debLink }).success, debNow());
+check('the roll is for workshops: not a cleanup', /for workshops/.test(err(g.__post('staffSetPresent', { code: codeOf('E002'), staffCode: rows('Events').find(r => r[0] === 'E002')[14], checkinId: 'C003', present: false }))), '');
+adm = g.adminRemoveWorkshopStaff(andy.id);
+check('Andy taken off the staff: his PIN no longer opens Staff', !g.__post('staffSignIn', { code: codeOf('E001'), pin: andy.pin }).success && !adm.workshopStaff.some(x => x.id === andy.id), adm.workshopStaff);
+delete g.__cache['lock:signin']; Object.keys(g.__cache).filter(k => /lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
+
 // The after survey.
 check('survey: a link that isn\'t one is refused', /doesn't work/.test(err(g.__post('surveyLoad', { s: 'nope' }))), '');
 const sl = g.__post('surveyLoad', { s: link1[0] });
@@ -166,7 +201,7 @@ check('workshopInfo: over, so not open', g.__post('workshopInfo', { w: 'E001' })
 const pageOut = g.doGet({ parameter: {} });
 check('doGet: the dev link serves the site', /Generated by tools\/build-signin-page\.py/.test(pageOut.html) && pageOut.title === 'Volunteer Check-in', pageOut.title);
 check('doGet: ?health=1 is still the health check', JSON.parse(g.doGet({ parameter: { health: '1' } }).s).data.service === 'Volunteer Check-in', '');
-check('no errors logged but the refusals', g.__errors.every(e => /ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of/.test(e)), g.__errors.filter(e => !/ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of/.test(e)));
+check('no errors logged but the refusals', g.__errors.every(e => /ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|Wrong code/.test(e)), g.__errors.filter(e => !/ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|Wrong code/.test(e)));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -150,7 +150,7 @@ function readAdminPins_() {
 }
 
 function staffCodeInUse_(code) {
-  return readEvents_([], []).some(function (e) { return e.staffCode === code; });
+  return readEvents_([], []).some(function (e) { return e.staffCode === code; }) || readWorkshopStaff_().some(function (s) { return s.pin === code; });
 }
 
 function validatePerson_(input) {

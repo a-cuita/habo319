@@ -68,7 +68,9 @@ function adminLoad() {
     bannerSeconds: bannerSeconds_(),
     publicUrl: getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL,
     workshopPages: getSetting_(SETTING_WORKSHOP_PAGES),
-    headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER)
+    headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER),
+    workshopStaff: readWorkshopStaff_(),
+    workshopRoles: WORKSHOP_ROLES
   };
 }
 
@@ -172,7 +174,7 @@ function validateEvent_(input, people, waivers) {
   if (!ev.name) throw new Error('Give the event a name.');
   if (!ev.staffCode) ev.staffCode = newStaffCode_();
   if (!/^\d{4,8}$/.test(ev.staffCode)) throw new Error('The staff code has to be 4 to 8 digits.');
-  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; })) {
+  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; }) || readWorkshopStaff_().some(function (s) { return s.pin === ev.staffCode; })) {
     throw new Error('That staff code is already in use. Pick a different one.');
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) throw new Error('Pick a date.');

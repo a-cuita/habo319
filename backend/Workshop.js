@@ -282,6 +282,7 @@ function surveyLinkFor_(ev, checkinId, volunteerId, name, email) {
 function surveyLoad_(req) {
   ensureSchema_();
   var link = findSurveyLink_(req.s);
+  notAbsent_(link);
   return { first: link.name.split(' ')[0], eventName: link.eventName, survey: link.survey, questions: surveyQuestions_(link.survey),
     answered: !!link.answered, bale: link.answered ? baleLink_(link.link, link.survey) : '' };
 }
@@ -293,6 +294,7 @@ function surveySave_(req) {
   var questions = null;
   return withLock_(function () {
     var link = findSurveyLink_(req.s);
+    notAbsent_(link);
     var first = link.name.split(' ')[0];
     if (link.answered) return { first: first, already: true, survey: link.survey, bale: baleLink_(link.link, link.survey) };
     questions = surveyQuestions_(link.survey);
@@ -311,6 +313,17 @@ function surveySave_(req) {
     getDb_().getSheetByName(TABS.surveyLinks.name).getRange(link.row, LINK_COL.answered).setValue(now);
     return { first: first, already: false, survey: link.survey, bale: baleLink_(link.link, link.survey) };
   });
+}
+
+// Someone the workshop's staff marked not there (its roll, |C1467) gets no survey, and so no Bale Class.
+function notAbsent_(link) {
+  var sheet = getDb_().getSheetByName(TABS.checkins.name);
+  var last = lastRowWith_(sheet, CHECKIN_COL.id);
+  var rows = last > 1 ? sheet.getRange(2, 1, last - 1, CHECKIN_COL.present).getDisplayValues() : [];
+  var mine = rows.filter(function (r) { return r[CHECKIN_COL.id - 1].trim() === link.checkinId; })[0];
+  if (mine && mine[CHECKIN_COL.present - 1].trim().toLowerCase() === 'no') {
+    throw new Error('This survey is for the people who came to ' + link.eventName + '. If you were there, ask HABO to mark you present.');
+  }
 }
 
 function findSurveyLink_(token) {
@@ -394,4 +407,77 @@ function workshopPageLink_(param, value) {
   if (base) return base + (base.indexOf('?') === -1 ? '?' : '&') + param + '=' + encodeURIComponent(value);
   var site = (getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL).replace(/\/?$/, '/');
   return site + (param === 'w' ? 'register/' : 'survey/') + '?' + param + '=' + encodeURIComponent(value);
+}
+
+
+/* ── A workshop's own staff (Dec 24, Jeremy): a Workshop leader or Workshop assistant, each with their own PIN ── */
+
+var WORKSHOP_ROLES = ['Workshop leader', 'Workshop assistant'];
+var STAFF_COL = { id: 1, added: 2, eventId: 3, eventName: 4, name: 5, email: 6, role: 7, pin: 8, removed: 9 };
+
+// Everyone on a workshop's staff, not removed.
+function readWorkshopStaff_() {
+  var sheet = getDb_().getSheetByName(TABS.workshopStaff.name);
+  if (!sheet) return [];
+  var last = lastRowWith_(sheet, STAFF_COL.id);
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, STAFF_COL.removed).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[STAFF_COL.id - 1].trim(), eventId: r[STAFF_COL.eventId - 1].trim(), eventName: r[STAFF_COL.eventName - 1].trim(),
+      name: r[STAFF_COL.name - 1].trim(), email: r[STAFF_COL.email - 1].trim(), role: r[STAFF_COL.role - 1].trim(),
+      pin: r[STAFF_COL.pin - 1].trim(), added: r[STAFF_COL.added - 1].trim(), removed: r[STAFF_COL.removed - 1].trim() };
+  }).filter(function (s) { return s.id && s.pin && !s.removed; });
+}
+
+// The staff member a PIN belongs to, for this workshop only.
+function workshopStaffFor_(ev, pin) {
+  var p = clean_(pin, 20);
+  if (!ev || !p) return null;
+  return readWorkshopStaff_().filter(function (s) { return s.eventId === ev.id && s.pin === p; })[0] || null;
+}
+
+// A PIN no one else has: not an admin's, an event's staff code, or another workshop staff member's.
+function newWorkshopPin_() {
+  var taken = {};
+  readAdminPins_().forEach(function (a) { taken[a.pin] = true; });
+  readEvents_([], []).forEach(function (e) { if (e.staffCode) taken[e.staffCode] = true; });
+  readWorkshopStaff_().forEach(function (s) { taken[s.pin] = true; });
+  for (var i = 0; i < 200; i++) {
+    var pin = String(100000 + Math.floor(Math.random() * 900000));
+    if (!taken[pin]) return pin;
+  }
+  throw new Error('No new PIN could be made. Try again.');
+}
+
+// Adds someone to a workshop's staff (the admin window, beside its registration link). HABO Invoicing emails their
+// invitation, with their PIN, from HABO's address.
+function adminAddWorkshopStaff(input) {
+  ensureSchema_();
+  input = input || {};
+  var ev = readEvents_([], []).filter(function (e) { return e.id === clean_(input.eventId, 20); })[0];
+  if (!ev) throw new Error('That event isn\'t in the Events tab any more. Reload.');
+  if (!isWorkshop_(ev)) throw new Error(ev.name + ' isn\'t a workshop: its name doesn\'t say Workshop.');
+  var name = clean_(input.name, 100), email = clean_(input.email, 200).toLowerCase(), role = clean_(input.role, 40);
+  if (!name) throw new Error('Give their name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Give their email: their invitation, with their PIN, goes there.');
+  if (WORKSHOP_ROLES.indexOf(role) === -1) throw new Error('Pick Workshop leader or Workshop assistant.');
+  var pin = newWorkshopPin_();
+  withLock_(function () {
+    var staff = readWorkshopStaff_();
+    if (staff.some(function (s) { return s.eventId === ev.id && s.email.toLowerCase() === email; })) throw new Error(name + ' is on ' + ev.name + '\'s staff already.');
+    var sheet = getDb_().getSheetByName(TABS.workshopStaff.name);
+    var all = lastRowWith_(sheet, STAFF_COL.id) > 1 ? sheet.getRange(2, STAFF_COL.id, lastRowWith_(sheet, STAFF_COL.id) - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    sheet.getRange(lastRowWith_(sheet, STAFF_COL.id) + 1, 1, 1, STAFF_COL.removed).setValues([[
+      nextId_('W', all), new Date(), ev.id, safeCell_(ev.name), safeCell_(name), safeCell_(email), role, pin, ''
+    ]]);
+  });
+  return adminLoad();
+}
+
+// Takes someone off a workshop's staff: their PIN stops working at once.
+function adminRemoveWorkshopStaff(id) {
+  ensureSchema_();
+  var s = readWorkshopStaff_().filter(function (x) { return x.id === clean_(id, 20); })[0];
+  if (!s) throw new Error('They\'re not on the staff any more. Reload.');
+  withLock_(function () { getDb_().getSheetByName(TABS.workshopStaff.name).getRange(s.row, STAFF_COL.removed).setValue(new Date()); });
+  return adminLoad();
 }

@@ -708,7 +708,8 @@ window.CheckIn = { start: function (given) {
             staff = { token: res.token, name: res.name };
             if (res.headcount) renderStaffMenu(); else openAdmin();
           } else {
-            staff = { code: entered };
+            // An event's staff code, or a workshop staff member's own PIN (with their name and role).
+            staff = { code: entered, who: res.name || '', title: res.title || '' };
             renderStaff(res.headcount);
           }
         })
@@ -749,15 +750,22 @@ window.CheckIn = { start: function (given) {
       ? '<p class="muted">Last head count: ' + esc(last.counted) + ' counted by ' + esc(last.staffName) + ' at ' + esc(last.time) +
         ' (check-ins then: ' + esc(last.system) + ')</p>'
       : '';
+    // A workshop's roll (|C1467): everyone who checked in, ticked; its staff untick anyone who isn't there.
     var list = data.people.length
       ? data.people.map(function (p) {
+          if (data.workshop) {
+            return '<label class="st-row st-roll"><span><input type="checkbox" data-present="' + esc(p.id) + '"' + (p.present ? ' checked' : '') + '> ' +
+              esc(p.name) + (p.present ? '' : ' <b class="st-absent">Not here</b>') + '</span><span class="muted">' + esc(p.time) + ' · ' + esc(p.method) + '</span></label>';
+          }
           return '<div class="st-row"><span>' + esc(p.name) + '</span><span class="muted">' + esc(p.time) + ' · ' + esc(p.method) + '</span></div>';
         }).join('')
       : '<p class="muted">No one has checked in yet.</p>';
+    var who = staff && !staff.token && staff.who ? '<p class="muted st-who">Signed in as ' + esc(staff.who) + (staff.title ? ', ' + esc(staff.title) : '') + '.</p>' : '';
     show('staff', '<section class="card staff">' +
       '<div class="st-head"><h2>' + esc(data.eventName) + '</h2><button type="button" class="btn btn-secondary st-small" id="st-done">' +
         (staff && staff.token ? 'Back' : 'Done') + '</button></div>' +
-      '<div class="st-count"><span class="st-num">' + esc(data.count) + '</span> checked in</div>' + lastLine +
+      who + '<div class="st-count"><span class="st-num">' + esc(data.count) + '</span> checked in' +
+        (data.workshop && data.absent ? ' · ' + esc(data.absent) + ' not here' : '') + '</div>' + lastLine +
       (saved ? '<p class="st-saved">Head count saved: ' + esc(saved.counted) + ' counted, ' + esc(saved.system) + ' checked in' +
         (saved.counted === saved.system ? ' ✓' : ' (difference ' + esc(saved.counted - saved.system) + ')') + '.</p>' : '') +
       '</section>' +
@@ -767,10 +775,21 @@ window.CheckIn = { start: function (given) {
       '<div class="ig"><label for="st-note">Note (optional)</label><input id="st-note" autocomplete="off"></div>' +
       '<button class="btn btn-primary" type="submit">Save head count</button>' +
       '<p class="err" id="st-err" role="alert"></p></form>' +
-      '<section class="card"><h3>Checked in</h3>' + list + '</section>', false);
+      '<section class="card"><h3>' + (data.workshop ? 'The roll' : 'Checked in') + '</h3>' +
+        (data.workshop ? '<p class="muted small">Everyone who checked in is ticked. Untick anyone who isn\'t here: they get no thank-you, no survey, no Bale Gardener Class and no hours.</p>' : '') +
+        list + '</section>', false);
+    Array.prototype.forEach.call(root.querySelectorAll('[data-present]'), function (box) {
+      box.addEventListener('change', function () {
+        var y = window.scrollY;
+        App.working(box.checked ? 'Marking them here…' : 'Marking them not here…',
+          App.api('staffSetPresent', Object.assign({ code: event.code, checkinId: box.dataset.present, present: box.checked }, staffAuth())))
+          .then(function (fresh) { renderStaff(fresh); window.scrollTo(0, y); })
+          .catch(function (error) { box.checked = !box.checked; staffError(error); });
+      });
+    });
     document.getElementById('st-done').addEventListener('click', staff && staff.token ? renderStaffMenu : signOut);
     document.getElementById('st-record').addEventListener('submit', recordCount);
-    if (staff && staff.name) document.getElementById('st-name').value = staff.name;
+    if (staff && (staff.name || staff.who)) document.getElementById('st-name').value = staff.name || staff.who;
     timers.staff = setInterval(refreshStaff, STAFF_REFRESH_MS);
   }
 

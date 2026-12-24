@@ -187,6 +187,30 @@ async function waits(pg, press, words, name) {
     await ctx.close();
   }
 
+  // ── The workshop's Staff screen, with a Workshop leader's own PIN, and its roll (Dec 24, |C1467) ──
+  {
+    const lena = g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Lena Leader', email: 'lena.leader@example.org', role: 'Workshop leader' }).workshopStaff.find(x => x.name === 'Lena Leader');
+    const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E001'));
+    await pg.waitForSelector('#ci-staff');
+    await pg.click('#ci-staff');
+    await pg.fill('#st-code', lena.pin);
+    await pg.click('#st-code-form button[type=submit]');
+    await pg.waitForSelector('.staff');
+    check('Staff, with Lena\'s own PIN: "Signed in as Lena Leader, Workshop leader", and the roll, everyone ticked', /Signed in as Lena Leader, Workshop leader\./.test(await pg.textContent('.staff')) &&
+      (await pg.textContent('#checkin')).includes('The roll') && (await pg.$$('[data-present]')).length >= 2 && (await pg.$$eval('[data-present]', bs => bs.every(x => x.checked))), await pg.textContent('#checkin'));
+    check('her name is in the head count\'s Your name', (await pg.inputValue('#st-name')) === 'Lena Leader', await pg.inputValue('#st-name'));
+    const debBox = await pg.$$eval('.st-roll', ls => ls.findIndex(l => /Deb Walker/.test(l.textContent)));
+    await waits(pg, () => pg.locator('.st-roll').nth(debBox).locator('input').uncheck(), 'Marking them not here…', 'the roll: unticking Deb');
+    await pg.waitForFunction(() => /1 not here/.test(document.querySelector('.st-count').textContent));
+    check('Deb is marked Not here, and the count says 1 not here', /Deb Walker Not here/.test(await pg.locator('.st-roll').nth(debBox).textContent()) &&
+      tab('Check-ins').find(r => r[5] === 'Deb Walker')[13] === 'No', await pg.textContent('.st-count'));
+    await shot(pg, 'staff-roll');
+    await waits(pg, () => pg.locator('.st-roll').nth(debBox).locator('input').check(), 'Marking them here…', 'the roll: ticking Deb again');
+    check('ticked again, she\'s here', tab('Check-ins').find(r => r[5] === 'Deb Walker')[13] === '', tab('Check-ins').find(r => r[5] === 'Deb Walker'));
+    check('Staff: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);
+    await ctx.close();
+  }
+
   // ── The after survey, from the email's link ──
   const patLink = tab('Survey Links').find(r => r[7] === 'Pat Sample')[0];
   {

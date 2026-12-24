@@ -42,6 +42,13 @@ function staffSignIn_(req) {
     logSignIn_('Event staff code', '', ev, where);
     return { role: 'staff', headcount: headcount_(ev) };
   }
+  // A workshop's own staff, each with their own PIN (Workshop Staff tab), while its check-in is open.
+  var ws = workshopStaffFor_(ev, pin);
+  if (ws && !open) throw new Error('Your PIN for ' + ev.name + ' works while its check-in is open, from an hour before it starts.');
+  if (ws) {
+    logSignIn_('Workshop staff', ws.name + ' (' + ws.role + ')', ev, where);
+    return { role: 'staff', name: ws.name, title: ws.role, headcount: headcount_(ev) };
+  }
   logSignIn_('Wrong code', '', ev, where);
   noteWrongCode_(SIGNIN_SCOPE, open ? 'Wrong code.'
     : "That isn't an admin PIN. Event staff codes only work while check-in is open.");
@@ -84,6 +91,8 @@ function adminCall_(req) {
     adminSavePerson: adminSavePerson,
     adminSaveWaiver: adminSaveWaiver,
     adminSaveCard: adminSaveCard,
+    adminAddWorkshopStaff: adminAddWorkshopStaff,
+    adminRemoveWorkshopStaff: adminRemoveWorkshopStaff,
     adminListHeadshots: adminListHeadshots,
     adminListImages: adminListImages,
     adminGetImage: adminGetImage
