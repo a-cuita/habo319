@@ -82,7 +82,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   slow = 0;
   const lenaRow = () => g.__tab('People').data.slice(1).find(r => r[1] === 'Lena Leader');
-  check('…then Lena is in People, with no PIN yet', !!lenaRow() && String(lenaRow()[11]) === '', lenaRow());
+  check('…then Lena is in People, with no PIN yet', !!lenaRow() && String(lenaRow()[16] || '') === '', lenaRow());
   // The workshop's form: People at this event, each with a role.
   await pg.click('[data-mode="events"]');
   await pg.locator('.item', { hasText: 'Bale Gardening Workshop' }).first().locator('.edit').click();
@@ -100,7 +100,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   await pg.waitForTimeout(200);
   check('…saved: "Lena Leader (P…): Workshop leader" in its Workshop staff, and a 6-digit PIN made for her', /^Lena Leader \(P\d+\): Workshop leader$/.test(g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]) &&
-    /^\d{6}$/.test(String(lenaRow()[11])), [g.__tab('Events').data.slice(1).find(r => r[0] === id)[18], lenaRow()]);
+    /^\d{6}$/.test(String(lenaRow()[16])), [g.__tab('Events').data.slice(1).find(r => r[0] === id)[18], lenaRow()]);
   check('…and the list shows her with her role', /Workshop leader: Lena Leader/.test(await pg.locator('.item', { hasText: 'Bale Gardening Workshop' }).first().textContent()), '');
   // Her PIN, typed.
   await pg.click('[data-mode="people"]');
@@ -111,7 +111,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.click('#p-save');
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   await pg.waitForTimeout(200);
-  check('…a PIN you type: 5791, changed by Admin, 1 admin change', String(lenaRow()[11]) === '5791' && lenaRow()[14] === 'Admin' && lenaRow()[15] === 1, lenaRow());
+  check('…a PIN you type: 5791, changed by Admin, 1 admin change', String(lenaRow()[16]) === '5791' && lenaRow()[14] === 'Admin' && lenaRow()[15] === 1, lenaRow());
   await pg.click('[data-mode="events"]');
   await saveEvent('Litter cleanup');
   check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));

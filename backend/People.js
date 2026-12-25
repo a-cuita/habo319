@@ -8,8 +8,8 @@
 // People tab columns (1-based), matching TABS.people.header in Code.js.
 var PERSON_COL = {
   id: 1, name: 2, title: 3, bio: 4, email: 5, phone: 6, photo: 7,
-  isPublic: 8, active: 9, created: 10, updated: 11, pin: 12, admin: 13,
-  pinChanged: 14, pinChangedBy: 15, pinAdminChanges: 16
+  isPublic: 8, active: 9, created: 10, updated: 11, adminCopy: 12, admin: 13,
+  pinChanged: 14, pinChangedBy: 15, pinAdminChanges: 16, pin: 17
 };
 
 var SETTING_HEADSHOTS_FOLDER = 'Headshots folder';
@@ -78,6 +78,7 @@ function adminSavePerson(input) {
       sheet.getRange(row, PERSON_COL.pin).setNumberFormat('@').setValue('');
     }
     sheet.getRange(row, PERSON_COL.admin).setValue(admin ? 'Yes' : '');
+    writeAdminCopy_(sheet, row);
     sheet.getRange(row, PERSON_COL.name, 1, 5).setValues([[
       safeCell_(p.name), safeCell_(p.title), safeCell_(p.bio), safeCell_(p.email), safeCell_(p.phone)
     ]]);
@@ -104,31 +105,48 @@ function ensurePins_(ids) {
     if (!id || have[id] || i < 0) return;
     sheet.getRange(i + 2, PERSON_COL.pin).setNumberFormat('@').setValue(newWorkshopPin_());
     sheet.getRange(i + 2, PERSON_COL.pinChanged, 1, 3).setValues([[new Date(), '', 0]]);
+    writeAdminCopy_(sheet, i + 2);
     have[id] = true;
   });
 }
 
-// Round 4: the People tab as it was (an Admin PIN column, and for a few hours on Dec 25 a Staff PIN beside it) becomes one PIN
-// with an Admin tick: an Admin PIN stays the PIN, with Admin Yes; otherwise a Staff PIN becomes the PIN. Done once.
+// Round 4: the People tab as it was becomes one PIN, at the end, with an Admin tick, and column 12 a copy of each admin's PIN
+// for the live iPads. Before Dec 25 column 12 was the Admin PIN (and for a few hours a Staff PIN sat beside it): an Admin PIN
+// becomes the PIN, with Admin Yes; otherwise a Staff PIN does. From 1:01 to 1:15 PM on Dec 25 column 12 was everyone's PIN,
+// with Admin beside it: it moves to the end. Done once.
 function migratePeoplePins_(ss) {
   var sh = ss.getSheetByName(TABS.people.name);
   if (!sh || sh.getLastColumn() < 12) return;
   var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
-  if (head[11] !== 'Admin PIN') return;
-  var staffCol = head.indexOf('Staff PIN') + 1;
+  if (PEOPLE_OLD_PIN_HEADS.indexOf(head[11]) === -1) return;
+  var merged = head[11] === 'PIN';
+  var staffCol = merged ? 0 : head.indexOf('Staff PIN') + 1;
   var last = sh.getLastRow();
   if (last >= 2) {
-    var width = Math.max(12, staffCol ? staffCol + 3 : 12);
-    var vals = sh.getRange(2, 1, last - 1, width).getDisplayValues();
+    var vals = sh.getRange(2, 1, last - 1, 17).getDisplayValues();
     var out = vals.map(function (r) {
-      var adminPin = String(r[11] || '').trim(), staffPin = staffCol ? String(r[staffCol - 1] || '').trim() : '';
-      var moved = staffCol && !adminPin && staffPin;
-      return [adminPin || staffPin, adminPin ? 'Yes' : '', moved ? r[staffCol] : '', moved ? r[staffCol + 1] : '', moved ? (r[staffCol + 2] || 0) : '', ''];
+      var pin, admin, from = ['', '', ''];
+      if (merged) {
+        pin = String(r[11] || '').trim(); admin = isTrue_(r[12]); from = [r[13], r[14], r[15]];
+      } else {
+        var adminPin = String(r[11] || '').trim(), staffPin = staffCol ? String(r[staffCol - 1] || '').trim() : '';
+        pin = adminPin || staffPin; admin = !!adminPin;
+        if (staffCol && !adminPin && staffPin) from = [r[staffCol], r[staffCol + 1], r[staffCol + 2] || 0];
+      }
+      return [admin ? pin : '', admin ? 'Yes' : '', from[0], from[1], from[2], pin];
     });
     sh.getRange(2, 12, last - 1, 1).setNumberFormat('@');
+    sh.getRange(2, 17, last - 1, 1).setNumberFormat('@');
     sh.getRange(2, 12, last - 1, 6).setValues(out);
   }
-  sh.getRange(1, 12, 1, 6).setValues([['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', '']]).setFontWeight('bold');
+  sh.getRange(1, 12, 1, 6).setValues([[PEOPLE_ADMIN_COPY, 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', 'PIN']]).setFontWeight('bold');
+}
+
+// Column 12 keeps a copy of this person's PIN if they're an admin, and is blank if not (see PEOPLE_ADMIN_COPY).
+function writeAdminCopy_(sheet, row) {
+  var v = sheet.getRange(row, 1, 1, PERSON_COL.pin).getDisplayValues()[0];
+  var pin = String(v[PERSON_COL.pin - 1] || '').trim();
+  sheet.getRange(row, PERSON_COL.adminCopy).setNumberFormat('@').setValue(isTrue_(v[PERSON_COL.admin - 1]) ? pin : '');
 }
 
 // Images in the Headshots folder, newest first, with small thumbnails.
@@ -172,7 +190,7 @@ function readPeople_() {
   var sheet = getDb_().getSheetByName(TABS.people.name);
   var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
   if (count < 1) return [];
-  var shown = sheet.getRange(2, 1, count, PERSON_COL.pinAdminChanges).getDisplayValues();
+  var shown = sheet.getRange(2, 1, count, PERSON_COL.pin).getDisplayValues();
   backfillIds_(sheet, shown, PERSON_COL.id, PERSON_COL.name, 'P');
   return shown
     .map(function (r) {
@@ -211,7 +229,7 @@ function readPins_() {
   var sheet = getDb_().getSheetByName(TABS.people.name);
   var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
   if (count < 1) return [];
-  return sheet.getRange(2, 1, count, PERSON_COL.pinAdminChanges).getDisplayValues()
+  return sheet.getRange(2, 1, count, PERSON_COL.pin).getDisplayValues()
     .map(function (r, i) {
       var activeCell = r[PERSON_COL.active - 1].trim();
       return { row: i + 2, id: r[PERSON_COL.id - 1].trim(), name: r[PERSON_COL.name - 1].trim(), email: r[PERSON_COL.email - 1].trim(),

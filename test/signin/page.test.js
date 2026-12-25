@@ -194,7 +194,7 @@ async function waits(pg, press, words, name) {
     const lena = g.adminSavePerson({ name: 'Lena Leader', email: 'lena.leader@example.org', active: true }).people.find(x => x.name === 'Lena Leader');
     { const e = g.adminLoad().events.find(x => x.id === 'E001');
       g.adminSaveEvent(Object.assign({}, e, { people: [{ id: lena.id, role: 'Workshop leader' }] })); }
-    lena.pin = String(tab('People').find(r => r[0] === lena.id)[11]);
+    lena.pin = String(tab('People').find(r => r[0] === lena.id)[16]);
     const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E001'));
     await pg.waitForSelector('#ci-staff');
     await pg.click('#ci-staff');
@@ -239,7 +239,7 @@ async function waits(pg, press, words, name) {
     if (SHOTS) await pg.locator('#st-pin-form').screenshot({ path: path.join(SHOTS, 'staff-pin-pad.png') });
     await waits(pg, () => pg.click('#st-pin-next'), 'Changing your PIN…', 'Change my PIN');
     await pg.waitForSelector('#st-pin-done:not([hidden])');
-    check('…saved: "Your PIN is changed", and it\'s her PIN in People, changed by Themselves', String(tab('People').find(r => r[0] === lena.id)[11]) === '8642' &&
+    check('…saved: "Your PIN is changed", and it\'s her PIN in People, changed by Themselves', String(tab('People').find(r => r[0] === lena.id)[16]) === '8642' &&
       tab('People').find(r => r[0] === lena.id)[14] === 'Themselves' && await pg.locator('#st-pin-done').isVisible(), tab('People').find(r => r[0] === lena.id));
     await shot(pg, 'staff-pin');
     check('Staff: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);

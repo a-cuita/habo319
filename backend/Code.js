@@ -11,6 +11,10 @@ var SERVICE_NAME = 'Volunteer Check-in';
 
 // Tabs the backend keeps in the Sheet, created on first use. Everything in
 // them is meant to be read and edited by hand.
+// People, column 12: the live iPads' version (12) reads admin PINs there, so it keeps a copy of each admin's PIN, and only theirs.
+var PEOPLE_ADMIN_COPY = 'Admin PIN (a copy, for the live iPads)';
+var PEOPLE_OLD_PIN_HEADS = ['Admin PIN', 'PIN'];   // column 12 before Dec 25, and from 1:01 to 1:15 PM that day
+
 var TABS = {
   settings: {
     name: 'Settings',
@@ -50,10 +54,12 @@ var TABS = {
     // Round 4, merged (your words in chat, Dec 25): one PIN per person. Admin Yes: it opens the admin tools too. Anyone with a role
     // at an event (Host, Co-host, Workshop leader, Workshop assistant) opens that event's Staff screen with it while check-in is
     // open. PIN changes by admin counts the PINs an admin set: HABO Invoicing sends an invitation for each.
+    // Column 12 is where the live iPads' version (12) reads admin PINs, so it holds a copy of each admin's PIN and nothing
+    // else; the one PIN is at the end. The copy can go once a version with this layout is deployed.
     header: ['Person ID', 'Name', 'Title', 'Bio', 'Email', 'Phone', 'Photo', 'Show publicly', 'Active',
-      'Created', 'Updated', 'PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin'],
-    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90, 70, 150, 130, 150],
-    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: 'yyyy-mm-dd h:mm' }
+      'Created', 'Updated', PEOPLE_ADMIN_COPY, 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', 'PIN'],
+    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 120, 70, 150, 130, 150, 90],
+    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: 'yyyy-mm-dd h:mm', 17: '@' }
   },
   // Events list the waivers they use as "Title (W001)". Columns are listed in
   // WAIVER_COL (Checkin.js).
@@ -367,9 +373,9 @@ function ensureSchema_(force) {
     return ss.getSheetByName(TABS[k].name).getLastColumn() < TABS[k].header.length;
   });
   var tzWrong = ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone();
-  // Round 4, merged: a People tab still with its Admin PIN column is carried over to one PIN and an Admin tick.
+  // Round 4, merged: a People tab in an earlier layout is carried over to one PIN and an Admin tick.
   var peopleSheet = !tabsMissing && ss.getSheetByName(TABS.people.name);
-  var pinsOld = !!peopleSheet && peopleSheet.getLastColumn() >= 12 && String(peopleSheet.getRange(1, 12).getDisplayValue()).trim() === 'Admin PIN';
+  var pinsOld = !!peopleSheet && peopleSheet.getLastColumn() >= 12 && PEOPLE_OLD_PIN_HEADS.indexOf(String(peopleSheet.getRange(1, 12).getDisplayValue()).trim()) !== -1;
   if (!tabsMissing && !colsMissing && !tzWrong && !pinsOld && !missingSettings_(ss).length) {
     cache.put(cacheKey, '1', 600);
     return;

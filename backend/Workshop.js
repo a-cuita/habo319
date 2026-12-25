@@ -464,6 +464,7 @@ function staffChangePin_(req) {
   withLock_(function () {
     var sheet = getDb_().getSheetByName(TABS.people.name);
     sheet.getRange(st.row, PERSON_COL.pin).setNumberFormat('@').setValue(pin);
+    writeAdminCopy_(sheet, st.row);
     sheet.getRange(st.row, PERSON_COL.pinChanged, 1, 2).setValues([[new Date(), 'Themselves']]);
   });
   logSignIn_('Their own PIN: changed', st.name + ' (' + st.role + ')', ev, req.kiosk === true ? 'iPad' : 'Phone or computer');

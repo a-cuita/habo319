@@ -119,7 +119,7 @@ check('check-in: Ron with a ZIP is registered at the table', pin(codeOf('E001'),
 // Workshop assistant are four choices of one thing, a person's role at an event; each person has one PIN, with an Admin tick.
 const errOf = f => { try { f(); return ''; } catch (e) { return e.message; } };
 const personRow = id => rows('People').find(r => r[0] === id);
-const pinOf = id => String(personRow(id)[11]);
+const pinOf = id => String(personRow(id)[16]);
 const savePerson = (id, extra) => { const p = g.adminLoad().people.find(x => x.id === id);
   return g.adminSavePerson(Object.assign({ id: p.id, name: p.name, title: p.title, bio: p.bio, email: p.email, phone: p.phone, isPublic: p.isPublic, active: p.active, isAdmin: p.isAdmin }, extra)); };
 const saveEv = (id, extra) => { const e = g.adminLoad().events.find(x => x.id === id);
@@ -130,8 +130,8 @@ const lena = adm.people.find(x => x.name === 'Lena Leader');
 adm = g.adminSavePerson({ name: 'Andy Assistant', email: 'andy@example.org', active: true });
 const andy = adm.people.find(x => x.name === 'Andy Assistant');
 const sam = g.adminSavePerson({ name: 'Sam Host', email: 'sam.host@example.org', active: true }).people.find(x => x.name === 'Sam Host');
-check('merged: People has one PIN column and an Admin tick; no PIN until someone has a role, or one is typed', rows('People')[0] !== undefined && !lena.hasPin && !lena.isAdmin &&
-  JSON.stringify(g.__tab('People').data[0].slice(11, 16)) === JSON.stringify(['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin']), g.__tab('People').data[0]);
+check('merged: People has one PIN column (at the end) and an Admin tick, with column 12 a copy of admins\' PINs for the live iPads; no PIN until someone has a role, or one is typed', rows('People')[0] !== undefined && !lena.hasPin && !lena.isAdmin &&
+  JSON.stringify(g.__tab('People').data[0].slice(11, 17)) === JSON.stringify(['Admin PIN (a copy, for the live iPads)', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', 'PIN']), g.__tab('People').data[0]);
 adm = saveEv('E001', { people: [{ id: lena.id, role: 'Workshop leader' }, { id: andy.id, role: 'Workshop assistant' }] });
 const e1 = adm.events.find(e => e.id === 'E001');
 check('merged: on the workshop, one list: Lena, Workshop leader, and Andy, Workshop assistant, in its Workshop staff cell', JSON.stringify(e1.people) === JSON.stringify([{ id: lena.id, role: 'Workshop leader' }, { id: andy.id, role: 'Workshop assistant' }]) &&
@@ -192,15 +192,21 @@ andy.pin = '13579';
 savePerson(sam.id, { isAdmin: true, pin: '424242' });
 const samIn = g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' });
 check('merged: Sam, Admin ticked, with 424242: his PIN opens the admin tools', samIn.success && samIn.data.role === 'admin' && personRow(sam.id)[12] === 'Yes', samIn);
+check('…and column 12, where the live iPads (version 12) read admin PINs, has a copy of his: 424242', String(personRow(sam.id)[11]) === '424242', personRow(sam.id));
 check('…an admin\'s PIN is 6 to 8 digits', /6 to 8 digits/.test(errOf(() => savePerson(sam.id, { pin: '4242' }))), '');
 check('…and ticking Admin on someone with a 4-digit PIN asks for a longer one', /6 to 8 digits/.test(errOf(() => savePerson(andy.id, { pin: '', isAdmin: false }) && savePerson(lena.id, { pin: '8642' }) && savePerson(lena.id, { isAdmin: true }))), '');
 savePerson(sam.id, { isAdmin: false });
 check('…untick Admin: his PIN no longer opens the admin tools, only the events he\'s at', g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' }).data.role === 'staff' &&
   personRow(sam.id)[12] === '', personRow(sam.id));
+check('…and column 12 is blank for him again: the live iPads take only an admin\'s PIN', String(personRow(sam.id)[11]) === '', personRow(sam.id));
 saveEv('E001', { people: [{ id: lena.id, role: 'Workshop leader' }] });
 check('Andy taken off the workshop: his PIN no longer opens it', !g.__post('staffSignIn', { code: codeOf('E001'), pin: andy.pin }).success, '');
 delete g.__cache['lock:signin']; Object.keys(g.__cache).filter(k => /lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
 check('no Workshop Staff tab is made any more', !g.__book.getSheetByName('Workshop Staff'), '');
+// What the live iPads' version (12) reads as admin PINs, column 12: only admins' PINs, never anyone else's.
+const v12AdminPins = () => rows('People').filter(r => String(r[11]).trim()).map(r => String(r[11]).trim());
+check('the live iPads\' column 12: a copy of each admin\'s PIN, and no one else\'s, after every save above', rows('People').every(r => String(r[11]) === (r[12] === 'Yes' ? String(r[16]) : '')) &&
+  !v12AdminPins().includes(pinOf(lena.id)) && !v12AdminPins().includes(pinOf(andy.id)), rows('People').map(r => [r[0], r[11], r[12], r[16]]));
 
 // Merged: the People tab as it was this morning (Admin PIN, then a Staff PIN beside it) becomes one PIN with an Admin tick, once.
 {
@@ -216,11 +222,28 @@ check('no Workshop Staff tab is made any more', !g.__book.getSheetByName('Worksh
   Object.keys(g2.__cache).forEach(k => delete g2.__cache[k]);
   g2.__post('health');
   const row = id => g2.__tab('People').data.find(r => r[0] === id);
-  check('merged: this morning\'s People tab becomes PIN and Admin: an Admin PIN stays the PIN with Admin Yes; a Staff PIN moves into PIN', JSON.stringify(g2.__tab('People').data[0].slice(11, 16)) === JSON.stringify(['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin']) &&
-    String(row('P001')[11]) === '778899' && row('P001')[12] === 'Yes' && String(row('P002')[11]) === '246802' && row('P002')[12] === '' && row('P002')[14] === 'Admin' &&
-    String(row('P002')[15]) === '1' && String(row('P003')[11]) === '', g2.__tab('People').data);
+  const HEAD = ['Admin PIN (a copy, for the live iPads)', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', 'PIN'];
+  check('merged: this morning\'s People tab becomes PIN (at the end) and Admin: an Admin PIN stays the PIN with Admin Yes; a Staff PIN moves into PIN', JSON.stringify(g2.__tab('People').data[0].slice(11, 17)) === JSON.stringify(HEAD) &&
+    String(row('P001')[16]) === '778899' && row('P001')[12] === 'Yes' && String(row('P002')[16]) === '246802' && row('P002')[12] === '' && row('P002')[14] === 'Admin' &&
+    String(row('P002')[15]) === '1' && String(row('P003')[16]) === '', g2.__tab('People').data);
+  check('…column 12, read by the live iPads as admin PINs, keeps only the admin\'s', String(row('P001')[11]) === '778899' && String(row('P002')[11]) === '' && String(row('P003')[11]) === '', g2.__tab('People').data);
   const a = g2.__post('staffSignIn', { code: '', pin: '778899' });
   check('…and the admin\'s PIN still opens the admin tools', a.success && a.data.role === 'admin', a);
+  // From 1:01 PM on Dec 25, the merged layout had everyone's PIN in column 12: it moves to the end, and column 12 keeps admins'.
+  const g3 = load({ now: NOW });
+  g3.__post('health');
+  const t3 = g3.__tab('People');
+  t3.data[0] = t3.data[0].slice(0, 11).concat(['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin']);
+  const s1 = blank(); s1[0] = 'P001'; s1[1] = 'Jeremy Admin'; s1[11] = '778899'; s1[12] = 'Yes';
+  const s2 = blank(); s2[0] = 'P002'; s2[1] = 'Lena Test'; s2[11] = '2468'; s2[13] = '2026-12-25 13:05'; s2[14] = 'Themselves'; s2[15] = '2';
+  t3.data = [t3.data[0], s1, s2].map(r => r.slice(0, 16));
+  Object.keys(g3.__cache).forEach(k => delete g3.__cache[k]);
+  g3.__post('health');
+  const row3 = id => g3.__tab('People').data.find(r => r[0] === id);
+  check('…the 1:01 PM layout too: PIN moves to the end, column 12 keeps only the admin\'s, the rest as they were', JSON.stringify(g3.__tab('People').data[0].slice(11, 17)) === JSON.stringify(HEAD) &&
+    String(row3('P001')[11]) === '778899' && String(row3('P001')[16]) === '778899' && String(row3('P002')[11]) === '' && String(row3('P002')[16]) === '2468' &&
+    row3('P002')[14] === 'Themselves' && String(row3('P002')[15]) === '2', g3.__tab('People').data);
+  check('…and Lena\'s 2468 opens no admin tools', !(g3.__post('staffSignIn', { code: '', pin: '2468' }).data || {}).role, '');
 }
 
 // The after survey.
