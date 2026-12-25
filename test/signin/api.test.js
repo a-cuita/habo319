@@ -193,6 +193,7 @@ savePerson(sam.id, { isAdmin: true, pin: '424242' });
 const samIn = g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' });
 check('merged: Sam, Admin ticked, with 424242: his PIN opens the admin tools', samIn.success && samIn.data.role === 'admin' && personRow(sam.id)[12] === 'Yes', samIn);
 check('…an admin\'s PIN is 6 to 8 digits', /6 to 8 digits/.test(errOf(() => savePerson(sam.id, { pin: '4242' }))), '');
+check('…and ticking Admin on someone with a 4-digit PIN asks for a longer one', /6 to 8 digits/.test(errOf(() => savePerson(andy.id, { pin: '', isAdmin: false }) && savePerson(lena.id, { pin: '8642' }) && savePerson(lena.id, { isAdmin: true }))), '');
 savePerson(sam.id, { isAdmin: false });
 check('…untick Admin: his PIN no longer opens the admin tools, only the events he\'s at', g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' }).data.role === 'staff' &&
   personRow(sam.id)[12] === '', personRow(sam.id));

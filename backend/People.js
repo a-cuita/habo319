@@ -59,8 +59,11 @@ function adminSavePerson(input) {
     var wasAdmin = row <= last && isTrue_(String(sheet.getRange(row, PERSON_COL.admin).getDisplayValue()));
     var admin = isAdmin === null ? wasAdmin : isAdmin;
     var pin = '';
+    // An admin's PIN opens the admin tools, so it's 6 to 8 digits: typed so, or ticking Admin on a shorter one asks for a longer one.
+    if (admin && !makeNew && !removePin && (typed ? typed.length < 6 : had && had.pin.length < 6)) {
+      throw new Error('An admin\'s PIN has to be 6 to 8 digits: it opens the admin tools. Type a longer one, or press New PIN.');
+    }
     if (typed || makeNew) {
-      if (admin && typed && typed.length < 6) throw new Error('An admin\'s PIN has to be 6 to 8 digits: it opens the admin tools.');
       pin = typed ? typedPin_(typed, p.id) : newWorkshopPin_();
       if (!pin) throw new Error('That PIN is already in use. Pick a different one.');
     }
