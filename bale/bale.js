@@ -1532,7 +1532,7 @@
     { el: 'today-list', box: 'card', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
     { el: 'garden-chart', box: 'card', title: 'Temperatures', text: 'Every bale\'s temperatures as they\'re recorded, with the day\'s weather.' },
     { el: 'go-log', box: 'self', title: 'The log', text: 'Water, feed and temperatures for all the bales at once.' },
-    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
+    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this device.' }
   ];
   // Setting up, a box at a time (|Q1191 (a)).
   var SETUP_SPOTS = [
@@ -1714,7 +1714,7 @@
     $('sign-out').onclick = function () {
       if (state.grids.some(function (g) { return g.grid.unsaved(); }) && !window.confirm('Some rows aren\'t saved yet. Sign out anyway?')) return;
       var done = cover('Signing out…'), token = state.token;
-      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this phone.', true); },
+      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this device.', true); },
         function () { done(); signedOut(); });
     };
   }
@@ -1733,7 +1733,7 @@
         dropPass();
         return api('passIn', { pass: pass }).then(function (d) {
           signedIn(d);
-          notice('Welcome to HABO Bale Gardener. You\'re signed in on this phone.', true);
+          notice('Welcome to HABO Bale Gardener. You\'re signed in on this device.', true);
         }, function (err) {
           if (state.token) { notice(err.message); return loadMine(); }
           showSignIn();

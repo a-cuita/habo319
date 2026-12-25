@@ -189,12 +189,22 @@ async function waits(pg, press, words, name) {
 
   // ── The workshop's Staff screen, with a Workshop leader's own PIN, and its roll (Dec 24, |C1467) ──
   {
-    const lena = g.adminAddWorkshopStaff({ eventId: 'E001', name: 'Lena Leader', email: 'lena.leader@example.org', role: 'Workshop leader' }).workshopStaff.find(x => x.name === 'Lena Leader');
+    // Round 4 (|Q1202 (a), |Q1203 (a)): Lena in People with a workshop role and her Staff PIN, picked on the workshop.
+    const lena = g.adminSavePerson({ name: 'Lena Leader', email: 'lena.leader@example.org', workshopRole: 'Workshop leader', active: true }).people.find(x => x.name === 'Lena Leader');
+    lena.pin = String(tab('People').find(r => r[0] === lena.id)[13]);
+    { const e = g.adminLoad().events.find(x => x.id === 'E001');
+      g.adminSaveEvent(Object.assign({}, e, { workshopStaffIds: [lena.id] })); }
     const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E001'));
     await pg.waitForSelector('#ci-staff');
     await pg.click('#ci-staff');
-    await pg.fill('#st-code', lena.pin);
-    await pg.click('#st-code-form button[type=submit]');
+    // Round 4 (|Q1204): the Staff sign-in's PIN on its own number pad, with nothing to type into.
+    check('Staff: a number pad for the PIN, and no box to type in', (await pg.$$('#st-code-form input')).length === 0 && (await pg.$$('#st-code-pad .pin-key')).length === 12, '');
+    for (const d of '1') await pg.click('#st-code-pad [data-key="' + d + '"]');
+    await pg.click('#st-code-pad [data-key="Clear"]');
+    for (const d of lena.pin) await pg.click('#st-code-pad [data-key="' + d + '"]');
+    check('…its dots show what\'s typed', (await pg.textContent('#st-code-dots')) === '●'.repeat(lena.pin.length), await pg.textContent('#st-code-dots'));
+    if (SHOTS) await pg.locator('#st-code-form').screenshot({ path: path.join(SHOTS, 'staff-sign-in-pad.png') });
+    await pg.click('#st-code-open');
     await pg.waitForSelector('.staff');
     check('Staff, with Lena\'s own PIN: "Signed in as Lena Leader, Workshop leader", and the roll, everyone ticked', /Signed in as Lena Leader, Workshop leader\./.test(await pg.textContent('.staff')) &&
       (await pg.textContent('#checkin')).includes('The roll') && (await pg.$$('[data-present]')).length >= 2 && (await pg.$$eval('[data-present]', bs => bs.every(x => x.checked))), await pg.textContent('#checkin'));
@@ -228,8 +238,8 @@ async function waits(pg, press, words, name) {
     if (SHOTS) await pg.locator('#st-pin-form').screenshot({ path: path.join(SHOTS, 'staff-pin-pad.png') });
     await waits(pg, () => pg.click('#st-pin-next'), 'Changing your PIN…', 'Change my PIN');
     await pg.waitForSelector('#st-pin-done:not([hidden])');
-    check('…saved: "Your PIN is changed", and it\'s hers in the Workshop Staff tab, changed by Themselves', tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[7] === '8642' &&
-      tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[10] === 'Themselves', tab('Workshop Staff'));
+    check('…saved: "Your PIN is changed", and it\'s her Staff PIN in People, changed by Themselves', String(tab('People').find(r => r[0] === lena.id)[13]) === '8642' &&
+      tab('People').find(r => r[0] === lena.id)[15] === 'Themselves' && await pg.locator('#st-pin-done').isVisible(), tab('People').find(r => r[0] === lena.id));
     await shot(pg, 'staff-pin');
     check('Staff: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);
     await ctx.close();

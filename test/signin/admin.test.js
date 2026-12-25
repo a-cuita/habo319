@@ -22,7 +22,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
   let slow = 0;
   await ctx.exposeFunction('__gs', async (name, args) => {
-    if (slow && /WorkshopStaff|WorkshopPin/.test(name)) await new Promise(r => setTimeout(r, slow));
+    if (slow && /WorkshopStaff|WorkshopPin|adminSavePerson|adminSaveEvent/.test(name)) await new Promise(r => setTimeout(r, slow));
     try { return JSON.stringify({ value: g[name].apply(null, JSON.parse(args)) }); } catch (e) { return JSON.stringify({ error: e.message || String(e) }); }
   });
   await ctx.addInitScript(() => {
@@ -64,45 +64,53 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   check('and its check-in link, for its QR code', (await pg.inputValue('#qr-url')) === DEV + '?e=' + code, await pg.inputValue('#qr-url'));
   if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-workshop.png') });
   check('its Banner card is made, Active', g.__tab('Banner Cards').data.slice(1).some(r => r.includes(id)), g.__tab('Banner Cards').data);
-  // Its own staff (Dec 24): a Workshop leader, with their own PIN; the screen dims while it's saved (|S0-U40).
-  check('Workshop staff, under its registration link: no one yet', await pg.locator('#ws-staff').isVisible() && (await pg.textContent('#ws-list')).includes('No one yet'), await pg.textContent('#ws-list'));
-  await pg.fill('#ws-name', 'Lena Leader');
-  await pg.fill('#ws-email', 'lena.leader@example.org');
-  await pg.selectOption('#ws-role', 'Workshop leader');
+  // Round 4 (|Q1202 (a), |Q1203 (a)): workshop staff are people in People, picked on the workshop's form.
+  check('round 4: Links has no staff part, only where they\'re picked now', !(await pg.$('#ws-staff')) && /picked on its form, under Workshop staff, from People/.test(await pg.textContent('#reg-staff-note')), '');
+  await pg.click('[data-mode="people"]');
+  await pg.click('#new-btn');
+  await pg.fill('#p-name', 'Lena Leader');
+  await pg.fill('#p-email', 'lena.leader@example.org');
+  check('People: no Staff PIN until a workshop role is picked', await pg.locator('#p-staff-pin-field').isHidden(), '');
+  await pg.selectOption('#p-role', 'Workshop leader');
+  check('…a Workshop role: the Staff PIN box, "Made when you save"', await pg.locator('#p-staff-pin-field').isVisible() && (await pg.getAttribute('#p-staff-pin', 'placeholder')) === 'Made when you save', '');
   slow = 900;
-  await pg.click('#ws-add');
+  await pg.click('#p-save');
   await pg.waitForSelector('#admin-scrim:not([hidden])');
   const dimmed = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
     return { text: s.textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter }; });
-  check('Add to the staff: the whole window dims, "Adding them to the staff…"', dimmed.text === 'Adding them to the staff…' && dimmed.w >= 1200 && dimmed.h >= 900 && /blur/.test(dimmed.blur), dimmed);
-  await pg.waitForFunction(() => /Lena Leader · Workshop leader · PIN \d{6}/.test(document.getElementById('ws-list').textContent));
+  check('Save person: the whole window dims, "Saving…" (|S0-U40)', dimmed.text === 'Saving…' && dimmed.w >= 1200 && dimmed.h >= 900 && /blur/.test(dimmed.blur), dimmed);
+  await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   slow = 0;
-  check('…then Lena is on its staff, Workshop leader, with her PIN', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && r[6] === 'Workshop leader' && /^\d{6}$/.test(r[7])), g.__tab('Workshop Staff').data);
+  const lenaRow = () => g.__tab('People').data.slice(1).find(r => r[1] === 'Lena Leader');
+  check('…then Lena is in People, Workshop leader, with a 6-digit Staff PIN', !!lenaRow() && lenaRow()[12] === 'Workshop leader' && /^\d{6}$/.test(String(lenaRow()[13])), lenaRow());
+  // Her PIN, typed, then New PIN.
+  check('…the People list shows her role', /Workshop leader/.test(await pg.locator('.item', { hasText: 'Lena Leader' }).textContent()), '');
+  await pg.locator('.item', { hasText: 'Lena Leader' }).locator('.edit').click();
+  await pg.waitForSelector('#p-staff-pin', { state: 'visible' }).catch(() => {});
+  const editing = await pg.locator('#p-staff-pin').isVisible();
+  if (editing) {
+    check('…her form says her PIN is set', /^Set\. Type one to change it$/.test(await pg.getAttribute('#p-staff-pin', 'placeholder')), await pg.getAttribute('#p-staff-pin', 'placeholder'));
+    await pg.fill('#p-staff-pin', '5791');
+    await pg.click('#p-save');
+    await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
+    await pg.waitForTimeout(200);
+    check('…a PIN you type: 5791, changed by Admin, 1 admin change', String(lenaRow()[13]) === '5791' && lenaRow()[15] === 'Admin' && lenaRow()[16] === 1, lenaRow());
+  } else check('…her form opens to change her PIN', false, await pg.innerText('body'));
+  // The workshop's form: Workshop staff, picked from People.
+  await pg.click('[data-mode="events"]');
+  await pg.locator('.item', { hasText: 'Bale Gardening Workshop' }).first().locator('.edit').click();
+  await pg.waitForSelector('#e-staff-field:not([hidden])');
+  const opts = await pg.$$eval('#e-staff-add option', os => os.map(o => o.textContent));
+  check('its form: Workshop staff beside the co-hosts, offering Lena Leader · Workshop leader', opts.includes('Lena Leader · Workshop leader'), opts);
+  await pg.selectOption('#e-staff-add', { label: 'Lena Leader · Workshop leader' });
+  check('…picked: a chip with her name and role', /Lena Leader · Workshop leader/.test(await pg.textContent('#e-staff')), await pg.textContent('#e-staff'));
   if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-staff.png') });
-  // Round 3 (|Q1193 (a)): Change PIN, typed or New PIN, with the window dimmed.
-  await pg.click('#ws-list .ws-row button:has-text("Change PIN")');
-  await pg.fill('.ws-pin-form input', '5791');
-  slow = 900;
-  await pg.click('.ws-pin-form button:has-text("Save PIN")');
-  await pg.waitForSelector('#admin-scrim:not([hidden])');
-  check('Change PIN, Save PIN: the window dims, "Saving the PIN…"', (await pg.textContent('#admin-scrim')) === 'Saving the PIN…', await pg.textContent('#admin-scrim'));
-  await pg.waitForFunction(() => /PIN 5791/.test(document.getElementById('ws-list').textContent));
-  slow = 0;
-  check('…then Lena\'s PIN is 5791, changed by Admin', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && r[7] === '5791' && r[10] === 'Admin'), g.__tab('Workshop Staff').data);
-  await pg.click('#ws-list .ws-row button:has-text("Change PIN")');
-  await pg.click('.ws-pin-form button:has-text("New PIN")');
-  await pg.waitForFunction(() => /PIN \d{6}/.test(document.getElementById('ws-list').textContent));
-  check('New PIN: a new 6-digit one, 2 admin changes', g.__tab('Workshop Staff').data.slice(1).some(r => r[4] === 'Lena Leader' && /^\d{6}$/.test(r[7]) && r[11] === 2), g.__tab('Workshop Staff').data);
-  await pg.fill('#ws-name', 'No Email');
-  await pg.click('#ws-add');
-  await pg.waitForFunction(() => document.getElementById('ws-error').textContent !== '');
-  check('without an email, it says why', /their email/.test(await pg.textContent('#ws-error')), await pg.textContent('#ws-error'));
-  pg.once('dialog', d => d.accept());
-  await pg.click('#ws-list .ws-row button:has-text("Remove")');
-  await pg.waitForFunction(() => /No one yet/.test(document.getElementById('ws-list').textContent));
-  check('Remove takes her off (and her PIN stops working)', g.readWorkshopStaff_().length === 0, g.readWorkshopStaff_());
+  await pg.click('#e-save');
+  await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
+  await pg.waitForTimeout(200);
+  check('…saved: the Events tab\'s Workshop staff has her, as "Lena Leader (P…)"', /^Lena Leader \(P\d+\)$/.test(g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]), g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]);
   await saveEvent('Litter cleanup');
-  check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && await pg.locator('#ws-staff').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
+  check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && await pg.locator('#e-staff-field').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
   check('no errors in the window', errs.length === 0, errs);
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   await b.close();

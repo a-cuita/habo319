@@ -157,6 +157,13 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .st-count { margin: 10px 0 4px; font-size: 1.1rem; }
 .st-num { font-size: 2.4rem; font-weight: 800; color: var(--primary); margin-right: 4px; }
 .st-saved { margin-top: 8px; font-weight: 700; color: var(--accent); }
+/* Round 4 (|C1610): Change my PIN's own number pad: no keyboard, no saved-password box. */
+.st-pin-step { font-weight: 700; margin: 10px 0 6px; }
+.pin-dots { min-height: 32px; font-size: 1.4rem; letter-spacing: 8px; text-align: center; margin-bottom: 8px; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px; margin: 0 auto 10px; }
+.pin-key { min-height: 52px; font-size: 1.35rem; font-weight: 600; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; touch-action: manipulation; }
+.pin-key:active { background: var(--surface-2, #f0f0f5); }
+.pin-key-fn { font-size: 1rem; color: var(--text-dim, #6e6e73); }
 .st-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--surface-2); }
 .st-row:last-child { border-bottom: none; }
 /* A workshop's roll (|C1467). */
@@ -501,7 +508,7 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 
 <main>
   <!-- Your bar, as the Litter Class's (|C1467): your name at the top of every screen once you're signed in; tap it for
-       your details, the admin tools, the tour again, and Sign out on this phone. -->
+       your details, the admin tools, the tour again, and Sign out on this device. -->
   <div class="bg-me-bar" id="me-bar" hidden>
     <button class="bg-me-toggle" id="me-toggle" type="button" aria-expanded="false" aria-controls="me-panel">
       <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
@@ -2403,7 +2410,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     { el: 'today-list', box: 'card', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
     { el: 'garden-chart', box: 'card', title: 'Temperatures', text: 'Every bale\'s temperatures as they\'re recorded, with the day\'s weather.' },
     { el: 'go-log', box: 'self', title: 'The log', text: 'Water, feed and temperatures for all the bales at once.' },
-    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this phone.' }
+    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this device.' }
   ];
   // Setting up, a box at a time (|Q1191 (a)).
   var SETUP_SPOTS = [
@@ -2585,7 +2592,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('sign-out').onclick = function () {
       if (state.grids.some(function (g) { return g.grid.unsaved(); }) && !window.confirm('Some rows aren\'t saved yet. Sign out anyway?')) return;
       var done = cover('Signing out…'), token = state.token;
-      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this phone.', true); },
+      ask('signOut', { token: token }).then(function () { done(); signedOut(); notice('You\'re signed out on this device.', true); },
         function () { done(); signedOut(); });
     };
   }
@@ -2604,7 +2611,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         dropPass();
         return api('passIn', { pass: pass }).then(function (d) {
           signedIn(d);
-          notice('Welcome to HABO Bale Gardener. You\'re signed in on this phone.', true);
+          notice('Welcome to HABO Bale Gardener. You\'re signed in on this device.', true);
         }, function (err) {
           if (state.token) { notice(err.message); return loadMine(); }
           showSignIn();

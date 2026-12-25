@@ -463,8 +463,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await shot(pg, '8b-panel');
   await pg.click('#sign-out');
   await pg.waitForSelector('#v-signin:not([hidden])');
-  check('Sign out: back to signing in, "You\'re signed out on this phone.", and that phone\'s sign-in ended in the Sheet', g.__book.getSheetByName('Devices').data.filter(x => x[6]).length === ended + 1 &&
-    !(await visible(pg, 'me-bar')) && /You're signed out on this phone\./.test(await pg.textContent('#notice')), await pg.textContent('#notice'));
+  check('Sign out: back to signing in, "You\'re signed out on this device." (|Q1200 (a)), and that phone\'s sign-in ended in the Sheet', g.__book.getSheetByName('Devices').data.filter(x => x[6]).length === ended + 1 &&
+    !(await visible(pg, 'me-bar')) && /You're signed out on this device\./.test(await pg.textContent('#notice')), await pg.textContent('#notice'));
   await pg.reload();
   await pg.waitForSelector('#v-signin:not([hidden])');
   check('and a reload doesn\'t sign it back in', !(await visible(pg, 'v-garden')), '');

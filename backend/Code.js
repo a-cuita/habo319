@@ -34,8 +34,10 @@ var TABS = {
     header: ['Event ID', 'Name', 'Date', 'Start', 'End',
       '={"Hours"; ARRAYFORMULA(IF((D2:D="")+(E2:E=""), "", ROUND((E2:E-D2:D)*24, 2)))}',
       'Location', 'Check-in code', 'Created', 'Updated', 'Description', 'Host', 'Co-hosts', 'Waivers',
-      'Staff code', 'Hosts on confirmation', 'Hosts in banner', 'QR code on iPad'],
-    widths: [80, 260, 150, 90, 90, 60, 240, 110, 150, 150, 400, 200, 300, 300, 90, 110, 110, 110],
+      'Staff code', 'Hosts on confirmation', 'Hosts in banner', 'QR code on iPad',
+      // Round 4 (|Q1202 (a)): a workshop's staff, from People, as "Name (P003)", like its co-hosts.
+      'Workshop staff'],
+    widths: [80, 260, 150, 90, 90, 60, 240, 110, 150, 150, 400, 200, 300, 300, 90, 110, 110, 110, 300],
     formats: { 3: 'ddd, mmm d, yyyy', 4: 'h:mm am/pm', 5: 'h:mm am/pm', 6: '0.00', 8: '@',
       9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm', 15: '@' }
   },
@@ -45,10 +47,13 @@ var TABS = {
     name: 'People',
     // Admin PIN: lets that person sign in under "Staff" on the public pages
     // and use the admin tools there. Only active people's PINs work.
+    // Round 4 (|Q1202 (a), |Q1203 (a)): workshop staff are people too, picked on a workshop beside its host and co-hosts.
+    // Each has one Staff PIN of their own, opening the Staff screen of the workshops they're on while check-in is open.
+    // Staff PIN changes by admin counts the PINs an admin set: HABO Invoicing sends an invitation for each.
     header: ['Person ID', 'Name', 'Title', 'Bio', 'Email', 'Phone', 'Photo', 'Show publicly', 'Active',
-      'Created', 'Updated', 'Admin PIN'],
-    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90],
-    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@' }
+      'Created', 'Updated', 'Admin PIN', 'Workshop role', 'Staff PIN', 'Staff PIN changed', 'Staff PIN changed by', 'Staff PIN changes by admin'],
+    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90, 150, 90, 150, 130, 150],
+    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: '@', 15: 'yyyy-mm-dd h:mm' }
   },
   // Events list the waivers they use as "Title (W001)". Columns are listed in
   // WAIVER_COL (Checkin.js).
@@ -72,16 +77,7 @@ var TABS = {
   },
   // Workshops (Workshop.js): one row per person registered for a workshop,
   // online or at the table on the day, tied to their check-in once they come.
-  // A workshop's own staff (Dec 24, Jeremy): each a Workshop leader or Workshop assistant with their own PIN, which
-  // opens that workshop's Staff screen while its check-in is open. HABO Invoicing emails them their invitation.
-  workshopStaff: {
-    name: 'Workshop Staff',
-    // Round 3 (|Q1193 (a)): a PIN can be typed by an admin, or changed by its owner. Each admin change sends a fresh invitation
-    // (HABO Invoicing sends one more whenever Admin PIN changes is more than the invitations sent less one).
-    header: ['Staff ID', 'Added', 'Event ID', 'Event', 'Name', 'Email', 'Role', 'PIN', 'Removed', 'PIN changed', 'PIN changed by', 'Admin PIN changes'],
-    widths: [90, 150, 80, 220, 180, 220, 150, 80, 150, 150, 130, 130],
-    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm' }
-  },
+
   registrations: {
     name: 'Registrations',
     header: ['Registration ID', 'Registered', 'Event ID', 'Event', 'First name', 'Last name', 'Email', 'Phone', 'ZIP', 'How',
@@ -399,7 +395,6 @@ function ensureSchema_(force) {
     ensureTab_(ss, TABS.headcounts);
     ensureTab_(ss, TABS.staffLog);
     ensureTab_(ss, TABS.registrations);
-    ensureTab_(ss, TABS.workshopStaff);
     ensureTab_(ss, TABS.surveyQuestions, function (sheet) {
       sheet.getRange(2, 1, SEED_SURVEY.length, SEED_SURVEY[0].length).setValues(SEED_SURVEY).setWrap(true);
     });

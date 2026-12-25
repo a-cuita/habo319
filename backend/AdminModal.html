@@ -90,13 +90,6 @@
 
   .qr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; text-align: center; overflow-y: auto; padding-bottom: 16px; }
   /* A workshop's own staff (Dec 24), and the screen dimmed while it saves (|S0-U40). */
-  .ws-staff { width: min(520px, 100%); text-align: left; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 6px; }
-  .ws-staff h3 { margin: 0 0 4px; font-size: 1rem; }
-  .ws-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-  .ws-pin { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
-  .ws-pin-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
-  .ws-pin-form input { width: 9em; }
-  .ws-pin-form p { flex-basis: 100%; margin: 0; }
   .admin-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38);
     backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
   .admin-scrim[hidden] { display: none; }
@@ -222,6 +215,13 @@
         <select id="e-cohost-add"></select>
       </div>
       <p class="hint" id="e-host-hint">Optional. With just one person, they're shown as the host. Add people in the People tab.</p>
+      <!-- Round 4 (|Q1202 (a)): a workshop's staff, from People with a workshop role. -->
+      <div class="field" id="e-staff-field" hidden>
+        <label for="e-staff-add">Workshop staff</label>
+        <div class="chips" id="e-staff"></div>
+        <select id="e-staff-add"></select>
+        <p class="hint">Its Workshop leader and assistants, from People (give someone a workshop role there). Each gets an invitation with their PIN, which opens this workshop's roll under Staff while its check-in is open.</p>
+      </div>
       <div class="field">
         <label>Show hosts to volunteers</label>
         <label class="check"><input type="checkbox" id="e-hosts-confirm"> <span>On the check-in confirmation screen</span></label>
@@ -283,6 +283,17 @@
         <input id="p-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password">
         <p class="muted" style="margin-top:4px">For admins only. Under "Staff" on the check-in pages, this PIN opens these admin tools at any time, plus the head count during an event. 6 to 8 digits, different for each admin.</p>
         <label class="check" id="p-pin-remove-row" style="margin-top:6px"><input type="checkbox" id="p-pin-remove"> <span>Remove this person's admin PIN</span></label>
+      </div>
+      <!-- Round 4 (|Q1202 (a), |Q1203 (a)): workshop staff, with one Staff PIN each. -->
+      <div class="field">
+        <label for="p-role">Workshop role</label>
+        <select id="p-role"><option value="">None</option><option>Workshop leader</option><option>Workshop assistant</option></select>
+        <p class="muted" style="margin-top:4px">For workshop staff: they're picked on a workshop's form, under Workshop staff.</p>
+      </div>
+      <div class="field" id="p-staff-pin-field" hidden>
+        <label for="p-staff-pin">Staff PIN</label>
+        <div class="row"><input id="p-staff-pin" type="text" inputmode="numeric" maxlength="8" autocomplete="off" data-lpignore="true"><button class="btn" type="button" id="p-staff-new">New PIN</button></div>
+        <p class="muted" id="p-staff-pin-note" style="margin-top:4px"></p>
       </div>
       <label class="check"><input type="checkbox" id="p-public"> <span>Show name, photo, title, and bio on public screens</span></label>
       <label class="check"><input type="checkbox" id="p-active"> <span>Active <span class="muted">(uncheck when someone moves on; their past events keep their name)</span></span></label>
@@ -457,20 +468,8 @@
         </div>
         <p class="muted">This is a workshop: people register at this link before the day. Share it anywhere, social media too. Its card is in Banner Cards, rotating on every event's iPad until you untick it.</p>
         <p class="muted" id="reg-trying" hidden>While workshops are tried, its links open on the check-in's dev link, which only you can open: Settings, Workshop pages link. Clear that once the site is published, and they're the public site's.</p>
-        <!-- Its own staff (Dec 24, Jeremy): a Workshop leader or Workshop assistant, each with their own PIN. -->
-        <div class="ws-staff" id="ws-staff">
-          <h3>Workshop staff</h3>
-          <p class="muted">Each gets their own PIN for this workshop's Staff sign-in, on its check-in pages, while its check-in is open: the roll, and Change my PIN. HABO Invoicing emails them their invitation, with their PIN, from HABO's address.</p>
-          <div id="ws-list"></div>
-          <div class="field"><label for="ws-person">Who</label><select id="ws-person"></select></div>
-          <div class="row">
-            <div class="field"><label for="ws-name">Name</label><input id="ws-name" maxlength="100" autocomplete="off"></div>
-            <div class="field"><label for="ws-email">Email</label><input id="ws-email" type="email" maxlength="200" autocomplete="off"></div>
-          </div>
-          <div class="field"><label for="ws-role">Role</label><select id="ws-role"><option>Workshop leader</option><option>Workshop assistant</option></select></div>
-          <button class="btn primary" type="button" id="ws-add">Add to the staff</button>
-          <p class="error" id="ws-error"></p>
-        </div>
+        <!-- Round 4 (|Q1202 (a)): its staff are picked on its form, from People. -->
+        <p class="muted" id="reg-staff-note">Its Workshop leader and assistants are picked on its form, under Workshop staff, from People.</p>
       </div>
     </div>
 
@@ -632,81 +631,8 @@
     return function () { s.hidden = true; };
   }
 
-  // A workshop's own staff, beside its registration link.
-  function renderWorkshopStaff(ev) {
-    var list = $('ws-list');
-    list.innerHTML = '';
-    var mine = (state.workshopStaff || []).filter(function (s) { return s.eventId === ev.id; });
-    if (!mine.length) list.appendChild(el('p', 'muted', 'No one yet.'));
-    mine.forEach(function (s) {
-      var row = el('div', 'ws-row');
-      var who = el('span', null, s.name + ' · ' + s.role + ' · ');
-      who.appendChild(el('span', 'ws-pin', 'PIN ' + s.pin));
-      if (s.changedBy === 'Themselves') who.appendChild(el('span', 'muted', ' (they chose it)'));
-      row.appendChild(who);
-      // Round 3 (|Q1193 (a)): type their PIN, or press New PIN. Either sends them a fresh invitation with it.
-      var change = el('button', 'btn', 'Change PIN');
-      change.type = 'button';
-      var form = el('div', 'ws-pin-form');
-      form.hidden = true;
-      var input = el('input');
-      input.inputMode = 'numeric'; input.maxLength = 8; input.autocomplete = 'off';
-      input.placeholder = '4 to 8 numbers';
-      input.setAttribute('aria-label', 'New PIN for ' + s.name);
-      var save = el('button', 'btn primary', 'Save PIN'), fresh = el('button', 'btn', 'New PIN');
-      save.type = 'button'; fresh.type = 'button';
-      var hint = el('p', 'muted', 'They get a fresh invitation with it, from HABO Invoicing.');
-      [input, save, fresh, hint].forEach(function (x) { form.appendChild(x); });
-      change.addEventListener('click', function () { form.hidden = !form.hidden; if (!form.hidden) input.focus(); });
-      var setPin = function (pin) {
-        $('ws-error').textContent = '';
-        var done = dim(pin ? 'Saving the PIN…' : 'Making a new PIN…');
-        call('adminSetWorkshopPin', { id: s.id, pin: pin }).then(function (data) { done(); apply(data); }, function (err) { done(); $('ws-error').textContent = message(err); });
-      };
-      save.addEventListener('click', function () {
-        if (!/^[0-9]{4,8}$/.test(input.value.trim())) { $('ws-error').textContent = 'A PIN is 4 to 8 numbers.'; return; }
-        setPin(input.value.trim());
-      });
-      fresh.addEventListener('click', function () { setPin(''); });
-      row.appendChild(change);
-      var rm = el('button', 'btn', 'Remove');
-      rm.type = 'button';
-      rm.addEventListener('click', function () {
-        if (!window.confirm('Take ' + s.name + ' off ' + ev.name + '\'s staff? Their PIN stops working at once.')) return;
-        var done = dim('Taking ' + s.name + ' off the staff…');
-        call('adminRemoveWorkshopStaff', s.id).then(function (data) { done(); apply(data); }, function (err) { done(); $('ws-error').textContent = message(err); });
-      });
-      row.appendChild(rm);
-      list.appendChild(row);
-      list.appendChild(form);
-    });
-    var pick = $('ws-person');
-    pick.innerHTML = '';
-    var none = el('option', null, 'Someone new: type their name and email');
-    none.value = '';
-    pick.appendChild(none);
-    state.people.filter(function (p) { return p.active && p.email; }).forEach(function (p) {
-      var o = el('option', null, p.name + ' (People)');
-      o.value = p.id;
-      pick.appendChild(o);
-    });
-    pick.onchange = function () {
-      var p = state.people.filter(function (x) { return x.id === pick.value; })[0];
-      $('ws-name').value = p ? p.name : '';
-      $('ws-email').value = p ? p.email : '';
-    };
-    $('ws-add').onclick = function () {
-      $('ws-error').textContent = '';
-      var done = dim('Adding them to the staff…');
-      call('adminAddWorkshopStaff', { eventId: ev.id, name: $('ws-name').value, email: $('ws-email').value, role: $('ws-role').value })
-        .then(function (data) { done(); $('ws-name').value = ''; $('ws-email').value = ''; pick.value = ''; apply(data); },
-          function (err) { done(); $('ws-error').textContent = message(err); });
-    };
-  }
-
   function apply(data) {
     state.events = data.events;
-    state.workshopStaff = data.workshopStaff || [];
     state.people = data.people;
     state.waivers = data.waivers;
     state.cards = data.cards;
@@ -852,6 +778,7 @@
     $('e-location').value = ev ? ev.location : '';
     $('e-description').value = ev ? ev.description : '';
     state.cohosts = ev ? ev.cohostIds.slice() : [];
+    state.staffPicks = ev ? (ev.workshopStaffIds || []).slice() : [];
     // New events start with every active waiver ticked ("waivers at every
     // event"); untick any that don't apply.
     renderWaiverChoices(ev ? ev.waiverIds : state.waivers.filter(function (w) { return w.active; }).map(function (w) { return w.id; }));
@@ -865,6 +792,7 @@
     updateHoursHint();
     if (ev) state.eventId = ev.id;
     render();
+    renderStaffPicks();
     $('e-name').focus();
   }
 
@@ -938,6 +866,40 @@
     });
   }
 
+  // Round 4 (|Q1202 (a)): a workshop's staff, picked from People with a workshop role; shown once its name says Workshop.
+  function renderStaffPicks() {
+    var workshop = /\bworkshops?\b/i.test($('e-name').value);
+    $('e-staff-field').hidden = !workshop;
+    var chips = $('e-staff');
+    chips.textContent = '';
+    state.staffPicks.forEach(function (id) {
+      var p = person(id);
+      if (!p) return;
+      var chip = el('span', 'chip');
+      chip.appendChild(avatar(p.photoData, p.name, 22));
+      chip.appendChild(el('span', null, p.name + (p.workshopRole ? ' · ' + p.workshopRole : '')));
+      var x = el('button', null, '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Remove ' + p.name);
+      x.addEventListener('click', function () {
+        state.staffPicks = state.staffPicks.filter(function (c) { return c !== id; });
+        renderStaffPicks();
+      });
+      chip.appendChild(x);
+      chips.appendChild(chip);
+    });
+    var add = $('e-staff-add');
+    add.textContent = '';
+    var can = state.people.filter(function (p) { return p.active && p.workshopRole && state.staffPicks.indexOf(p.id) === -1; });
+    add.appendChild(new Option(can.length ? '+ Add workshop staff…' : state.staffPicks.length ? 'No one else in People has a workshop role' : 'No one in People has a workshop role yet', ''));
+    can.forEach(function (p) { add.appendChild(new Option(p.name + ' · ' + p.workshopRole, p.id)); });
+  }
+  $('e-staff-add').addEventListener('change', function () {
+    if (this.value) state.staffPicks.push(this.value);
+    renderStaffPicks();
+  });
+  $('e-name').addEventListener('input', renderStaffPicks);
+
   $('e-host').addEventListener('change', renderCohosts);
   $('e-cohost-add').addEventListener('change', function () {
     if (this.value) state.cohosts.push(this.value);
@@ -964,6 +926,7 @@
       description: $('e-description').value.trim(),
       hostId: $('e-host').value,
       cohostIds: state.cohosts.slice(),
+      workshopStaffIds: /\bworkshops?\b/i.test($('e-name').value) ? (state.staffPicks || []).slice() : [],
       waiverIds: Array.prototype.map.call(document.querySelectorAll('#e-waivers input:checked'), function (c) { return c.value; }),
       hostsOnConfirmation: $('e-hosts-confirm').checked,
       hostsInBanner: $('e-hosts-banner').checked,
@@ -973,14 +936,16 @@
     save('adminSaveEvent', input, $('e-save'), 'Save event', $('e-error'));
   });
 
+  // Round 4 (|S0-U40): the whole window dims while it saves, with "Saving…" in the middle.
   function save(fn, input, button, label, errorEl) {
     button.disabled = true;
     button.textContent = 'Saving…';
     errorEl.textContent = '';
+    var done = dim('Saving…');
     call(fn, input)
       .then(function (data) { state.editing = null; state.photo = { mode: 'keep' }; apply(data); })
       .catch(function (err) { errorEl.textContent = message(err); })
-      .then(function () { button.disabled = false; button.textContent = label; });
+      .then(function () { done(); button.disabled = false; button.textContent = label; });
   }
 
   /* ── Event preview and QR ── */
@@ -1030,7 +995,6 @@
     var workshop = /\bworkshops?\b/i.test(ev.name);
     $('reg-row').hidden = !workshop;
     $('reg-trying').hidden = !state.workshopPages;
-    if (workshop) renderWorkshopStaff(ev);
     if (workshop) {
       // Settings' Workshop pages link (the check-in's dev link while workshops are tried), or the site's register/ page.
       var reg = state.workshopPages ? new URL(state.workshopPages) : new URL('register/', state.publicUrl.replace(/\/?$/, '/'));
@@ -1111,6 +1075,7 @@
     text.appendChild(el('div', 'name', p.name));
     if (p.title) text.appendChild(el('div', 'meta', p.title));
     if (p.hasAdminPin) text.appendChild(el('span', 'badge', 'Admin'));
+    if (p.workshopRole) text.appendChild(el('span', 'badge', p.workshopRole));
     if (!p.isPublic) text.appendChild(el('span', 'badge warn', 'Not on public screens'));
     if (!p.photoId) text.appendChild(el('span', 'badge', 'No photo'));
     row.appendChild(text);
@@ -1146,6 +1111,12 @@
     $('p-pin').placeholder = p && p.hasAdminPin ? 'Set. Type a new PIN to change it' : 'None';
     $('p-pin-remove').checked = false;
     $('p-pin-remove-row').hidden = !(p && p.hasAdminPin);
+    $('p-role').value = p ? p.workshopRole || '' : '';
+    $('p-staff-pin').value = '';
+    state.newStaffPin = false;
+    state.personHasStaffPin = !!(p && p.hasStaffPin);
+    state.personStaffPinBy = p ? p.staffPinBy || '' : '';
+    renderStaffPinField();
     $('p-error').textContent = '';
     $('p-picker').hidden = true;
     if (p) state.personId = p.id;
@@ -1256,6 +1227,19 @@
     }).catch(function (err) { $('p-error').textContent = message(err); renderPhotoInForm(); });
   }
 
+  // Round 4 (|Q1203 (a)): their one Staff PIN: typed, or New PIN; made for them the first time they get a role.
+  function renderStaffPinField() {
+    var role = $('p-role').value;
+    $('p-staff-pin-field').hidden = !role;
+    $('p-staff-pin').placeholder = state.personHasStaffPin ? 'Set' + (state.personStaffPinBy === 'Themselves' ? ' (they chose it)' : '') + '. Type one to change it' : 'Made when you save';
+    $('p-staff-pin-note').textContent = state.newStaffPin ? 'A new PIN is made when you press Save person, and they get an invitation with it.' :
+      '4 to 8 numbers. It opens the roll of the workshops they\'re on, under Staff, while check-in is open. A PIN you type or make here sends them an invitation with it; one they choose with Change my PIN doesn\'t.';
+    $('p-staff-new').textContent = state.newStaffPin ? 'New PIN on save' : 'New PIN';
+  }
+  $('p-role').addEventListener('change', renderStaffPinField);
+  $('p-staff-new').addEventListener('click', function () { state.newStaffPin = !state.newStaffPin; $('p-staff-pin').value = ''; renderStaffPinField(); });
+  $('p-staff-pin').addEventListener('input', function () { if (this.value) { state.newStaffPin = false; renderStaffPinField(); } });
+
   $('person-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var input = {
@@ -1269,6 +1253,9 @@
       active: $('p-active').checked,
       adminPin: $('p-pin').value.trim(),
       removeAdminPin: $('p-pin-remove').checked,
+      workshopRole: $('p-role').value,
+      staffPin: $('p-staff-pin').value.trim(),
+      newStaffPin: !!state.newStaffPin,
       photo: state.photo
     };
     save('adminSavePerson', input, $('p-save'), 'Save person', $('p-error'));

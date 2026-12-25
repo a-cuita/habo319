@@ -91,9 +91,6 @@ function adminCall_(req) {
     adminSavePerson: adminSavePerson,
     adminSaveWaiver: adminSaveWaiver,
     adminSaveCard: adminSaveCard,
-    adminAddWorkshopStaff: adminAddWorkshopStaff,
-    adminRemoveWorkshopStaff: adminRemoveWorkshopStaff,
-    adminSetWorkshopPin: adminSetWorkshopPin,
     adminListHeadshots: adminListHeadshots,
     adminListImages: adminListImages,
     adminGetImage: adminGetImage

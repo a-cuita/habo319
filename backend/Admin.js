@@ -12,7 +12,7 @@
 var EVENT_COL = {
   id: 1, name: 2, date: 3, start: 4, end: 5, hours: 6, location: 7, code: 8,
   created: 9, updated: 10, description: 11, host: 12, cohosts: 13, waivers: 14,
-  staffCode: 15, hostsOnConfirmation: 16, hostsInBanner: 17, qrOnIpad: 18
+  staffCode: 15, hostsOnConfirmation: 16, hostsInBanner: 17, qrOnIpad: 18, workshopStaff: 19
 };
 
 // Unambiguous characters for check-in codes (no 0/O, 1/I/L).
@@ -69,7 +69,6 @@ function adminLoad() {
     publicUrl: getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL,
     workshopPages: getSetting_(SETTING_WORKSHOP_PAGES),
     headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER),
-    workshopStaff: readWorkshopStaff_(),
     workshopRoles: WORKSHOP_ROLES
   };
 }
@@ -104,6 +103,7 @@ function adminSaveEvent(input) {
       .setValues([[safeCell_(ev.hostText), safeCell_(ev.cohostText), safeCell_(ev.waiverText), ev.staffCode]]);
     sheet.getRange(row, EVENT_COL.hostsOnConfirmation, 1, 3).insertCheckboxes()
       .setValues([[ev.hostsOnConfirmation, ev.hostsInBanner, ev.qrOnIpad]]);
+    sheet.getRange(row, EVENT_COL.workshopStaff).setValue(safeCell_(ev.workshopStaffText));
     sheet.getRange(row, EVENT_COL.updated).setValue(now);
     return ev.id;
   });
@@ -123,7 +123,7 @@ function readEvents_(people, waivers) {
   var sheet = getDb_().getSheetByName(TABS.events.name);
   var count = lastRowWith_(sheet, EVENT_COL.id) - 1;
   if (count < 1) return [];
-  var range = sheet.getRange(2, 1, count, EVENT_COL.qrOnIpad);
+  var range = sheet.getRange(2, 1, count, EVENT_COL.workshopStaff);
   var values = range.getValues();
   var shown = range.getDisplayValues();
   backfillIds_(sheet, shown, EVENT_COL.id, EVENT_COL.name, 'E', EVENT_COL.code);
@@ -150,7 +150,9 @@ function readEvents_(people, waivers) {
         hostsInBanner: !r[EVENT_COL.hostsInBanner - 1].trim() || isTrue_(r[EVENT_COL.hostsInBanner - 1]),
         // The iPad's QR code for phones; unticked, the iPad shows only the
         // sign-in form beside the event and its slideshow.
-        qrOnIpad: !r[EVENT_COL.qrOnIpad - 1].trim() || isTrue_(r[EVENT_COL.qrOnIpad - 1])
+        qrOnIpad: !r[EVENT_COL.qrOnIpad - 1].trim() || isTrue_(r[EVENT_COL.qrOnIpad - 1]),
+        // Round 4 (|Q1202 (a)): its workshop staff, from People.
+        workshopStaffIds: resolveRefs_(r[EVENT_COL.workshopStaff - 1], people, 'P')
       };
     })
     .filter(function (e) { return e.name; });
@@ -174,7 +176,7 @@ function validateEvent_(input, people, waivers) {
   if (!ev.name) throw new Error('Give the event a name.');
   if (!ev.staffCode) ev.staffCode = newStaffCode_();
   if (!/^\d{4,8}$/.test(ev.staffCode)) throw new Error('The staff code has to be 4 to 8 digits.');
-  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; }) || readWorkshopStaff_().some(function (s) { return s.pin === ev.staffCode; })) {
+  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; }) || readStaffPins_().some(function (s) { return s.pin === ev.staffCode; })) {
     throw new Error('That staff code is already in use. Pick a different one.');
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) throw new Error('Pick a date.');
@@ -204,6 +206,16 @@ function validateEvent_(input, people, waivers) {
     if (!waiverById[id]) throw new Error('One of the waivers is no longer in the Waivers tab.');
   });
   ev.waiverText = waiverIds.map(function (id) { return ref_(waiverById[id]); }).join('; ');
+  // Round 4 (|Q1202 (a)): a workshop's staff, picked from People with a workshop role. Only a workshop has them.
+  var staffIds = (Array.isArray(input.workshopStaffIds) ? input.workshopStaffIds : [])
+    .map(function (id) { return clean_(id, 20); })
+    .filter(function (id, i, all) { return id && all.indexOf(id) === i; });
+  if (staffIds.length && !isWorkshop_(ev)) throw new Error('Workshop staff are for workshops: this event\'s name doesn\'t say Workshop.');
+  staffIds.forEach(function (id) {
+    if (!byId[id]) throw new Error('One of the workshop staff is no longer in the People tab.');
+    if (!byId[id].workshopRole) throw new Error(byId[id].name + ' has no workshop role yet: give them one in People first.');
+  });
+  ev.workshopStaffText = staffIds.map(function (id) { return ref_(byId[id]); }).join('; ');
   return ev;
 }
 
