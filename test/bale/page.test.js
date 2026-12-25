@@ -115,7 +115,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   ({ pg, errs, ctx } = await open(b, { preview: true }));
   // No garden yet (|Q1191 (a)): a page with Set up my garden, not the form straight away.
   await pg.waitForSelector('#v-nogarden:not([hidden])');
-  check('round 3: no garden yet: its own page, with Set up my garden and Look at a real garden', await visible(pg, 'ng-setup') && await visible(pg, 'ng-look'), '');
+  check('round 3: no garden yet: its own page, with Set up my garden and View other gardens (round 4, |C1599)', await visible(pg, 'ng-setup') && (await pg.textContent('#ng-look')) === 'View other gardens', await pg.textContent('#ng-look'));
   await pg.click('#ng-setup');
   await pg.waitForSelector('#v-setup:not([hidden])');
   check('an admin\'s new garden is in a greenhouse unless you say not', await pg.isChecked('#g-greenhouse'), '');
@@ -458,8 +458,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const ended = g.__book.getSheetByName('Devices').data.filter(x => x[6]).length;
   check('Sign out is in your bar\'s panel, not on the page', !(await visible(pg, 'sign-out')), '');
   await pg.click('#me-toggle');
-  check('the panel: your email, Change my details, Take the tour again, the admin tools, and Sign out on this phone', (await pg.textContent('#me-email')) === 'owner@example.org' &&
-    await visible(pg, 'me-edit') && await visible(pg, 'me-tour') && await visible(pg, 'go-hours') && (await pg.textContent('#sign-out')) === 'Sign out on this phone', await pg.textContent('#me-panel'));
+  check('the panel: your email, Change my details, Take the tour again, the admin tools, and Sign out on this device (round 4, |C1598)', (await pg.textContent('#me-email')) === 'owner@example.org' &&
+    await visible(pg, 'me-edit') && await visible(pg, 'me-tour') && await visible(pg, 'go-hours') && (await pg.textContent('#sign-out')) === 'Sign out on this device', await pg.textContent('#me-panel'));
   await shot(pg, '8b-panel');
   await pg.click('#sign-out');
   await pg.waitForSelector('#v-signin:not([hidden])');
@@ -514,7 +514,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await shot(pg, '9d-nogarden');
   await pg.click('#ng-look');
   await pg.waitForSelector('#view-band:not([hidden])');
-  check('Look at a real garden: the admin\'s again, look only', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && await visible(pg, 'view-band'), '');
+  check('View other gardens: the admin\'s again, look only', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && await visible(pg, 'view-band'), '');
   await pg.waitForTimeout(300);
   await shot(pg, '9e-view-band');
   await pg.click('#go-log');

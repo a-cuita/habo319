@@ -149,6 +149,13 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .st-count { margin: 10px 0 4px; font-size: 1.1rem; }
 .st-num { font-size: 2.4rem; font-weight: 800; color: var(--primary); margin-right: 4px; }
 .st-saved { margin-top: 8px; font-weight: 700; color: var(--accent); }
+/* Round 4 (|C1610): Change my PIN's own number pad: no keyboard, no saved-password box. */
+.st-pin-step { font-weight: 700; margin: 10px 0 6px; }
+.pin-dots { min-height: 32px; font-size: 1.4rem; letter-spacing: 8px; text-align: center; margin-bottom: 8px; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px; margin: 0 auto 10px; }
+.pin-key { min-height: 52px; font-size: 1.35rem; font-weight: 600; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; touch-action: manipulation; }
+.pin-key:active { background: var(--surface-2, #f0f0f5); }
+.pin-key-fn { font-size: 1rem; color: var(--text-dim, #6e6e73); }
 .st-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--surface-2); }
 .st-row:last-child { border-bottom: none; }
 /* A workshop's roll (|C1467). */

@@ -209,12 +209,24 @@ async function waits(pg, press, words, name) {
     check('ticked again, she\'s here', tab('Check-ins').find(r => r[5] === 'Deb Walker')[13] === '', tab('Check-ins').find(r => r[5] === 'Deb Walker'));
     // Round 3 (|Q1193 (a)): Change my PIN.
     await pg.click('#st-pin-open');
-    await pg.fill('#st-pin-new', '8642');
-    await pg.fill('#st-pin-again', '8643');
-    await pg.click('#st-pin-form button[type=submit]');
-    check('Change my PIN: two that don\'t match are caught', /don't match/.test(await pg.textContent('#st-pin-err')), await pg.textContent('#st-pin-err'));
-    await pg.fill('#st-pin-again', '8642');
-    await waits(pg, () => pg.click('#st-pin-form button[type=submit]'), 'Changing your PIN…', 'Change my PIN');
+    // Round 4 (|C1610): its own number pad, with no box to type in: no keyboard, no saved-password box.
+    const pad = async digits => { for (const d of digits) await pg.click('#st-pin-pad [data-key="' + d + '"]'); };
+    check('Change my PIN: a number pad, and nothing to type into', (await pg.$$('#st-pin-form input')).length === 0 && (await pg.$$('#st-pin-pad .pin-key')).length === 12 &&
+      (await pg.textContent('#st-pin-step')) === 'New PIN: 4 to 8 numbers', await pg.textContent('#st-pin-form'));
+    await pad('864');
+    await pg.click('#st-pin-next');
+    check('…three numbers are too few', /4 to 8 numbers/.test(await pg.textContent('#st-pin-err')), await pg.textContent('#st-pin-err'));
+    await pad('29');
+    await pg.click('#st-pin-pad [aria-label="Delete"]');
+    check('…the dots show four typed, after ⌫ took one back', (await pg.textContent('#st-pin-dots')) === '●●●●', await pg.textContent('#st-pin-dots'));
+    await pg.click('#st-pin-next');
+    check('…Next: "The same again", and Save my PIN', (await pg.textContent('#st-pin-step')) === 'The same again' && (await pg.textContent('#st-pin-next')) === 'Save my PIN', '');
+    await pad('8643');
+    await pg.click('#st-pin-next');
+    check('…two that don\'t match are caught, and it starts again', /didn't match/.test(await pg.textContent('#st-pin-err')) && (await pg.textContent('#st-pin-step')) === 'New PIN: 4 to 8 numbers', await pg.textContent('#st-pin-err'));
+    await pad('8642'); await pg.click('#st-pin-next'); await pad('8642');
+    if (SHOTS) await pg.locator('#st-pin-form').screenshot({ path: path.join(SHOTS, 'staff-pin-pad.png') });
+    await waits(pg, () => pg.click('#st-pin-next'), 'Changing your PIN…', 'Change my PIN');
     await pg.waitForSelector('#st-pin-done:not([hidden])');
     check('…saved: "Your PIN is changed", and it\'s hers in the Workshop Staff tab, changed by Themselves', tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[7] === '8642' &&
       tab('Workshop Staff').find(r => r[4] === 'Lena Leader' && r[2] === 'E001')[10] === 'Themselves', tab('Workshop Staff'));

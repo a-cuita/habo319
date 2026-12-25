@@ -785,11 +785,15 @@ window.CheckIn = { start: function (given) {
       (staff && !staff.token && staff.who ?
         '<section class="card"><h3>Your PIN</h3><p class="muted small">Pick one you\'ll remember: 4 to 8 numbers. It works for ' + esc(data.eventName) + ' only.</p>' +
         '<button class="btn btn-secondary" type="button" id="st-pin-open">Change my PIN</button>' +
-        '<form id="st-pin-form" novalidate hidden>' +
-        '<div class="row2"><div class="ig"><label for="st-pin-new">New PIN</label><input id="st-pin-new" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
-        '<div class="ig"><label for="st-pin-again">The same again</label><input id="st-pin-again" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div></div>' +
-        '<button class="btn btn-primary" type="submit">Save my PIN</button>' +
-        '<p class="err" id="st-pin-err" role="alert"></p></form>' +
+        // Round 4 (|C1610): its own number pad, so no keyboard and no saved-password box opens.
+        '<div id="st-pin-form" hidden>' +
+        '<p class="st-pin-step" id="st-pin-step">New PIN: 4 to 8 numbers</p>' +
+        '<div class="pin-dots" id="st-pin-dots" aria-live="polite"></div>' +
+        '<div class="pin-pad" id="st-pin-pad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', '⌫'].map(function (k) {
+          return '<button type="button" class="pin-key' + (/\d/.test(k) ? '' : ' pin-key-fn') + '" data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Delete"' : '') + '>' + k + '</button>';
+        }).join('') + '</div>' +
+        '<button class="btn btn-primary" type="button" id="st-pin-next">Next</button>' +
+        '<p class="err" id="st-pin-err" role="alert"></p></div>' +
         '<p class="st-saved" id="st-pin-done" hidden>Your PIN is changed. Use it next time you sign in.</p></section>' : ''), false);
     Array.prototype.forEach.call(root.querySelectorAll('[data-present]'), function (box) {
       box.addEventListener('change', function () {
@@ -809,28 +813,50 @@ window.CheckIn = { start: function (given) {
       pinOpen.addEventListener('click', function () {
         pinOpen.hidden = true;
         document.getElementById('st-pin-form').hidden = false;
-        document.getElementById('st-pin-new').focus();
+        pinEntry = { first: '', typed: '' };
+        drawPin();
       });
-      document.getElementById('st-pin-form').addEventListener('submit', changePin);
+      Array.prototype.forEach.call(root.querySelectorAll('#st-pin-pad [data-key]'), function (k) {
+        k.addEventListener('click', function () {
+          var key = k.dataset.key;
+          if (key === 'Clear') pinEntry.typed = '';
+          else if (key === '⌫') pinEntry.typed = pinEntry.typed.slice(0, -1);
+          else if (pinEntry.typed.length < 8) pinEntry.typed += key;
+          document.getElementById('st-pin-err').textContent = '';
+          drawPin();
+        });
+      });
+      document.getElementById('st-pin-next').addEventListener('click', changePin);
     }
     timers.staff = setInterval(refreshStaff, STAFF_REFRESH_MS);
   }
 
   // Round 3 (|Q1193 (a)): a workshop staff member's own new PIN. Nothing is emailed: they chose it.
-  function changePin(e) {
-    e.preventDefault();
+  // Round 4 (|C1610): typed on its own pad, then the same again.
+  var pinEntry = { first: '', typed: '' };
+  function drawPin() {
+    var again = !!pinEntry.first;
+    document.getElementById('st-pin-step').textContent = again ? 'The same again' : 'New PIN: 4 to 8 numbers';
+    var dots = document.getElementById('st-pin-dots');
+    dots.textContent = pinEntry.typed ? pinEntry.typed.replace(/./g, '●') : '';
+    dots.setAttribute('aria-label', pinEntry.typed.length + (pinEntry.typed.length === 1 ? ' number' : ' numbers') + ' typed');
+    document.getElementById('st-pin-next').textContent = again ? 'Save my PIN' : 'Next';
+  }
+  function changePin() {
     var err = document.getElementById('st-pin-err');
-    var pin = document.getElementById('st-pin-new').value.trim(), again = document.getElementById('st-pin-again').value.trim();
     err.textContent = '';
-    if (!/^[0-9]{4,8}$/.test(pin)) { err.textContent = 'A PIN is 4 to 8 numbers.'; return; }
-    if (pin !== again) { err.textContent = 'The two don\'t match. Type it again.'; return; }
+    if (!/^[0-9]{4,8}$/.test(pinEntry.typed)) { err.textContent = 'A PIN is 4 to 8 numbers.'; return; }
+    if (!pinEntry.first) { pinEntry.first = pinEntry.typed; pinEntry.typed = ''; drawPin(); return; }
+    if (pinEntry.typed !== pinEntry.first) { pinEntry = { first: '', typed: '' }; drawPin(); err.textContent = 'The two didn\'t match. Start again: your new PIN.'; return; }
+    var pin = pinEntry.first;
     App.working('Changing your PIN…', App.api('staffChangePin', { code: event.code, staffCode: staff.code, newPin: pin, kiosk: kiosk }))
       .then(function () {
         staff.code = pin;
+        pinEntry = { first: '', typed: '' };
         document.getElementById('st-pin-form').hidden = true;
         document.getElementById('st-pin-done').hidden = false;
       })
-      .catch(function (error) { err.textContent = error.message; });
+      .catch(function (error) { pinEntry = { first: '', typed: '' }; drawPin(); err.textContent = error.message; });
   }
 
   function refreshStaff() {
