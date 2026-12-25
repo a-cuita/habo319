@@ -64,15 +64,15 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   check('and its check-in link, for its QR code', (await pg.inputValue('#qr-url')) === DEV + '?e=' + code, await pg.inputValue('#qr-url'));
   if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-workshop.png') });
   check('its Banner card is made, Active', g.__tab('Banner Cards').data.slice(1).some(r => r.includes(id)), g.__tab('Banner Cards').data);
-  // Round 4 (|Q1202 (a), |Q1203 (a)): workshop staff are people in People, picked on the workshop's form.
-  check('round 4: Links has no staff part, only where they\'re picked now', !(await pg.$('#ws-staff')) && /picked on its form, under Workshop staff, from People/.test(await pg.textContent('#reg-staff-note')), '');
+  // Round 4, merged (Dec 25): one list of people at the event, each with a role; one PIN per person, with an Admin tick.
+  check('round 4: Links has no staff part, only where they\'re picked now', !(await pg.$('#ws-staff')) && /picked on its form/.test(await pg.textContent('#reg-staff-note')), '');
   await pg.click('[data-mode="people"]');
   await pg.click('#new-btn');
   await pg.fill('#p-name', 'Lena Leader');
   await pg.fill('#p-email', 'lena.leader@example.org');
-  check('People: no Staff PIN until a workshop role is picked', await pg.locator('#p-staff-pin-field').isHidden(), '');
-  await pg.selectOption('#p-role', 'Workshop leader');
-  check('…a Workshop role: the Staff PIN box, "Made when you save"', await pg.locator('#p-staff-pin-field').isVisible() && (await pg.getAttribute('#p-staff-pin', 'placeholder')) === 'Made when you save', '');
+  check('People: one PIN box, "None yet: type one, or New PIN", with New PIN and an Admin tick, unticked', await pg.locator('#p-pin').isVisible() &&
+    (await pg.getAttribute('#p-pin', 'placeholder')) === 'None yet: type one, or New PIN' && await pg.locator('#p-pin-new').isVisible() && !(await pg.isChecked('#p-admin')) &&
+    !(await pg.$('#p-role')) && !(await pg.$('#p-staff-pin')), await pg.getAttribute('#p-pin', 'placeholder'));
   slow = 900;
   await pg.click('#p-save');
   await pg.waitForSelector('#admin-scrim:not([hidden])');
@@ -82,35 +82,39 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   slow = 0;
   const lenaRow = () => g.__tab('People').data.slice(1).find(r => r[1] === 'Lena Leader');
-  check('…then Lena is in People, Workshop leader, with a 6-digit Staff PIN', !!lenaRow() && lenaRow()[12] === 'Workshop leader' && /^\d{6}$/.test(String(lenaRow()[13])), lenaRow());
-  // Her PIN, typed, then New PIN.
-  check('…the People list shows her role', /Workshop leader/.test(await pg.locator('.item', { hasText: 'Lena Leader' }).textContent()), '');
-  await pg.locator('.item', { hasText: 'Lena Leader' }).locator('.edit').click();
-  await pg.waitForSelector('#p-staff-pin', { state: 'visible' }).catch(() => {});
-  const editing = await pg.locator('#p-staff-pin').isVisible();
-  if (editing) {
-    check('…her form says her PIN is set', /^Set\. Type one to change it$/.test(await pg.getAttribute('#p-staff-pin', 'placeholder')), await pg.getAttribute('#p-staff-pin', 'placeholder'));
-    await pg.fill('#p-staff-pin', '5791');
-    await pg.click('#p-save');
-    await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
-    await pg.waitForTimeout(200);
-    check('…a PIN you type: 5791, changed by Admin, 1 admin change', String(lenaRow()[13]) === '5791' && lenaRow()[15] === 'Admin' && lenaRow()[16] === 1, lenaRow());
-  } else check('…her form opens to change her PIN', false, await pg.innerText('body'));
-  // The workshop's form: Workshop staff, picked from People.
+  check('…then Lena is in People, with no PIN yet', !!lenaRow() && String(lenaRow()[11]) === '', lenaRow());
+  // The workshop's form: People at this event, each with a role.
   await pg.click('[data-mode="events"]');
   await pg.locator('.item', { hasText: 'Bale Gardening Workshop' }).first().locator('.edit').click();
-  await pg.waitForSelector('#e-staff-field:not([hidden])');
-  const opts = await pg.$$eval('#e-staff-add option', os => os.map(o => o.textContent));
-  check('its form: Workshop staff beside the co-hosts, offering Lena Leader · Workshop leader', opts.includes('Lena Leader · Workshop leader'), opts);
-  await pg.selectOption('#e-staff-add', { label: 'Lena Leader · Workshop leader' });
-  check('…picked: a chip with her name and role', /Lena Leader · Workshop leader/.test(await pg.textContent('#e-staff')), await pg.textContent('#e-staff'));
-  if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-staff.png') });
+  await pg.waitForSelector('#e-person-add');
+  const opts = await pg.$$eval('#e-person-add option', os => os.map(o => o.textContent));
+  const roles = await pg.$$eval('#e-person-role option', os => os.map(o => o.textContent));
+  check('its form: People at this event, from People, with the four roles; a workshop\'s first suggested as Workshop leader', opts.includes('Lena Leader') &&
+    roles.join('|') === 'Host|Co-host|Workshop leader|Workshop assistant' && (await pg.inputValue('#e-person-role')) === 'Workshop leader' && !(await pg.$('#e-host')), [opts, roles]);
+  await pg.selectOption('#e-person-add', { label: 'Lena Leader' });
+  await pg.click('#e-person-btn');
+  check('…Add: a chip with her name and role, and the next suggested as Workshop assistant', /Lena Leader · Workshop leader/.test(await pg.textContent('#e-people')) &&
+    (await pg.inputValue('#e-person-role')) === 'Workshop assistant', await pg.textContent('#e-people'));
+  if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, 'admin-people-at-event.png') });
   await pg.click('#e-save');
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   await pg.waitForTimeout(200);
-  check('…saved: the Events tab\'s Workshop staff has her, as "Lena Leader (P…)"', /^Lena Leader \(P\d+\)$/.test(g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]), g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]);
+  check('…saved: "Lena Leader (P…): Workshop leader" in its Workshop staff, and a 6-digit PIN made for her', /^Lena Leader \(P\d+\): Workshop leader$/.test(g.__tab('Events').data.slice(1).find(r => r[0] === id)[18]) &&
+    /^\d{6}$/.test(String(lenaRow()[11])), [g.__tab('Events').data.slice(1).find(r => r[0] === id)[18], lenaRow()]);
+  check('…and the list shows her with her role', /Workshop leader: Lena Leader/.test(await pg.locator('.item', { hasText: 'Bale Gardening Workshop' }).first().textContent()), '');
+  // Her PIN, typed.
+  await pg.click('[data-mode="people"]');
+  await pg.locator('#people-list .item', { hasText: 'Lena Leader' }).locator('.edit').click();
+  await pg.waitForSelector('#p-pin', { state: 'visible' });
+  check('…her form says her PIN is set', (await pg.getAttribute('#p-pin', 'placeholder')) === 'Set. Type one to change it', await pg.getAttribute('#p-pin', 'placeholder'));
+  await pg.fill('#p-pin', '5791');
+  await pg.click('#p-save');
+  await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
+  await pg.waitForTimeout(200);
+  check('…a PIN you type: 5791, changed by Admin, 1 admin change', String(lenaRow()[11]) === '5791' && lenaRow()[14] === 'Admin' && lenaRow()[15] === 1, lenaRow());
+  await pg.click('[data-mode="events"]');
   await saveEvent('Litter cleanup');
-  check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && await pg.locator('#e-staff-field').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
+  check('an event that isn\'t a workshop: no registration link or workshop staff, and its links stay on the public site', await pg.locator('#reg-row').isHidden() && (await pg.inputValue('#qr-url')).startsWith(SITE), await pg.inputValue('#qr-url'));
   check('no errors in the window', errs.length === 0, errs);
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   await b.close();

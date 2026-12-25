@@ -115,43 +115,46 @@ check('check-in: Ron by tapping needs a ZIP at the workshop', /5-digit ZIP/.test
 check('check-in: Ron with a ZIP is registered at the table', pin(codeOf('E001'), { ref: 'V:V003', contact: '3345550101', zip: '36105' }).success &&
   rows('Registrations').some(r => r[4] === 'Ron' && r[9] === 'At the table' && r[2] === 'E001'), rows('Registrations').map(r => r[4] + ' ' + r[2] + ' ' + r[9]));
 
-// A workshop's own staff (Dec 24, Jeremy), and the roll (|C1467). Round 4 (|Q1202 (a), |Q1203 (a)): they're people in People with a
-// workshop role and one Staff PIN each, picked on a workshop beside its host and co-hosts.
+// The people at an event (Dec 24, Jeremy), and the roll (|C1467). Round 4, merged (Dec 25): Host, Co-host, Workshop leader and
+// Workshop assistant are four choices of one thing, a person's role at an event; each person has one PIN, with an Admin tick.
 const errOf = f => { try { f(); return ''; } catch (e) { return e.message; } };
 const personRow = id => rows('People').find(r => r[0] === id);
-const pinOf = id => String(personRow(id)[13]);
+const pinOf = id => String(personRow(id)[11]);
 const savePerson = (id, extra) => { const p = g.adminLoad().people.find(x => x.id === id);
-  return g.adminSavePerson(Object.assign({ id: p.id, name: p.name, title: p.title, bio: p.bio, email: p.email, phone: p.phone, isPublic: p.isPublic, active: p.active, workshopRole: p.workshopRole }, extra)); };
+  return g.adminSavePerson(Object.assign({ id: p.id, name: p.name, title: p.title, bio: p.bio, email: p.email, phone: p.phone, isPublic: p.isPublic, active: p.active, isAdmin: p.isAdmin }, extra)); };
 const saveEv = (id, extra) => { const e = g.adminLoad().events.find(x => x.id === id);
-  return g.adminSaveEvent(Object.assign({ id: e.id, name: e.name, date: e.date, start: e.start, end: e.end, location: e.location, description: e.description, hostId: e.hostId,
-    cohostIds: e.cohostIds, waiverIds: e.waiverIds, hostsOnConfirmation: e.hostsOnConfirmation, hostsInBanner: e.hostsInBanner, qrOnIpad: e.qrOnIpad, staffCode: e.staffCode,
-    workshopStaffIds: e.workshopStaffIds }, extra)); };
-let adm = g.adminSavePerson({ name: 'Lena Leader', email: 'Lena.Leader@example.org', workshopRole: 'Workshop leader', active: true });
+  return g.adminSaveEvent(Object.assign({ id: e.id, name: e.name, date: e.date, start: e.start, end: e.end, location: e.location, description: e.description,
+    people: e.people, waiverIds: e.waiverIds, hostsOnConfirmation: e.hostsOnConfirmation, hostsInBanner: e.hostsInBanner, qrOnIpad: e.qrOnIpad, staffCode: e.staffCode }, extra)); };
+let adm = g.adminSavePerson({ name: 'Lena Leader', email: 'Lena.Leader@example.org', active: true });
 const lena = adm.people.find(x => x.name === 'Lena Leader');
-check('round 4: Lena in People as Workshop leader, with a 6-digit Staff PIN made for her, none sent to the browser', !!lena && lena.workshopRole === 'Workshop leader' && lena.hasStaffPin &&
-  /^\d{6}$/.test(pinOf(lena.id)) && personRow(lena.id)[12] === 'Workshop leader' && !JSON.stringify(adm.people).includes(pinOf(lena.id)), personRow(lena.id));
-lena.pin = pinOf(lena.id);
-adm = g.adminSavePerson({ name: 'Andy Assistant', email: 'andy@example.org', workshopRole: 'Workshop assistant', active: true });
+adm = g.adminSavePerson({ name: 'Andy Assistant', email: 'andy@example.org', active: true });
 const andy = adm.people.find(x => x.name === 'Andy Assistant');
-andy.pin = pinOf(andy.id);
-check('…and Andy as Workshop assistant, with a PIN of his own', andy.workshopRole === 'Workshop assistant' && andy.pin !== lena.pin, personRow(andy.id));
-check('…a workshop role needs an email, for the invitation', /their email/.test(errOf(() => g.adminSavePerson({ name: 'Kay', email: '', workshopRole: 'Workshop leader' }))), '');
-check('…and a role from the list', /Workshop leader or Workshop assistant/.test(errOf(() => g.adminSavePerson({ name: 'Kay', email: 'kay@example.org', workshopRole: 'Boss' }))), '');
-adm = saveEv('E001', { workshopStaffIds: [lena.id, andy.id] });
-check('round 4: picked on the workshop beside its host: its Workshop staff cell, as "Name (P…)"', rows('Events').find(r => r[0] === 'E001')[18] === 'Lena Leader (' + lena.id + '); Andy Assistant (' + andy.id + ')' &&
-  adm.events.find(e => e.id === 'E001').workshopStaffIds.join() === lena.id + ',' + andy.id, rows('Events').find(r => r[0] === 'E001')[18]);
-check('workshop staff: not for a cleanup', /for workshops/.test(errOf(() => saveEv('E002', { workshopStaffIds: [lena.id] }))), '');
-const noRole = g.adminSavePerson({ name: 'Kay Host', email: 'kay@example.org', active: true }).people.find(p => p.name === 'Kay Host');
-check('…and only someone with a workshop role', /no workshop role/.test(errOf(() => saveEv('E001', { workshopStaffIds: [lena.id, noRole.id] }))), noRole && noRole.name);
+const sam = g.adminSavePerson({ name: 'Sam Host', email: 'sam.host@example.org', active: true }).people.find(x => x.name === 'Sam Host');
+check('merged: People has one PIN column and an Admin tick; no PIN until someone has a role, or one is typed', rows('People')[0] !== undefined && !lena.hasPin && !lena.isAdmin &&
+  JSON.stringify(g.__tab('People').data[0].slice(11, 16)) === JSON.stringify(['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin']), g.__tab('People').data[0]);
+adm = saveEv('E001', { people: [{ id: lena.id, role: 'Workshop leader' }, { id: andy.id, role: 'Workshop assistant' }] });
+const e1 = adm.events.find(e => e.id === 'E001');
+check('merged: on the workshop, one list: Lena, Workshop leader, and Andy, Workshop assistant, in its Workshop staff cell', JSON.stringify(e1.people) === JSON.stringify([{ id: lena.id, role: 'Workshop leader' }, { id: andy.id, role: 'Workshop assistant' }]) &&
+  rows('Events').find(r => r[0] === 'E001')[18] === 'Lena Leader (' + lena.id + '): Workshop leader; Andy Assistant (' + andy.id + '): Workshop assistant', [e1.people, rows('Events').find(r => r[0] === 'E001')[18]]);
+lena.pin = pinOf(lena.id); andy.pin = pinOf(andy.id);
+check('…given a role, each gets a 6-digit PIN of their own, never sent to the browser', /^\d{6}$/.test(lena.pin) && /^\d{6}$/.test(andy.pin) && lena.pin !== andy.pin &&
+  !JSON.stringify(adm).includes(lena.pin), [lena.pin, andy.pin]);
+adm = saveEv('E002', { people: [{ id: sam.id, role: 'Host' }, { id: lena.id, role: 'Co-host' }] });
+const e2 = adm.events.find(e => e.id === 'E002');
+check('merged: on the cleanup, Sam as Host and Lena as Co-host, in its Host and Co-hosts as before', e2.hostId === sam.id && e2.cohostIds.join() === lena.id &&
+  rows('Events').find(r => r[0] === 'E002')[11] === 'Sam Host (' + sam.id + ')' && /^\d{6}$/.test(pinOf(sam.id)), e2);
+check('…a role from the four', /Host, Co-host, Workshop leader or Workshop assistant/.test(errOf(() => saveEv('E002', { people: [{ id: sam.id, role: 'Boss' }] }))), '');
 check('…and an event\'s staff code can\'t take someone\'s PIN', /already in use/.test(errOf(() => saveEv('E002', { staffCode: lena.pin }))), '');
 const st = g.__post('staffSignIn', { code: codeOf('E001'), pin: lena.pin });
-check('Staff, with Lena\'s PIN: her name and role, and the roll, everyone ticked', st.success && st.data.role === 'staff' && st.data.name === 'Lena Leader' &&
+check('Staff, with Lena\'s PIN at the workshop: her name and role there, and the roll, everyone ticked', st.success && st.data.role === 'staff' && st.data.name === 'Lena Leader' &&
   st.data.title === 'Workshop leader' && st.data.headcount.workshop === true && st.data.headcount.people.length === 3 &&
   st.data.headcount.people.every(x => x.present && /^C\d+$/.test(x.id)) && st.data.headcount.absent === 0, st);
-check('…her PIN doesn\'t open a workshop she isn\'t on', !g.__post('staffSignIn', { code: codeOf('E003'), pin: lena.pin }).success, '');
+const stE2 = g.__post('staffSignIn', { code: codeOf('E002'), pin: lena.pin });
+check('merged: her same PIN at the cleanup, where she\'s Co-host: the head count, not a roll', stE2.success && stE2.data.title === 'Co-host' && stE2.data.headcount.workshop !== true, stE2);
+check('…her PIN doesn\'t open an event she isn\'t at', !g.__post('staffSignIn', { code: codeOf('E003'), pin: lena.pin }).success, '');
 Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
-saveEv('E003', { workshopStaffIds: [lena.id] });
-check('…on next week\'s too, her one PIN works there only once its check-in is open', /works while its check-in is open/.test(err(g.__post('staffSignIn', { code: codeOf('E003'), pin: lena.pin }))), '');
+saveEv('E003', { people: [{ id: lena.id, role: 'Workshop leader' }] });
+check('…at next week\'s too, it works there only once its check-in is open', /works while its check-in is open/.test(err(g.__post('staffSignIn', { code: codeOf('E003'), pin: lena.pin }))), '');
 const deb = rows('Check-ins').find(r => r[5] === 'Deb Walker');
 const out = g.__post('staffSetPresent', { code: codeOf('E001'), staffCode: lena.pin, checkinId: deb[0], present: false });
 const debNow = () => rows('Check-ins').find(r => r[0] === deb[0]);
@@ -162,22 +165,22 @@ check('Deb, marked not there, can\'t open the after survey (so no HABO Bale Gard
 g.__post('staffSetPresent', { code: codeOf('E001'), staffCode: lena.pin, checkinId: deb[0], present: true });
 check('ticked again: as she was, and her survey opens', debNow()[13] === '' && debNow()[11] === '' && g.__post('surveyLoad', { s: debLink }).success, debNow());
 check('the roll is for workshops: not a cleanup', /for workshops/.test(err(g.__post('staffSetPresent', { code: codeOf('E002'), staffCode: rows('Events').find(r => r[0] === 'E002')[14], checkinId: 'C003', present: false }))), '');
-// Round 3 (|Q1193 (a)), round 4 in People: an admin types a PIN or presses New PIN; staff change their own.
-adm = savePerson(andy.id, { staffPin: '2468' });
-check('PINs: the admin types 2468 for Andy in People: his Staff PIN, changed by Admin, 1 admin change (an invitation)', pinOf(andy.id) === '2468' && personRow(andy.id)[15] === 'Admin' &&
-  personRow(andy.id)[16] === 1, personRow(andy.id));
-check('…a PIN is 4 to 8 numbers', /4 to 8 numbers/.test(errOf(() => savePerson(andy.id, { staffPin: '12a' }))), '');
-check('…and not someone else\'s', /someone else's/.test(errOf(() => savePerson(andy.id, { staffPin: lena.pin }))), '');
-check('…saving his other details keeps his PIN', (savePerson(andy.id, { title: 'Helper' }), pinOf(andy.id) === '2468' && personRow(andy.id)[16] === 1), personRow(andy.id));
-savePerson(andy.id, { newStaffPin: true });
+// One PIN per person: typed, or New PIN, on their People form; Change my PIN on Staff.
+adm = savePerson(andy.id, { pin: '2468' });
+check('PINs: the admin types 2468 for Andy in People: his PIN, changed by Admin, 1 admin change (an invitation)', pinOf(andy.id) === '2468' && personRow(andy.id)[14] === 'Admin' &&
+  personRow(andy.id)[15] === 1, personRow(andy.id));
+check('…a PIN is 4 to 8 numbers', /4 to 8 numbers/.test(errOf(() => savePerson(andy.id, { pin: '12a' }))), '');
+check('…and not someone else\'s', /already in use/.test(errOf(() => savePerson(andy.id, { pin: lena.pin }))), '');
+check('…saving his other details keeps his PIN', (savePerson(andy.id, { title: 'Helper' }), pinOf(andy.id) === '2468' && personRow(andy.id)[15] === 1), personRow(andy.id));
+savePerson(andy.id, { newPin: true });
 const andyNew = pinOf(andy.id);
-check('New PIN: a new 6-digit one, 2 admin changes', /^\d{6}$/.test(andyNew) && andyNew !== '2468' && personRow(andy.id)[16] === 2, personRow(andy.id));
+check('New PIN: a new 6-digit one, 2 admin changes', /^\d{6}$/.test(andyNew) && andyNew !== '2468' && personRow(andy.id)[15] === 2, personRow(andy.id));
 check('his old PIN no longer opens Staff; the new one does', !g.__post('staffSignIn', { code: codeOf('E001'), pin: '2468' }).success &&
   g.__post('staffSignIn', { code: codeOf('E001'), pin: andyNew }).success, '');
 Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
 const ch = g.__post('staffChangePin', { code: codeOf('E001'), staffCode: andyNew, newPin: '13579' });
 check('Change my PIN: Andy picks 13579; changed by Themselves, admin changes still 2 (no invitation)', ch.success && pinOf(andy.id) === '13579' &&
-  personRow(andy.id)[15] === 'Themselves' && personRow(andy.id)[16] === 2, [ch, personRow(andy.id)]);
+  personRow(andy.id)[14] === 'Themselves' && personRow(andy.id)[15] === 2, [ch, personRow(andy.id)]);
 check('…and it opens Staff', g.__post('staffSignIn', { code: codeOf('E001'), pin: '13579' }).success, '');
 check('…only with his PIN as it is now', /Sign in again/.test(err(g.__post('staffChangePin', { code: codeOf('E001'), staffCode: andyNew, newPin: '11223' }))), '');
 check('…a PIN in use is refused, as a wrong try', /Pick a different PIN/.test(err(g.__post('staffChangePin', { code: codeOf('E001'), staffCode: '13579', newPin: lena.pin }))) &&
@@ -185,10 +188,39 @@ check('…a PIN in use is refused, as a wrong try', /Pick a different PIN/.test(
 check('…not for next week\'s workshop, whose check-in isn\'t open', /while check-in is open/.test(err(g.__post('staffChangePin', { code: codeOf('E003'), staffCode: lena.pin, newPin: '97531' }))), '');
 Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
 andy.pin = '13579';
-saveEv('E001', { workshopStaffIds: [lena.id] });
-check('Andy taken off the workshop\'s staff: his PIN no longer opens it', !g.__post('staffSignIn', { code: codeOf('E001'), pin: andy.pin }).success, '');
+// The Admin tick: the same PIN opens the admin tools too.
+savePerson(sam.id, { isAdmin: true, pin: '424242' });
+const samIn = g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' });
+check('merged: Sam, Admin ticked, with 424242: his PIN opens the admin tools', samIn.success && samIn.data.role === 'admin' && personRow(sam.id)[12] === 'Yes', samIn);
+check('…an admin\'s PIN is 6 to 8 digits', /6 to 8 digits/.test(errOf(() => savePerson(sam.id, { pin: '4242' }))), '');
+savePerson(sam.id, { isAdmin: false });
+check('…untick Admin: his PIN no longer opens the admin tools, only the events he\'s at', g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' }).data.role === 'staff' &&
+  personRow(sam.id)[12] === '', personRow(sam.id));
+saveEv('E001', { people: [{ id: lena.id, role: 'Workshop leader' }] });
+check('Andy taken off the workshop: his PIN no longer opens it', !g.__post('staffSignIn', { code: codeOf('E001'), pin: andy.pin }).success, '');
 delete g.__cache['lock:signin']; Object.keys(g.__cache).filter(k => /lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
-check('round 4: no Workshop Staff tab is made any more', !g.__book.getSheetByName('Workshop Staff'), '');
+check('no Workshop Staff tab is made any more', !g.__book.getSheetByName('Workshop Staff'), '');
+
+// Merged: the People tab as it was this morning (Admin PIN, then a Staff PIN beside it) becomes one PIN with an Admin tick, once.
+{
+  const g2 = load({ now: NOW });
+  g2.__post('health');
+  const t = g2.__tab('People');
+  t.data[0] = t.data[0].slice(0, 11).concat(['Admin PIN', 'Workshop role', 'Staff PIN', 'Staff PIN changed', 'Staff PIN changed by', 'Staff PIN changes by admin']);
+  const blank = () => Array(17).fill('');
+  const r1 = blank(); r1[0] = 'P001'; r1[1] = 'Jeremy Admin'; r1[11] = '778899';
+  const r2 = blank(); r2[0] = 'P002'; r2[1] = 'Lena Test'; r2[4] = 'lena@example.org'; r2[12] = 'Workshop leader'; r2[13] = '246802'; r2[14] = '2026-12-25 12:10'; r2[15] = 'Admin'; r2[16] = '1';
+  const r3 = blank(); r3[0] = 'P003'; r3[1] = 'Kay Volunteer';
+  t.data = [t.data[0], r1, r2, r3];
+  Object.keys(g2.__cache).forEach(k => delete g2.__cache[k]);
+  g2.__post('health');
+  const row = id => g2.__tab('People').data.find(r => r[0] === id);
+  check('merged: this morning\'s People tab becomes PIN and Admin: an Admin PIN stays the PIN with Admin Yes; a Staff PIN moves into PIN', JSON.stringify(g2.__tab('People').data[0].slice(11, 16)) === JSON.stringify(['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin']) &&
+    String(row('P001')[11]) === '778899' && row('P001')[12] === 'Yes' && String(row('P002')[11]) === '246802' && row('P002')[12] === '' && row('P002')[14] === 'Admin' &&
+    String(row('P002')[15]) === '1' && String(row('P003')[11]) === '', g2.__tab('People').data);
+  const a = g2.__post('staffSignIn', { code: '', pin: '778899' });
+  check('…and the admin\'s PIN still opens the admin tools', a.success && a.data.role === 'admin', a);
+}
 
 // The after survey.
 check('survey: a link that isn\'t one is refused', /doesn't work/.test(err(g.__post('surveyLoad', { s: 'nope' }))), '');

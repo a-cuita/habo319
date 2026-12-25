@@ -410,26 +410,25 @@ function workshopPageLink_(param, value) {
 }
 
 
-/* ── A workshop's own staff (Dec 24, Jeremy). Round 4 (|Q1202 (a), |Q1203 (a)): they're people in People, each a
-   Workshop leader or Workshop assistant with one Staff PIN of their own, picked on a workshop beside its host and co-hosts. ── */
+/* ── The people at an event (Dec 24, Jeremy; round 4, merged): its Host, Co-hosts, Workshop leaders and Workshop
+   assistants, each opening its Staff screen with their own PIN (People) while its check-in is open: the roll at a workshop,
+   the head count at other events. ── */
 
-var WORKSHOP_ROLES = ['Workshop leader', 'Workshop assistant'];
-
-// The staff member a PIN belongs to, if they're on this workshop's staff: { id, name, role, email, row }.
+// The person a PIN belongs to, if they have a role at this event: { id, name, role, email, row }.
 function workshopStaffFor_(ev, pin) {
   var p = clean_(pin, 20);
   if (!ev || !p) return null;
-  var ids = ev.workshopStaffIds || [];
-  var st = readStaffPins_().filter(function (s) { return s.pin === p && s.active && ids.indexOf(s.id) !== -1; })[0];
-  return st ? { id: st.id, name: st.name, role: st.role || 'Workshop staff', email: st.email, row: st.row } : null;
+  var roles = {};
+  (ev.people || []).forEach(function (x) { roles[x.id] = x.role; });
+  var st = readPins_().filter(function (s) { return s.pin === p && s.active && roles[s.id]; })[0];
+  return st ? { id: st.id, name: st.name, role: roles[st.id], email: st.email, row: st.row } : null;
 }
 
-// Every PIN and code in use: admins', events' staff codes, and staff PINs (but `exceptId`'s own).
+// Every PIN and code in use: everyone's PIN (but `exceptId`'s own) and events' staff codes.
 function takenPins_(exceptId) {
   var taken = {};
-  readAdminPins_().forEach(function (a) { taken[a.pin] = true; });
   readEvents_([], []).forEach(function (e) { if (e.staffCode) taken[e.staffCode] = true; });
-  readStaffPins_().forEach(function (s) { if (s.id !== exceptId) taken[s.pin] = true; });
+  readPins_().forEach(function (s) { if (s.id !== exceptId) taken[s.pin] = true; });
   return taken;
 }
 
@@ -464,8 +463,8 @@ function staffChangePin_(req) {
   if (!pin) noteWrongCode_(SIGNIN_SCOPE, 'Pick a different PIN.');
   withLock_(function () {
     var sheet = getDb_().getSheetByName(TABS.people.name);
-    sheet.getRange(st.row, PERSON_COL.staffPin).setNumberFormat('@').setValue(pin);
-    sheet.getRange(st.row, PERSON_COL.staffPinChanged, 1, 2).setValues([[new Date(), 'Themselves']]);
+    sheet.getRange(st.row, PERSON_COL.pin).setNumberFormat('@').setValue(pin);
+    sheet.getRange(st.row, PERSON_COL.pinChanged, 1, 2).setValues([[new Date(), 'Themselves']]);
   });
   logSignIn_('Workshop staff: PIN changed', st.name + ' (' + st.role + ')', ev, req.kiosk === true ? 'iPad' : 'Phone or computer');
   return { changed: true };

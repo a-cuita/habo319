@@ -69,7 +69,7 @@ function adminLoad() {
     publicUrl: getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL,
     workshopPages: getSetting_(SETTING_WORKSHOP_PAGES),
     headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER),
-    workshopRoles: WORKSHOP_ROLES
+    eventRoles: EVENT_ROLES
   };
 }
 
@@ -105,6 +105,8 @@ function adminSaveEvent(input) {
       .setValues([[ev.hostsOnConfirmation, ev.hostsInBanner, ev.qrOnIpad]]);
     sheet.getRange(row, EVENT_COL.workshopStaff).setValue(safeCell_(ev.workshopStaffText));
     sheet.getRange(row, EVENT_COL.updated).setValue(now);
+    // Round 4: everyone given a role here gets a PIN, if they have none yet.
+    ensurePins_(ev.pickedIds);
     return ev.id;
   });
   // A workshop gets its own card in Banner Cards, made once (Workshop.js).
@@ -151,11 +153,34 @@ function readEvents_(people, waivers) {
         // The iPad's QR code for phones; unticked, the iPad shows only the
         // sign-in form beside the event and its slideshow.
         qrOnIpad: !r[EVENT_COL.qrOnIpad - 1].trim() || isTrue_(r[EVENT_COL.qrOnIpad - 1]),
-        // Round 4 (|Q1202 (a)): its workshop staff, from People.
-        workshopStaffIds: resolveRefs_(r[EVENT_COL.workshopStaff - 1], people, 'P')
+        // Round 4, merged: its Workshop leaders and assistants, from People, each with their role here.
+        staff: staffRefs_(r[EVENT_COL.workshopStaff - 1], people)
       };
     })
+    .map(function (e) {
+      // Everyone with a role here, host first: { id, role }. Each opens its Staff screen with their own PIN.
+      var seen = {};
+      e.people = [{ id: e.hostId, role: 'Host' }].concat(e.cohostIds.map(function (id) { return { id: id, role: 'Co-host' }; }), e.staff)
+        .filter(function (x) { if (!x.id || seen[x.id]) return false; seen[x.id] = true; return true; });
+      e.staffIds = e.people.map(function (x) { return x.id; });
+      return e;
+    })
     .filter(function (e) { return e.name; });
+}
+
+// Round 4, merged (your words in chat, Dec 25): Host, Co-host, Workshop leader and Workshop assistant are four choices of one
+// thing, a person's role at an event.
+var EVENT_ROLES = ['Host', 'Co-host', 'Workshop leader', 'Workshop assistant'];
+
+// The Workshop staff cell, "Lena Sample (P003): Workshop leader; Andy Lee (P004): Workshop assistant", as [{ id, role }].
+function staffRefs_(cell, people) {
+  return String(cell || '').split(';').map(function (part) {
+    var m = /^(.*?)(?:\s*:\s*(Workshop leader|Workshop assistant))?\s*$/i.exec(part.trim());
+    var id = m && resolveRefs_(m[1], people, 'P')[0];
+    if (!id) return null;
+    var role = m[2] ? (/assistant/i.test(m[2]) ? 'Workshop assistant' : 'Workshop leader') : 'Workshop leader';
+    return { id: id, role: role };
+  }).filter(Boolean);
 }
 
 function validateEvent_(input, people, waivers) {
@@ -176,21 +201,27 @@ function validateEvent_(input, people, waivers) {
   if (!ev.name) throw new Error('Give the event a name.');
   if (!ev.staffCode) ev.staffCode = newStaffCode_();
   if (!/^\d{4,8}$/.test(ev.staffCode)) throw new Error('The staff code has to be 4 to 8 digits.');
-  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; }) || readStaffPins_().some(function (s) { return s.pin === ev.staffCode; })) {
+  if (readPins_().some(function (s) { return s.pin === ev.staffCode; })) {
     throw new Error('That staff code is already in use. Pick a different one.');
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) throw new Error('Pick a date.');
   if (!/^\d{2}:\d{2}$/.test(ev.start) || !/^\d{2}:\d{2}$/.test(ev.end)) throw new Error('Set a start and end time.');
   if (ev.end <= ev.start) throw new Error('The end time has to be after the start time.');
 
-  // One person on an event is its host, even if they were added as a co-host.
+  // Round 4, merged: everyone at the event with their role, as one list ({ id, role }); earlier callers send hostId and cohostIds.
   var byId = {};
   people.forEach(function (p) { byId[p.id] = p; });
-  var hostId = clean_(input.hostId, 20);
-  var cohostIds = (Array.isArray(input.cohostIds) ? input.cohostIds : [])
-    .map(function (id) { return clean_(id, 20); })
-    .filter(function (id, i, all) { return id && id !== hostId && all.indexOf(id) === i; });
-  if (!hostId && cohostIds.length) hostId = cohostIds.shift();
+  var picks = Array.isArray(input.people) ? input.people.map(function (x) { return { id: clean_(x && x.id, 20), role: clean_(x && x.role, 40) }; })
+    : [{ id: clean_(input.hostId, 20), role: 'Host' }].concat((Array.isArray(input.cohostIds) ? input.cohostIds : []).map(function (id) { return { id: clean_(id, 20), role: 'Co-host' }; }));
+  var seenPick = {};
+  picks = picks.filter(function (x) { if (!x.id || seenPick[x.id]) return false; seenPick[x.id] = true; return true; });
+  picks.forEach(function (x) { if (EVENT_ROLES.indexOf(x.role) === -1) throw new Error('Pick a role for each person: Host, Co-host, Workshop leader or Workshop assistant.'); });
+  // One person on an event is its host, even if they were added as a co-host; a second Host is a co-host.
+  var hosts = picks.filter(function (x) { return x.role === 'Host' || x.role === 'Co-host'; });
+  var hostId = (hosts.filter(function (x) { return x.role === 'Host'; })[0] || hosts[0] || {}).id || '';
+  var cohostIds = hosts.map(function (x) { return x.id; }).filter(function (id) { return id !== hostId; });
+  var staffPicks = picks.filter(function (x) { return x.role === 'Workshop leader' || x.role === 'Workshop assistant'; });
+  staffPicks.forEach(function (x) { if (!byId[x.id]) throw new Error('One of the people at this event is no longer in the People tab.'); });
   [hostId].concat(cohostIds).forEach(function (id) {
     if (id && !byId[id]) throw new Error('One of the hosts is no longer in the People tab.');
   });
@@ -206,16 +237,8 @@ function validateEvent_(input, people, waivers) {
     if (!waiverById[id]) throw new Error('One of the waivers is no longer in the Waivers tab.');
   });
   ev.waiverText = waiverIds.map(function (id) { return ref_(waiverById[id]); }).join('; ');
-  // Round 4 (|Q1202 (a)): a workshop's staff, picked from People with a workshop role. Only a workshop has them.
-  var staffIds = (Array.isArray(input.workshopStaffIds) ? input.workshopStaffIds : [])
-    .map(function (id) { return clean_(id, 20); })
-    .filter(function (id, i, all) { return id && all.indexOf(id) === i; });
-  if (staffIds.length && !isWorkshop_(ev)) throw new Error('Workshop staff are for workshops: this event\'s name doesn\'t say Workshop.');
-  staffIds.forEach(function (id) {
-    if (!byId[id]) throw new Error('One of the workshop staff is no longer in the People tab.');
-    if (!byId[id].workshopRole) throw new Error(byId[id].name + ' has no workshop role yet: give them one in People first.');
-  });
-  ev.workshopStaffText = staffIds.map(function (id) { return ref_(byId[id]); }).join('; ');
+  ev.workshopStaffText = staffPicks.map(function (x) { return ref_(byId[x.id]) + ': ' + x.role; }).join('; ');
+  ev.pickedIds = [hostId].concat(cohostIds, staffPicks.map(function (x) { return x.id; })).filter(Boolean);
   return ev;
 }
 

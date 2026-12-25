@@ -201,12 +201,13 @@ function saveBannerImage_(cardName, base64) {
 function publicHosts_(ev, people) {
   var byId = {};
   people.forEach(function (p) { byId[p.id] = p; });
-  return [ev.hostId].concat(ev.cohostIds)
-    .filter(Boolean)
-    .map(function (id, i) {
-      var p = byId[id];
+  // Round 4: everyone at the event, each with their role (Host, Co-host, Workshop leader, Workshop assistant).
+  return (ev.people || [{ id: ev.hostId, role: 'Host' }].concat(ev.cohostIds.map(function (id) { return { id: id, role: 'Co-host' }; })))
+    .filter(function (x) { return x.id; })
+    .map(function (x) {
+      var p = byId[x.id];
       if (!p || !p.isPublic) return null;
-      return { role: i === 0 ? 'Host' : 'Co-host', name: p.name, title: p.title, bio: p.bio, photo: headshotData_(p.photoId) };
+      return { role: x.role, name: p.name, title: p.title, bio: p.bio, photo: headshotData_(p.photoId) };
     })
     .filter(Boolean);
 }

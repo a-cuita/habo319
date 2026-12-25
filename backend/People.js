@@ -8,8 +8,8 @@
 // People tab columns (1-based), matching TABS.people.header in Code.js.
 var PERSON_COL = {
   id: 1, name: 2, title: 3, bio: 4, email: 5, phone: 6, photo: 7,
-  isPublic: 8, active: 9, created: 10, updated: 11, adminPin: 12,
-  workshopRole: 13, staffPin: 14, staffPinChanged: 15, staffPinChangedBy: 16, staffPinAdminChanges: 17
+  isPublic: 8, active: 9, created: 10, updated: 11, pin: 12, admin: 13,
+  pinChanged: 14, pinChangedBy: 15, pinAdminChanges: 16
 };
 
 var SETTING_HEADSHOTS_FOLDER = 'Headshots folder';
@@ -26,27 +26,22 @@ var MAX_SOURCE_IMAGE_BYTES = 20 * 1024 * 1024;
 // clears it. PINs are never sent back to the browser.
 function adminSavePerson(input) {
   ensureSchema_();
+  input = input || {};
   var p = validatePerson_(input);
-  // Round 4 (|Q1203 (a)): a Workshop leader or assistant has one Staff PIN: typed here, or New PIN, or made the first
-  // time they're given a role. Each one typed or made here sends them an invitation (HABO Invoicing).
-  var staffTyped = clean_(input && input.staffPin, 20), staffNew = !!(input && input.newStaffPin);
-  if (staffTyped && !/^[0-9]{4,8}$/.test(staffTyped)) throw new Error('A staff PIN is 4 to 8 numbers.');
-  var pin = clean_(input && input.adminPin, 20);
-  var removePin = !!(input && input.removeAdminPin) && !pin;
-  if (pin && !/^\d{6,8}$/.test(pin)) throw new Error('An admin PIN has to be 6 to 8 digits.');
-  var photo = (input && input.photo) || { mode: 'keep' };
+  // Round 4, merged: one PIN per person, typed here or New PIN, and an Admin tick. (adminPin and removeAdminPin are the
+  // earlier names, still taken.) Each PIN typed or made here for someone who had one sends them an invitation.
+  var typed = clean_(input.pin != null && input.pin !== '' ? input.pin : input.adminPin, 20);
+  var makeNew = input.newPin === true;
+  var removePin = !!(input.removePin || input.removeAdminPin) && !typed && !makeNew;
+  var isAdmin = typeof input.isAdmin === 'boolean' ? input.isAdmin : input.adminPin ? true : null;   // null: as it was
+  if (typed && !/^\d{4,8}$/.test(typed)) throw new Error('A PIN is 4 to 8 numbers.');
+  var photo = input.photo || { mode: 'keep' };
   var photoUrl = null;
   if (photo.mode === 'upload') photoUrl = saveHeadshot_(p.name, photo.data);
   else if (photo.mode === 'link') photoUrl = imageFile_(photo.fileId).getUrl();
   else if (photo.mode === 'remove') photoUrl = '';
 
   var savedId = withLock_(function () {
-    if (pin) {
-      var others = readAdminPins_().filter(function (a) { return a.id !== p.id; });
-      if (others.some(function (a) { return a.pin === pin; }) || staffCodeInUse_(pin)) {
-        throw new Error('That PIN is already in use. Pick a different one.');
-      }
-    }
     var sheet = getDb_().getSheetByName(TABS.people.name);
     var last = lastRowWith_(sheet, PERSON_COL.id);
     var ids = columnValues_(sheet, PERSON_COL.id, last);
@@ -59,20 +54,27 @@ function adminSavePerson(input) {
     } else {
       p.id = nextId_('P', ids);
       row = last + 1;
+    }
+    var had = p.id ? readPins_().filter(function (x) { return x.id === p.id; })[0] : null;
+    var wasAdmin = row <= last && isTrue_(String(sheet.getRange(row, PERSON_COL.admin).getDisplayValue()));
+    var admin = isAdmin === null ? wasAdmin : isAdmin;
+    var pin = '';
+    if (typed || makeNew) {
+      if (admin && typed && typed.length < 6) throw new Error('An admin\'s PIN has to be 6 to 8 digits: it opens the admin tools.');
+      pin = typed ? typedPin_(typed, p.id) : newWorkshopPin_();
+      if (!pin) throw new Error('That PIN is already in use. Pick a different one.');
+    }
+    if (row > last) {
       sheet.getRange(row, PERSON_COL.id).setValue(p.id);
       sheet.getRange(row, PERSON_COL.created).setValue(now);
     }
-    if (pin && readStaffPins_().some(function (x) { return x.pin === pin; })) throw new Error('That PIN is already in use. Pick a different one.');
-    if (pin || removePin) sheet.getRange(row, PERSON_COL.adminPin).setNumberFormat('@').setValue(pin);
-    sheet.getRange(row, PERSON_COL.workshopRole).setValue(p.workshopRole);
-    var had = readStaffPins_().filter(function (x) { return x.id === p.id; })[0];
-    if (p.workshopRole && (staffTyped || staffNew || !had)) {
-      var staffPin = staffTyped ? typedPin_(staffTyped, p.id) : newWorkshopPin_();
-      if (!staffPin || staffPin === pin) throw new Error('That staff PIN is someone else\'s: an admin\'s, a staff code, or another staff member\'s. Pick another.');
-      sheet.getRange(row, PERSON_COL.staffPin).setNumberFormat('@').setValue(staffPin);
-      var changes = had ? had.adminChanges + 1 : 0;
-      sheet.getRange(row, PERSON_COL.staffPinChanged, 1, 3).setValues([[now, had ? 'Admin' : '', changes]]);
+    if (pin) {
+      sheet.getRange(row, PERSON_COL.pin).setNumberFormat('@').setValue(pin);
+      sheet.getRange(row, PERSON_COL.pinChanged, 1, 3).setValues([[now, had ? 'Admin' : '', had ? had.adminChanges + 1 : 0]]);
+    } else if (removePin) {
+      sheet.getRange(row, PERSON_COL.pin).setNumberFormat('@').setValue('');
     }
+    sheet.getRange(row, PERSON_COL.admin).setValue(admin ? 'Yes' : '');
     sheet.getRange(row, PERSON_COL.name, 1, 5).setValues([[
       safeCell_(p.name), safeCell_(p.title), safeCell_(p.bio), safeCell_(p.email), safeCell_(p.phone)
     ]]);
@@ -85,6 +87,45 @@ function adminSavePerson(input) {
   var result = adminLoad();
   result.savedId = savedId;
   return result;
+}
+
+// Round 4: everyone given a role at an event gets a PIN, if they have none yet (their first invitation carries it).
+function ensurePins_(ids) {
+  var have = {};
+  readPins_().forEach(function (x) { have[x.id] = true; });
+  var sheet = getDb_().getSheetByName(TABS.people.name);
+  var last = lastRowWith_(sheet, PERSON_COL.id);
+  var all = columnValues_(sheet, PERSON_COL.id, last);
+  (ids || []).forEach(function (id) {
+    var i = all.indexOf(id);
+    if (!id || have[id] || i < 0) return;
+    sheet.getRange(i + 2, PERSON_COL.pin).setNumberFormat('@').setValue(newWorkshopPin_());
+    sheet.getRange(i + 2, PERSON_COL.pinChanged, 1, 3).setValues([[new Date(), '', 0]]);
+    have[id] = true;
+  });
+}
+
+// Round 4: the People tab as it was (an Admin PIN column, and for a few hours on Dec 25 a Staff PIN beside it) becomes one PIN
+// with an Admin tick: an Admin PIN stays the PIN, with Admin Yes; otherwise a Staff PIN becomes the PIN. Done once.
+function migratePeoplePins_(ss) {
+  var sh = ss.getSheetByName(TABS.people.name);
+  if (!sh || sh.getLastColumn() < 12) return;
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  if (head[11] !== 'Admin PIN') return;
+  var staffCol = head.indexOf('Staff PIN') + 1;
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var width = Math.max(12, staffCol ? staffCol + 3 : 12);
+    var vals = sh.getRange(2, 1, last - 1, width).getDisplayValues();
+    var out = vals.map(function (r) {
+      var adminPin = String(r[11] || '').trim(), staffPin = staffCol ? String(r[staffCol - 1] || '').trim() : '';
+      var moved = staffCol && !adminPin && staffPin;
+      return [adminPin || staffPin, adminPin ? 'Yes' : '', moved ? r[staffCol] : '', moved ? r[staffCol + 1] : '', moved ? (r[staffCol + 2] || 0) : '', ''];
+    });
+    sh.getRange(2, 12, last - 1, 1).setNumberFormat('@');
+    sh.getRange(2, 12, last - 1, 6).setValues(out);
+  }
+  sh.getRange(1, 12, 1, 6).setValues([['PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', '']]).setFontWeight('bold');
 }
 
 // Images in the Headshots folder, newest first, with small thumbnails.
@@ -128,7 +169,7 @@ function readPeople_() {
   var sheet = getDb_().getSheetByName(TABS.people.name);
   var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
   if (count < 1) return [];
-  var shown = sheet.getRange(2, 1, count, PERSON_COL.staffPinAdminChanges).getDisplayValues();
+  var shown = sheet.getRange(2, 1, count, PERSON_COL.pinAdminChanges).getDisplayValues();
   backfillIds_(sheet, shown, PERSON_COL.id, PERSON_COL.name, 'P');
   return shown
     .map(function (r) {
@@ -143,46 +184,36 @@ function readPeople_() {
         photoId: driveId_(r[PERSON_COL.photo - 1]),
         isPublic: isTrue_(r[PERSON_COL.isPublic - 1]),
         active: !activeCell || isTrue_(activeCell),
-        hasAdminPin: !!r[PERSON_COL.adminPin - 1].trim(),
-        workshopRole: (r[PERSON_COL.workshopRole - 1] || '').trim(),
-        hasStaffPin: !!(r[PERSON_COL.staffPin - 1] || '').trim(),
-        staffPinBy: (r[PERSON_COL.staffPinChangedBy - 1] || '').trim()
+        hasPin: !!(r[PERSON_COL.pin - 1] || '').trim(),
+        isAdmin: isTrue_(r[PERSON_COL.admin - 1]),
+        hasAdminPin: isTrue_(r[PERSON_COL.admin - 1]) && !!(r[PERSON_COL.pin - 1] || '').trim(),
+        pinBy: (r[PERSON_COL.pinChangedBy - 1] || '').trim()
       };
     })
     .filter(function (p) { return p.name; });
 }
 
-// Every person with an admin PIN: { id, name, pin, active }. Only for
-// checking PINs on the server; never sent to a browser.
+// Every admin with a PIN: { id, name, pin, active }. Only for checking PINs on the server; never sent to a browser.
 function readAdminPins_() {
-  var sheet = getDb_().getSheetByName(TABS.people.name);
-  var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
-  if (count < 1) return [];
-  return sheet.getRange(2, 1, count, PERSON_COL.adminPin).getDisplayValues()
-    .map(function (r) {
-      var activeCell = r[PERSON_COL.active - 1].trim();
-      return { id: r[PERSON_COL.id - 1].trim(), name: r[PERSON_COL.name - 1].trim(),
-        pin: r[PERSON_COL.adminPin - 1].trim(), active: !activeCell || isTrue_(activeCell) };
-    })
-    .filter(function (a) { return a.id && a.pin; });
+  return readPins_().filter(function (x) { return x.admin; });
 }
 
 function staffCodeInUse_(code) {
-  return readEvents_([], []).some(function (e) { return e.staffCode === code; }) || readStaffPins_().some(function (s) { return s.pin === code; });
+  return readEvents_([], []).some(function (e) { return e.staffCode === code; }) || readPins_().some(function (s) { return s.pin === code; });
 }
 
-// Round 4 (|Q1203 (a)): everyone with a Staff PIN: { row, id, name, email, role, pin, active, adminChanges }. Only for the
-// server; never sent to a browser.
-function readStaffPins_() {
+// Round 4, merged: everyone with a PIN: { row, id, name, email, pin, admin, active, adminChanges }. Only for the server;
+// never sent to a browser.
+function readPins_() {
   var sheet = getDb_().getSheetByName(TABS.people.name);
   var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
   if (count < 1) return [];
-  return sheet.getRange(2, 1, count, PERSON_COL.staffPinAdminChanges).getDisplayValues()
+  return sheet.getRange(2, 1, count, PERSON_COL.pinAdminChanges).getDisplayValues()
     .map(function (r, i) {
       var activeCell = r[PERSON_COL.active - 1].trim();
       return { row: i + 2, id: r[PERSON_COL.id - 1].trim(), name: r[PERSON_COL.name - 1].trim(), email: r[PERSON_COL.email - 1].trim(),
-        role: (r[PERSON_COL.workshopRole - 1] || '').trim(), pin: (r[PERSON_COL.staffPin - 1] || '').trim(),
-        active: !activeCell || isTrue_(activeCell), adminChanges: Number(r[PERSON_COL.staffPinAdminChanges - 1]) || 0 };
+        pin: (r[PERSON_COL.pin - 1] || '').trim(), admin: isTrue_(r[PERSON_COL.admin - 1]),
+        active: !activeCell || isTrue_(activeCell), adminChanges: Number(r[PERSON_COL.pinAdminChanges - 1]) || 0 };
     })
     .filter(function (s) { return s.id && s.pin; });
 }
@@ -197,13 +228,10 @@ function validatePerson_(input) {
     email: clean_(input.email, 200),
     phone: clean_(input.phone, 40),
     isPublic: input.isPublic === true,
-    active: input.active !== false,
-    workshopRole: clean_(input.workshopRole, 40)
+    active: input.active !== false
   };
   if (!p.name) throw new Error('Enter a name.');
   if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) throw new Error('That email address looks incomplete.');
-  if (p.workshopRole && WORKSHOP_ROLES.indexOf(p.workshopRole) === -1) throw new Error('Pick Workshop leader or Workshop assistant, or none.');
-  if (p.workshopRole && !p.email) throw new Error('Give their email: as workshop staff, their invitation, with their PIN, goes there.');
   return p;
 }
 

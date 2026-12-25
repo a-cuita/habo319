@@ -190,10 +190,11 @@ async function waits(pg, press, words, name) {
   // ── The workshop's Staff screen, with a Workshop leader's own PIN, and its roll (Dec 24, |C1467) ──
   {
     // Round 4 (|Q1202 (a), |Q1203 (a)): Lena in People with a workshop role and her Staff PIN, picked on the workshop.
-    const lena = g.adminSavePerson({ name: 'Lena Leader', email: 'lena.leader@example.org', workshopRole: 'Workshop leader', active: true }).people.find(x => x.name === 'Lena Leader');
-    lena.pin = String(tab('People').find(r => r[0] === lena.id)[13]);
+    // Merged (Dec 25): Lena in People, given the role Workshop leader at the workshop; her one PIN is made then.
+    const lena = g.adminSavePerson({ name: 'Lena Leader', email: 'lena.leader@example.org', active: true }).people.find(x => x.name === 'Lena Leader');
     { const e = g.adminLoad().events.find(x => x.id === 'E001');
-      g.adminSaveEvent(Object.assign({}, e, { workshopStaffIds: [lena.id] })); }
+      g.adminSaveEvent(Object.assign({}, e, { people: [{ id: lena.id, role: 'Workshop leader' }] })); }
+    lena.pin = String(tab('People').find(r => r[0] === lena.id)[11]);
     const { pg, errs, ctx } = await open(b, '?e=' + codeOf('E001'));
     await pg.waitForSelector('#ci-staff');
     await pg.click('#ci-staff');
@@ -238,8 +239,8 @@ async function waits(pg, press, words, name) {
     if (SHOTS) await pg.locator('#st-pin-form').screenshot({ path: path.join(SHOTS, 'staff-pin-pad.png') });
     await waits(pg, () => pg.click('#st-pin-next'), 'Changing your PIN…', 'Change my PIN');
     await pg.waitForSelector('#st-pin-done:not([hidden])');
-    check('…saved: "Your PIN is changed", and it\'s her Staff PIN in People, changed by Themselves', String(tab('People').find(r => r[0] === lena.id)[13]) === '8642' &&
-      tab('People').find(r => r[0] === lena.id)[15] === 'Themselves' && await pg.locator('#st-pin-done').isVisible(), tab('People').find(r => r[0] === lena.id));
+    check('…saved: "Your PIN is changed", and it\'s her PIN in People, changed by Themselves', String(tab('People').find(r => r[0] === lena.id)[11]) === '8642' &&
+      tab('People').find(r => r[0] === lena.id)[14] === 'Themselves' && await pg.locator('#st-pin-done').isVisible(), tab('People').find(r => r[0] === lena.id));
     await shot(pg, 'staff-pin');
     check('Staff: fits a phone, no page errors', await wide(pg) <= 390 && errs.length === 0, errs);
     await ctx.close();

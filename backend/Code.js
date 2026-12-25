@@ -35,7 +35,7 @@ var TABS = {
       '={"Hours"; ARRAYFORMULA(IF((D2:D="")+(E2:E=""), "", ROUND((E2:E-D2:D)*24, 2)))}',
       'Location', 'Check-in code', 'Created', 'Updated', 'Description', 'Host', 'Co-hosts', 'Waivers',
       'Staff code', 'Hosts on confirmation', 'Hosts in banner', 'QR code on iPad',
-      // Round 4 (|Q1202 (a)): a workshop's staff, from People, as "Name (P003)", like its co-hosts.
+      // Round 4: its Workshop leaders and assistants, from People, as "Name (P003): Workshop leader". Its Host and Co-hosts keep their columns.
       'Workshop staff'],
     widths: [80, 260, 150, 90, 90, 60, 240, 110, 150, 150, 400, 200, 300, 300, 90, 110, 110, 110, 300],
     formats: { 3: 'ddd, mmm d, yyyy', 4: 'h:mm am/pm', 5: 'h:mm am/pm', 6: '0.00', 8: '@',
@@ -47,13 +47,13 @@ var TABS = {
     name: 'People',
     // Admin PIN: lets that person sign in under "Staff" on the public pages
     // and use the admin tools there. Only active people's PINs work.
-    // Round 4 (|Q1202 (a), |Q1203 (a)): workshop staff are people too, picked on a workshop beside its host and co-hosts.
-    // Each has one Staff PIN of their own, opening the Staff screen of the workshops they're on while check-in is open.
-    // Staff PIN changes by admin counts the PINs an admin set: HABO Invoicing sends an invitation for each.
+    // Round 4, merged (your words in chat, Dec 25): one PIN per person. Admin Yes: it opens the admin tools too. Anyone with a role
+    // at an event (Host, Co-host, Workshop leader, Workshop assistant) opens that event's Staff screen with it while check-in is
+    // open. PIN changes by admin counts the PINs an admin set: HABO Invoicing sends an invitation for each.
     header: ['Person ID', 'Name', 'Title', 'Bio', 'Email', 'Phone', 'Photo', 'Show publicly', 'Active',
-      'Created', 'Updated', 'Admin PIN', 'Workshop role', 'Staff PIN', 'Staff PIN changed', 'Staff PIN changed by', 'Staff PIN changes by admin'],
-    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90, 150, 90, 150, 130, 150],
-    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: '@', 15: 'yyyy-mm-dd h:mm' }
+      'Created', 'Updated', 'PIN', 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin'],
+    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90, 70, 150, 130, 150],
+    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: 'yyyy-mm-dd h:mm' }
   },
   // Events list the waivers they use as "Title (W001)". Columns are listed in
   // WAIVER_COL (Checkin.js).
@@ -367,7 +367,10 @@ function ensureSchema_(force) {
     return ss.getSheetByName(TABS[k].name).getLastColumn() < TABS[k].header.length;
   });
   var tzWrong = ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone();
-  if (!tabsMissing && !colsMissing && !tzWrong && !missingSettings_(ss).length) {
+  // Round 4, merged: a People tab still with its Admin PIN column is carried over to one PIN and an Admin tick.
+  var peopleSheet = !tabsMissing && ss.getSheetByName(TABS.people.name);
+  var pinsOld = !!peopleSheet && peopleSheet.getLastColumn() >= 12 && String(peopleSheet.getRange(1, 12).getDisplayValue()).trim() === 'Admin PIN';
+  if (!tabsMissing && !colsMissing && !tzWrong && !pinsOld && !missingSettings_(ss).length) {
     cache.put(cacheKey, '1', 600);
     return;
   }
@@ -401,6 +404,7 @@ function ensureSchema_(force) {
     ensureLaterSurveys_(ss);
     ensureTab_(ss, TABS.surveyLinks);
     ensureTab_(ss, TABS.surveyAnswers);
+    migratePeoplePins_(ss);   // round 4: Admin PIN and Staff PIN become one PIN, with an Admin tick
     Object.keys(TABS).forEach(function (k) { ensureColumns_(ss, TABS[k]); });
     var missing = missingSettings_(ss);
     if (missing.length) {
