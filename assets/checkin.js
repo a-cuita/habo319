@@ -825,7 +825,7 @@ window.CheckIn = { start: function (given) {
         list + '</section>' +
       // Round 3 (|Q1193 (a)): a workshop staff member can change their own PIN here.
       (staff && !staff.token && staff.who ?
-        '<section class="card"><h3>Your PIN</h3><p class="muted small">Pick one you\'ll remember: 4 to 8 numbers. It works for ' + esc(data.eventName) + ' only.</p>' +
+        '<section class="card"><h3>Your PIN</h3><p class="muted small">Pick one you\'ll remember: 4 to 8 numbers. It\'s the same for every event you\'re at.</p>' +
         '<button class="btn btn-secondary" type="button" id="st-pin-open">Change my PIN</button>' +
         // Round 4 (|C1610): its own number pad, so no keyboard and no saved-password box opens.
         '<div id="st-pin-form" hidden>' +

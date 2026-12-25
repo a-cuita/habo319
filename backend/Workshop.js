@@ -466,6 +466,6 @@ function staffChangePin_(req) {
     sheet.getRange(st.row, PERSON_COL.pin).setNumberFormat('@').setValue(pin);
     sheet.getRange(st.row, PERSON_COL.pinChanged, 1, 2).setValues([[new Date(), 'Themselves']]);
   });
-  logSignIn_('Workshop staff: PIN changed', st.name + ' (' + st.role + ')', ev, req.kiosk === true ? 'iPad' : 'Phone or computer');
+  logSignIn_('Their own PIN: changed', st.name + ' (' + st.role + ')', ev, req.kiosk === true ? 'iPad' : 'Phone or computer');
   return { changed: true };
 }

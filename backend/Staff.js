@@ -46,7 +46,7 @@ function staffSignIn_(req) {
   var ws = workshopStaffFor_(ev, pin);
   if (ws && !open) throw new Error('Your PIN for ' + ev.name + ' works while its check-in is open, from an hour before it starts.');
   if (ws) {
-    logSignIn_('Workshop staff', ws.name + ' (' + ws.role + ')', ev, where);
+    logSignIn_('Their own PIN', ws.name + ' (' + ws.role + ')', ev, where);
     return { role: 'staff', name: ws.name, title: ws.role, headcount: headcount_(ev) };
   }
   logSignIn_('Wrong code', '', ev, where);
