@@ -371,7 +371,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#v-log [data-back]');
   await pg.waitForSelector('#v-garden:not([hidden])');
   await pg.waitForFunction(() => document.querySelectorAll('#garden-chart .bg-band').length >= 2, null, { timeout: 10000 }).catch(() => {});
-  check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.length >= 1 && weatherAsked[0].includes('2026-12-15..2026-12-19') && weatherAsked[0].includes('32.3668'), weatherAsked);
+  check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.some(w => w.includes('2026-12-15..2026-12-19') && w.includes('32.3668')), weatherAsked);
   check('and kept in the Weather tab', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
   check('today shows Castings logged today, without Done buttons', (await pg.textContent('#today-list li >> nth=0')).includes('✓ Logged') && await pg.locator('#today-list button').count() === 0, await pg.textContent('#today-list li >> nth=0'));
   const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { out: c.querySelectorAll('.bg-band.is-out').length, gh: c.querySelectorAll('.bg-band.is-gh').length, layers: c.querySelectorAll('.bg-slope, .bg-chart3d').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
@@ -380,7 +380,25 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('a muted, dashed line across days with no reading (2)', graph.gap >= 1 && await pg.locator('#garden-chart .bg-gap >> nth=0').getAttribute('stroke-opacity') === '0.45', graph);
   check('a mark on the day Castings was fed (½ cup)', graph.fed === 1 && graph.key.includes('Fed'), graph);
   check('the garden fits the phone', await wide(pg) <= 390, await wide(pg));
+  // |S12-U10: the forecast, today and the 7 days after, pinstriped in the outside band's color, never kept.
+  await pg.waitForSelector('#garden-chart .bg-band.is-fc', { timeout: 10000 }).catch(() => {});
+  check('the forecast was asked of Open-Meteo for today and the 7 days after, at Montgomery', weatherAsked.some(w => w.startsWith('api.open-meteo.com 2026-12-20..2026-12-27 32.3668')), weatherAsked);
+  const fcg = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'), pat = c.querySelector('pattern'), poly = c.querySelector('.bg-band.is-fc'), line = pat && pat.querySelector('line');
+    const ticks = [...c.querySelectorAll('text.bg-axis')].map(t => t.textContent);
+    return { poly: !!poly, fill: poly && poly.getAttribute('fill'), id: pat && pat.id, rect: pat && pat.querySelector('rect').getAttribute('fill'), dash: line && line.getAttribute('stroke-dasharray'),
+      stroke: line && line.getAttribute('stroke'), hits: [...c.querySelectorAll('.bg-fc-hit')].map(h => h.getAttribute('data-day')), last: ticks[ticks.length - 1], key: c.querySelector('.bg-key').textContent }; });
+  check('…drawn as the outside band\'s color with dashed pinstripes in a darker shade of it', fcg.poly && fcg.fill === 'url(#' + fcg.id + ')' && fcg.rect === '#8b97ad' && fcg.dash === '3 1' && fcg.stroke === '#5b6680', fcg);
+  check('…for 8 days, today through Dec 27, and the graph runs to Dec 27', fcg.hits.length === 8 && fcg.hits[0] === '2026-12-20' && fcg.hits[7] === '2026-12-27' && fcg.last === 'Dec 27', fcg);
+  check('…with "Forecast, low to high" in the key', fcg.key.includes('Forecast, low to high'), fcg.key);
+  check('the forecast isn\'t kept: the Weather tab still has its 5 days', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
+  await pg.click('#garden-chart .bg-fc-hit[data-day="2026-12-22"]', { force: true });
+  const tip = await pg.evaluate(() => { const t = document.querySelector('#garden-chart .bg-fc-tip'); return { shown: !t.hidden, text: t.textContent }; });
+  check('a tap on a forecast day says its low and high', tip.shown && /^Forecast, Tue, Dec 22: low \d+°F, high \d+°F$/.test(tip.text), tip);
+  await pg.click('#garden-chart h2, #v-garden h2', { force: true }).catch(() => {});
+  await pg.mouse.click(5, 5);
+  check('…and a tap elsewhere puts it away', await pg.evaluate(() => document.querySelector('#garden-chart .bg-fc-tip').hidden), '');
   await shot(pg, '3-garden');
+  if (SHOTS) { const el = await pg.$('#garden-chart'); if (el) await el.screenshot({ path: path.join(SHOTS, '7-forecast.png') }); }
 
   // Castings' page: plan and record, shown once when they match (6 (a)).
   await pg.click('#diagram .bg-cell >> nth=0');

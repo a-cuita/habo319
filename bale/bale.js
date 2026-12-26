@@ -333,6 +333,7 @@
      back, the greenhouse's over it, and a line for each bale in front. Days with no reading are crossed
      by a muted, dashed line; a mark along the bottom, in the bale's color, shows a day it was fed. ── */
 
+  var chartSeq = 0;
   function chart2d(o) {
     var dayMs = function (d) { return Date.parse(d + 'T12:00:00Z'); };
     var W = 340, H = 210, L = 34, R = 10, T = 10, B = 28;
@@ -343,13 +344,18 @@
     if (o.outside && o.outside.length) bands.push({ rows: o.outside, name: 'Outside (' + o.place + ')', color: '#8b97ad', cls: 'bg-band is-out' });
     if (o.greenhouse && o.greenhouse.length) bands.push({ rows: o.greenhouse, name: 'Greenhouse', color: '#4d9a63', cls: 'bg-band is-gh' });
     bands.forEach(function (bd) { bd.rows.forEach(function (r) { ts.push(dayMs(r.day)); vs.push(r.lo, r.hi); }); });
+    var fc = (o.forecast || []).slice().sort(function (a, c) { return a.day < c.day ? -1 : 1; }), fid = 'bg-fc-' + (++chartSeq);
+    fc.forEach(function (r) { ts.push(dayMs(r.day)); vs.push(r.lo, r.hi); });
     var t0 = Math.min.apply(null, ts), t1 = Math.max.apply(null, ts);
     if (t1 - t0 < 86400000) { t0 -= 43200000; t1 += 43200000; }
     var v0 = Math.min.apply(null, vs), v1 = Math.max.apply(null, vs), step = v1 - v0 > 60 ? 20 : 10;
     v0 = Math.floor((v0 - 2) / step) * step; v1 = Math.ceil((v1 + 2) / step) * step;
     var x = function (t) { return (L + (t - t0) / (t1 - t0) * (W - L - R)).toFixed(1); };
     var y = function (v) { return (T + (v1 - v) / (v1 - v0) * (H - T - B)).toFixed(1); };
-    var out = '<svg class="bg-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature over time">';
+    var out = '<div class="bg-chart-wrap"><svg class="bg-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature over time">';
+    // |S12-U10: the forecast in the outside band's color, with dashed pinstripes in a darker shade of it.
+    if (fc.length) out += '<defs><pattern id="' + fid + '" width="6" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+      '<rect width="6" height="8" fill="#8b97ad" fill-opacity="0.24"/><line class="bg-fc-stripe" x1="2" y1="0" x2="2" y2="8" stroke="#5b6680" stroke-width="1.3" stroke-dasharray="3 1"/></pattern></defs>';
     for (var v = v0; v <= v1; v += step) {
       out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="bg-grid-line"/>' +
         '<text x="' + (L - 5) + '" y="' + (+y(v) + 4) + '" text-anchor="end" class="bg-axis">' + v + '°</text>';
@@ -375,6 +381,19 @@
         out += '<polygon class="' + bd.cls + '" points="' + pts.join(' ') + '" fill="' + bd.color + '" fill-opacity="0.24"/>';
       });
     });
+    if (fc.length) {
+      // Joined to yesterday's outside low and high, when the band has them, so it reads as one band.
+      var before = (o.outside || []).filter(function (r) { return r.day === addDays(fc[0].day, -1); })[0], run = (before ? [before] : []).concat(fc);
+      var fpts = run.map(function (r) { return x(dayMs(r.day)) + ',' + y(r.hi); }).concat(run.slice().reverse().map(function (r) { return x(dayMs(r.day)) + ',' + y(r.lo); }));
+      out += '<polygon class="bg-band is-fc" points="' + fpts.join(' ') + '" fill="url(#' + fid + ')"/>';
+      var half = Math.max(4, (W - L - R) * 86400000 / (t1 - t0) / 2);
+      fc.forEach(function (r) {
+        var tip = 'Forecast, ' + new Date(dayMs(r.day)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) +
+          ': low ' + Math.round(r.lo) + '°F, high ' + Math.round(r.hi) + '°F';
+        out += '<rect class="bg-fc-hit" x="' + (+x(dayMs(r.day)) - half).toFixed(1) + '" y="' + T + '" width="' + (2 * half).toFixed(1) + '" height="' + (H - T - B) + '" data-day="' + r.day +
+          '" data-tip="' + esc(tip) + '"><title>' + esc(tip) + '</title></rect>';
+      });
+    }
     o.bales.forEach(function (b, i) {
       var pts = b.points.slice().sort(function (a, c) { return a.t - c.t; });
       for (var j = 1; j < pts.length; j++) {
@@ -389,8 +408,9 @@
         out += '<path class="bg-fed" d="M' + (cx - 4).toFixed(1) + ',' + cy + ' L' + cx.toFixed(1) + ',' + (cy - 7) + ' L' + (cx + 4).toFixed(1) + ',' + cy + ' Z" fill="' + b.color + '" stroke="#fff" stroke-width="0.8"/>';
       });
     });
-    out += '</svg><ul class="bg-key">' + o.bales.map(function (b) { return '<li><span style="background:' + b.color + '"></span>' + esc(b.name) + '</li>'; }).join('') +
+    out += '</svg><div class="bg-fc-tip" role="status" hidden></div></div><ul class="bg-key">' + o.bales.map(function (b) { return '<li><span style="background:' + b.color + '"></span>' + esc(b.name) + '</li>'; }).join('') +
       bands.slice().reverse().map(function (bd) { return '<li><span style="background:' + bd.color + ';opacity:0.5"></span>' + esc(bd.name) + ', low to high</li>'; }).join('') +
+      (fc.length ? '<li class="bg-key-fc"><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="url(#' + fid + ')"/></svg>Forecast, low to high</li>' : '') +
       (o.bales.some(function (b) { return (b.fed || []).length; }) ? '<li><span class="bg-key-fed">▲</span>Fed</li>' : '') + '</ul>';
     return out;
   }
@@ -406,12 +426,16 @@
     series.forEach(function (s) { s.points.forEach(function (q) { days.push(q.day); }); });
     days.sort();
     var from = days.length ? addDays(days[0], -1) : '', to = days.length ? addDays(days[days.length - 1], 1) : '';
+    // |S12-U10: with the forecast, the graph runs to 7 days past today, the outside band carrying on past the bales' lines.
+    var fc = days.length ? (state.forecast || []).filter(function (r) { return r.day >= today(); }) : [];
+    if (fc.length && fc[fc.length - 1].day > to) to = fc[fc.length - 1].day;
     var within = function (r) { return r.date >= from && r.date <= to; };
     var ghRows = g.greenhouse ? (state.data.greenhouse || []).filter(function (r) { return r.garden === g.id && r.lo !== '' && r.hi !== '' && within(r); }) : [];
     return chart2d({
       bales: series, empty: empty, place: (state.data.settings.weather || {}).place || 'outside',
       greenhouse: ghRows.map(function (r) { return { day: r.date, lo: r.lo, hi: r.hi }; }),
-      outside: (state.data.weather || []).filter(within).map(function (r) { return { day: r.date, lo: r.lo, hi: r.hi }; })
+      outside: (state.data.weather || []).filter(within).map(function (r) { return { day: r.date, lo: r.lo, hi: r.hi }; }),
+      forecast: fc
     });
   }
 
@@ -453,6 +477,37 @@
       });
     }).catch(function (err) { if (window.console) console.warn('The weather wasn\'t fetched: ' + (err && err.message)); });
   }
+  // |S12-U10: the forecast low and high for today and the 7 days after, from Open-Meteo, at the place the
+  // outside band uses. Asked once a visit and never kept in the Sheet: a forecast changes, and once a day
+  // is past, the Weather tab gets what happened. If it can't be reached, the graphs go without it.
+  function askForecast() {
+    var w = state.data.settings.weather || {};
+    if (!w.place || !isFinite(w.lat) || !isFinite(w.lon) || state.forecastAsked) return;
+    state.forecastAsked = true;
+    var from = today(), to = addDays(from, 7);
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + w.lat + '&longitude=' + w.lon + '&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit' +
+      '&timezone=America%2FChicago&start_date=' + from + '&end_date=' + to).then(function (res) { if (!res.ok) throw new Error('forecast ' + res.status); return res.json(); }).then(function (j) {
+      var dl = j && j.daily;
+      if (!dl || !dl.time) return;
+      state.forecast = dl.time.map(function (day, i) { return { day: day, lo: dl.temperature_2m_min[i], hi: dl.temperature_2m_max[i] }; })
+        .filter(function (r) { return r.lo != null && r.hi != null && r.day >= from && r.day <= to; });
+      var h = location.hash;
+      if (state.forecast.length && (/^#?\/?(garden)?$/.test(h) || /bale\//.test(h))) route();
+    }).catch(function (err) { if (window.console) console.warn('The forecast wasn\'t fetched: ' + (err && err.message)); });
+  }
+  // A tap on a forecast day (or the mouse over it) says its low and high, over the graph.
+  function forecastTip(e) {
+    var hit = e.target && e.target.closest ? e.target.closest('.bg-fc-hit') : null;
+    Array.prototype.forEach.call(document.querySelectorAll('.bg-fc-tip'), function (t) { if (!hit || !t.parentNode.contains(hit)) t.hidden = true; });
+    if (!hit) return;
+    var wrap = hit.closest('.bg-chart-wrap'), tip = wrap.querySelector('.bg-fc-tip'), r = hit.getBoundingClientRect(), box = wrap.getBoundingClientRect();
+    tip.textContent = hit.getAttribute('data-tip');
+    tip.hidden = false;
+    var left = r.left + r.width / 2 - box.left - tip.offsetWidth / 2;
+    tip.style.left = Math.max(0, Math.min(box.width - tip.offsetWidth, left)) + 'px';
+  }
+  document.addEventListener('mouseover', forecastTip);
+  document.addEventListener('click', forecastTip);
 
   /* ── The calendar for a date cell (|C1426): a month to tap a day in, on a laptop or a phone ── */
 
@@ -1042,6 +1097,7 @@
     }).join('') || '<li class="muted">No bales yet.</li>';
     $('garden-chart').innerHTML = tempChart(g, bs, 'No temperatures yet. Add them in the log to see each bale\'s over time.');
     askWeather();
+    askForecast();
     var credit = state.data.settings.credit;
     $('credit').textContent = 'The book\'s plans: ' + (credit || 'its At-a-Glance Conditioning Summary Chart') + '. All amounts are per bale. The weather outside: Open-Meteo.';
     show('v-garden');
@@ -1091,6 +1147,7 @@
     }
     $('cond-days').innerHTML = items;
     askWeather();
+    askForecast();
     ['p-err', 'b-err'].forEach(function (e) { $(e).textContent = ''; });
     show('v-bale');
   }

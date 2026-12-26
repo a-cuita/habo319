@@ -84,6 +84,13 @@
 
 /* Graphs */
 .bg-chart { display: block; width: 100%; height: auto; }
+/* |S12-U10: the forecast's days, and what a tap (or the mouse) on one says. */
+.bg-chart-wrap { position: relative; }
+.bg-fc-hit { fill: transparent; cursor: pointer; }
+.bg-fc-hit:hover { fill: rgba(91, 102, 128, 0.08); }
+.bg-fc-tip { position: absolute; top: 2px; left: 0; padding: 4px 9px; border-radius: 7px; background: #1f2937; color: #fff; font-size: 0.78rem; white-space: nowrap; pointer-events: none; z-index: 2; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+.bg-fc-tip[hidden] { display: none; }
+.bg-key-fc svg { display: inline-block; margin-right: 5px; vertical-align: -1px; }
 .bg-grid-line { stroke: var(--border); stroke-width: 1; }
 .bg-axis { font-size: 11px; fill: var(--text-label); }
 .bg-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 0.82rem; }
