@@ -93,7 +93,10 @@
   .admin-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38);
     backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
   .admin-scrim[hidden] { display: none; }
-  .admin-scrim-box { background: #fff; border-radius: 12px; padding: 16px 22px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
+  .admin-scrim-box { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 16px 22px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); max-width: calc(100vw - 48px); }
+  /* The spinner the check-in page's own waits show, so a wait looks the same in both (|C1648). */
+  .admin-spinner { width: 22px; height: 22px; flex: none; border: 3px solid var(--accent-dim); border-top-color: var(--accent); border-radius: 50%; animation: admin-spin 0.8s linear infinite; }
+  @keyframes admin-spin { to { transform: rotate(360deg); } }
   .qr-box { width: min(380px, 60vh); background: #fff; padding: 14px; border-radius: var(--radius); border: 1px solid var(--border); }
   .qr-box svg { display: block; width: 100%; height: auto; }
   .qr-name { font-size: 1.1rem; font-weight: 800; }
@@ -597,22 +600,37 @@
 
   /* ── Loading and modes ── */
 
+  // Opening the window dims it too, with what's loading, so it never sits blank (|C1648).
   function load() {
-    return call('adminLoad').then(apply).catch(function (err) { $('load-error').textContent = message(err); });
+    var done = dim('Loading events, people, waivers and cards…');
+    return call('adminLoad').then(apply).catch(function (err) { $('load-error').textContent = message(err); }).then(done);
   }
 
-  // The screen dimmed, with what's happening, while a press waits (|S0-U40).
+  // The screen dimmed, with a spinner and what's happening, while a press waits (|S0-U40), as the
+  // check-in page's waits look. After 20 seconds presses work again, so a slow signal never leaves it stuck.
+  var dimWaits = 0, dimRelease = null;
   function dim(label) {
     var s = $('admin-scrim');
     if (!s) {
       s = el('div', 'admin-scrim');
       s.id = 'admin-scrim';
-      s.innerHTML = '<div class="admin-scrim-box"></div>';
+      s.setAttribute('role', 'status');
+      s.setAttribute('aria-live', 'polite');
+      s.innerHTML = '<div class="admin-scrim-box"><span class="admin-spinner" aria-hidden="true"></span><span class="admin-scrim-text"></span></div>';
       document.body.appendChild(s);
     }
-    s.querySelector('.admin-scrim-box').textContent = label;
+    s.querySelector('.admin-scrim-text').textContent = label;
     s.hidden = false;
-    return function () { s.hidden = true; };
+    dimWaits++;
+    clearTimeout(dimRelease);
+    dimRelease = setTimeout(function () { dimWaits = 0; s.hidden = true; }, 20000);
+    var ended = false;
+    return function () {
+      if (ended) return;
+      ended = true;
+      dimWaits = Math.max(0, dimWaits - 1);
+      if (!dimWaits) { clearTimeout(dimRelease); s.hidden = true; }
+    };
   }
 
   function apply(data) {
@@ -1121,7 +1139,9 @@
     var picker = $(prefix + '-picker'), grid = $(prefix + '-picker-grid');
     picker.hidden = false;
     grid.innerHTML = '<p class="muted">Loading the folder…</p>';
+    var done = dim('Loading the folder…');
     call('adminListImages', kind).then(function (data) {
+      done();
       if (kind === 'headshots') state.headshotsFolderUrl = data.folderUrl;
       $(prefix + '-folder-link').href = data.folderUrl;
       grid.textContent = '';
@@ -1139,7 +1159,7 @@
         b.addEventListener('click', function () { onPick(f); });
         grid.appendChild(b);
       });
-    }).catch(function (err) { grid.innerHTML = ''; grid.appendChild(el('p', 'error', message(err))); });
+    }).catch(function (err) { done(); grid.innerHTML = ''; grid.appendChild(el('p', 'error', message(err))); });
   }
 
   $('p-pick-btn').addEventListener('click', function () { openPicker('headshots', 'p', pickFromFolder); });
@@ -1149,6 +1169,7 @@
   // else is cropped and saved as a new headshot, leaving the original alone.
   function pickFromFolder(f) {
     $('p-photo-note').textContent = 'Loading ' + f.name + '…';
+    var done = dim('Loading ' + f.name + '…');
     call('adminGetImage', f.id).then(function (img) {
       var src = 'data:' + img.mimeType + ';base64,' + img.data;
       return toHeadshot(src).then(function (shot) {
@@ -1157,7 +1178,7 @@
         else setPhoto({ mode: 'upload', data: shot.dataUrl.split(',')[1] }, shot.dataUrl);
         $('p-picker').hidden = true;
       });
-    }).catch(function (err) { $('p-error').textContent = message(err); renderPhotoInForm(); });
+    }).catch(function (err) { $('p-error').textContent = message(err); renderPhotoInForm(); }).then(done);
   }
 
   // Round 4, merged: their one PIN, typed or New PIN; made for them the first time they're given a role at an event.
@@ -1592,6 +1613,7 @@
   // is shrunk and saved as a new image, leaving the original alone.
   function pickBannerFromFolder(f) {
     $('c-image-note').textContent = 'Loading ' + f.name + '…';
+    var done = dim('Loading ' + f.name + '…');
     call('adminGetImage', f.id).then(function (data) {
       var src = 'data:' + data.mimeType + ';base64,' + data.data;
       return loadImage(src).then(function (img) {
@@ -1603,7 +1625,7 @@
         });
       });
     }).then(function () { $('c-picker').hidden = true; })
-      .catch(function (err) { $('c-error').textContent = message(err); renderCardControls(); });
+      .catch(function (err) { $('c-error').textContent = message(err); renderCardControls(); }).then(done);
   }
 
   $('card-form').addEventListener('submit', function (e) {

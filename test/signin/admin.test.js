@@ -20,8 +20,9 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
-  let slow = 0;
+  let slow = 0, slowLoad = 900;
   await ctx.exposeFunction('__gs', async (name, args) => {
+    if (slowLoad && name === 'adminLoad') await new Promise(r => setTimeout(r, slowLoad));
     if (slow && /WorkshopStaff|WorkshopPin|adminSavePerson|adminSaveEvent/.test(name)) await new Promise(r => setTimeout(r, slow));
     try { return JSON.stringify({ value: g[name].apply(null, JSON.parse(args)) }); } catch (e) { return JSON.stringify({ error: e.message || String(e) }); }
   });
@@ -39,6 +40,15 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.route(/a-cuita\.github\.io|script\.google\.com/, rt => rt.fulfill({ contentType: 'text/html', body: '<p>page</p>' }));
   await pg.goto('https://admin.test/');
   await pg.waitForSelector('#new-btn');
+  // Round 7 (|C1648): opening the window dims it at once, with a spinner and what's loading, as a save does.
+  await pg.waitForSelector('#admin-scrim:not([hidden])', { timeout: 3000 }).catch(() => {});
+  const opening = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'); if (!s || s.hidden) return null; const r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+    const sp = s.querySelector('.admin-spinner'); return { text: s.textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter, spin: !!sp && getComputedStyle(sp).animationName === 'admin-spin' }; });
+  check('round 7: opening the window dims it, spinner and "Loading events, people, waivers and cards…" (|C1648)', !!opening && opening.text === 'Loading events, people, waivers and cards…' &&
+    opening.w >= 1200 && opening.h >= 900 && /blur/.test(opening.blur) && opening.spin, opening);
+  await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden, null, { timeout: 5000 });
+  check('and it lifts once they\'re in', (await pg.textContent('#events-list')).trim() !== 'Loading…' || g.readEvents_([], []).length === 0, await pg.textContent('#events-list'));
+  slowLoad = 0;
   const saveEvent = async (name) => {
     await pg.click('#new-btn');
     await pg.fill('#e-name', name);
