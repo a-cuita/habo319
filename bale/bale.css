@@ -159,34 +159,57 @@ body.is-wide { max-width: 1100px; }
 .bg-rec-use { font-size: 0.85rem; padding: 0; line-height: 1.2; }
 .bg-rec-use.is-off { visibility: hidden; }
 .bg-add { margin: 0 0 12px; }
-.bg-edit { font-size: 0.8rem; padding: 0; }
+.bg-sheet.is-form .c-st { display: none; }
 .bg-sheet.is-form tbody tr[data-id] { cursor: pointer; }
-.bg-sheet.is-form tbody tr[data-id]:hover td { background: var(--surface-2); }
+/* |C1669: records take turns in two light shades, on a phone and a computer. */
+.bg-sheet.is-form tbody tr[data-id] td { background: var(--surface); }
+.bg-sheet.is-form tbody tr.is-alt td { background: #f4f7f0; }
+.bg-sheet.is-form tbody tr[data-id]:hover td { background: #e9efe2; }
+/* |C1667: a month's heading, and the bar it rides in while its records scroll by. */
+.bg-sheet.is-form tr.bg-month-row td { padding: 16px 6px 6px; border-bottom: 1px solid var(--border); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-label); background: transparent; }
+.bg-month-bar { position: fixed; left: 0; right: 0; z-index: 35; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.bg-month-bar[hidden] { display: none; }
+.bg-month-bar button { pointer-events: auto; width: 100%; max-width: 720px; border: 0; border-radius: 0 0 12px 12px; padding: 8px 14px; background: rgba(44, 138, 61, 0.94); color: #fff;
+  font: inherit; font-weight: 800; font-size: 0.86rem; letter-spacing: 0.4px; text-transform: uppercase; text-align: left; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); cursor: pointer; }
+/* |C1668: a saved record opens locked, the litter page's lock: blue "🔒locked", then red "🔓UNLOCKED" in bold, italics and underlined. */
+.bg-lockbar { display: block; width: 100%; min-height: 52px; margin-top: 12px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font: inherit; font-size: 1.05rem; cursor: pointer; }
+.bg-lockbar.is-open { background: #b91c1c; font-weight: 800; font-style: italic; text-decoration: underline; }
+.bg-lockbar[hidden] { display: none; }
+/* Locked, an empty box is empty: no example in it to mistake for a value. */
+.bg-rec.is-locked .bg-rec-box ::placeholder { color: transparent; }
+.bg-rec.is-locked .bg-rec-box input:disabled, .bg-rec.is-locked .bg-rec-box select:disabled, .bg-rec.is-locked .bg-rec-box textarea:disabled {
+  opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); background: var(--surface-2); border-color: var(--border); cursor: default; }
 /* |C1659: on a phone, a table entered by form shows each record as a short card, nothing to scroll sideways:
    the day and time with Edit, then the bale and its temperature, then what it got, then the notes. */
 @media (max-width: 640px) {
   .bg-sheet.is-form { min-width: 0; table-layout: auto; display: block; }
   .bg-sheet.is-form thead { display: none; }
   .bg-sheet.is-form tbody { display: block; }
-  .bg-sheet.is-form tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 3px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
-  /* The break between the first line (day, time, Edit) and the rest. */
-  .bg-sheet.is-form tr::before { content: ''; flex-basis: 100%; height: 0; order: 4; }
-  .bg-sheet.is-form td { display: block; border: 0 !important; padding: 0 !important; width: auto !important; font-size: 0.95rem; }
-  .bg-sheet.is-form td:empty { display: none; }
+  /* |C1668: each record a card that looks pressable: rounded, a soft shadow at its edges. */
+  .bg-sheet.is-form tr[data-id] { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 3px; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--surface); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), inset 0 -2px 0 rgba(15, 23, 42, 0.04); }
+  .bg-sheet.is-form tr[data-id].is-alt { background: #f4f7f0; }
+  .bg-sheet.is-form tr[data-id]:active { transform: scale(0.99); box-shadow: 0 0 0 rgba(15, 23, 42, 0); }
+  .bg-sheet.is-form tr[data-id] td, .bg-sheet.is-form tr[data-id].is-alt td, .bg-sheet.is-form tr[data-id]:hover td { background: transparent; }
+  /* The break between the first line (day, time, bale, temperature) and what it got, and the notes. */
+  .bg-sheet.is-form tr[data-id]::before { content: ''; flex-basis: 100%; height: 0; order: 5; }
+  .bg-sheet.is-form tr.bg-month-row { display: block; }
+  .bg-sheet.is-form tr.bg-month-row td { display: block; padding: 14px 4px 6px; border: 0; }
+  .bg-sheet.is-form tr[data-id] td { display: block; border: 0 !important; padding: 0 !important; width: auto !important; font-size: 0.95rem; }
+  .bg-sheet.is-form tr[data-id] td:empty { display: none; }
   .bg-sheet.is-form td.c-date { order: 1; font-weight: 800; }
-  .bg-sheet.is-form td.c-time { order: 2; color: var(--text-dim); }
-  .bg-sheet.is-form td.c-time::before { content: '· '; }
-  .bg-sheet.is-form td.c-st { order: 3; margin-left: auto; }
-  .bg-sheet.is-form .bg-edit { font-size: 0.9rem; padding: 4px 0 4px 12px; }
-  .bg-sheet.is-form td.c-notes { order: 8; flex-basis: 100%; color: var(--text-dim); font-style: italic; }
-  .bg-sheet-log.is-form td.c-bale { order: 5; font-weight: 700; }
-  .bg-sheet-log.is-form td.c-temp { order: 6; }
-  .bg-sheet-log.is-form td.c-bale:not(:empty) + td.c-temp::before { content: '· '; color: var(--text-dim); }
+  .bg-sheet.is-form td.c-time { order: 2; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .bg-sheet.is-form td.c-notes { order: 8; flex-basis: 100%; color: var(--text-dim); font-style: italic;
+    display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .bg-sheet-log.is-form td.c-bale { order: 3; font-weight: 700; }
+  .bg-sheet-log.is-form td.c-bale::before { content: '· '; color: var(--text-dim); font-weight: 400; }
+  .bg-sheet-log.is-form td.c-temp { order: 4; }
+  .bg-sheet-log.is-form td.c-temp::before { content: '· '; color: var(--text-dim); }
   .bg-sheet-log.is-form td.c-temp::after, .bg-sheet-gh.is-form td.c-temp::after { content: '°F'; }
   .bg-sheet-log.is-form td.c-treat { order: 7; flex-basis: 100%; }
-  .bg-sheet-gh.is-form td:nth-child(2) { order: 5; }
-  .bg-sheet-gh.is-form td:nth-child(3) { order: 6; }
-  .bg-sheet-gh.is-form td:nth-child(2)::before { content: 'Low '; color: var(--text-dim); }
+  .bg-sheet-gh.is-form td:nth-child(2) { order: 3; }
+  .bg-sheet-gh.is-form td:nth-child(3) { order: 4; }
+  .bg-sheet-gh.is-form td:nth-child(2)::before { content: '· Low '; color: var(--text-dim); }
   .bg-sheet-gh.is-form td:nth-child(3)::before { content: '· High '; color: var(--text-dim); }
 }
 

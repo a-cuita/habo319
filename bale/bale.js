@@ -135,6 +135,10 @@
     if (String(t).length <= 10) return fmtDay(t);
     return fmtDay(t.slice(0, 10)) + ', ' + fmtClock(t.slice(11, 16));
   }
+  // A month as its heading reads: December 2026.
+  function monthName(ym) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  // A time as the log's records show it (|C1667): 24 hours, two digits, like 09:00.
+  function fmtClock24(hm) { return hm ? String(hm).slice(0, 5) : ''; }
   // A date as the log shows it: Nov 28, with the year when it isn't this year's.
   function fmtCellDay(day) {
     if (!day) return '';
@@ -556,8 +560,9 @@
     }
     function rowHtml(vals, id) {
       if (o.readOnly || o.form) {
+        // |C1668: no Edit on a record; a tap opens it, locked (the litter page's lock).
         return '<tr' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '" data-label="' + esc(c.label) + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') +
-          '<td class="c-st">' + (o.form && !o.readOnly ? '<button type="button" class="link-btn bg-edit" data-edit>Edit</button>' : '') + '</td></tr>';
+          '<td class="c-st"></td></tr>';
       }
       return '<tr' + (id ? ' data-id="' + esc(id) + '"' : ' class="is-blank"') + '>' + o.cols.map(function (c) { return cellHtml(c, vals[c.key]); }).join('') +
         '<td class="c-st"><span class="bg-st"></span><button type="button" class="link-btn bg-rm" data-rm tabindex="-1"' + (id ? '' : ' hidden') + '>Remove</button></td></tr>';
@@ -710,7 +715,7 @@
     tbody.addEventListener('mousedown', function (e) { if (e.target.closest('[data-use]')) e.preventDefault(); });
     tbody.addEventListener('click', function (e) {
       var use = e.target.closest('[data-use]'), rm = e.target.closest('[data-rm]'), tr = e.target.closest('tr');
-      // A row of a table entered by form opens with Edit, or a tap anywhere on it (|C1659).
+      // A record of a table entered by form opens with a tap anywhere on it, locked (|C1659, |C1668).
       if (o.form && !o.readOnly && tr && tr._r && tr._r.id) { recForm(o, tr._r.id, rowVals(tr._r.id)); return; }
       var el = e.target.getAttribute && e.target.getAttribute('data-col') ? e.target : null;
       if (use) {
@@ -749,9 +754,23 @@
       load: function (opts) {
         o = opts;
         table.classList.toggle('is-form', !!o.form);
+        if (o.form) {
+          // |C1667: each month gets a heading row; the month bar pins it while you scroll its records. Records take turns
+          // in two light shades, easy on the eyes (|C1669).
+          var html = '', month = '', n = 0;
+          o.rows.forEach(function (r) {
+            var m = String(r.vals.date || '').slice(0, 7);
+            if (m && m !== month) { month = m; html += '<tr class="bg-month-row" data-month="' + esc(m) + '"><td colspan="' + (o.cols.length + 1) + '">' + esc(monthName(m)) + '</td></tr>'; }
+            html += rowHtml(r.vals, r.id).replace('<tr', '<tr data-month="' + esc(m) + '" class="' + (n++ % 2 ? 'is-alt' : '') + '"');
+          });
+          tbody.innerHTML = html;
+          var recs = tbody.querySelectorAll('tr[data-id]');
+          Array.prototype.forEach.call(recs, function (tr, i) { tr._r = { key: ++keys, id: o.rows[i].id, saved: o.rows[i].vals }; });
+          return null;
+        }
         tbody.innerHTML = o.rows.map(function (r) { return rowHtml(r.vals, r.id); }).join('');
         Array.prototype.forEach.call(tbody.rows, function (tr, i) { tr._r = { key: ++keys, id: o.rows[i].id, saved: o.rows[i].vals }; });
-        if (o.readOnly || o.form) return null;
+        if (o.readOnly) return null;
         Array.prototype.forEach.call(tbody.rows, suggest);
         return addBlank(tbody.lastElementChild);
       },
@@ -776,6 +795,44 @@
      does (|S0-U40), never on clicking away. The date opens the calendar, and on a phone the temperatures
      open the wheel, as the table's cells did. ── */
 
+  // |C1667: the month bar. While you scroll a month's records past its heading, the month rides in a bar under the
+  // top bar; a tap on it goes back up to that month's heading. One for the log screen, its two tables both.
+  function monthBar() {
+    var bar = $('month-bar');
+    if (!bar) return;
+    var under = function () {
+      return [$('me-bar'), $('view-band')].reduce(function (y, el) { if (!el || el.hidden) return y; var r = el.getBoundingClientRect(); return r.top <= 1 ? Math.max(y, r.bottom) : y; }, 0);
+    };
+    var heads = [], top = 0;
+    var update = function () {
+      if ($('v-log').hidden) { bar.hidden = true; return; }
+      top = under();
+      bar.style.top = top + 'px';
+      var hit = null;
+      heads = Array.prototype.slice.call(document.querySelectorAll('#v-log tr.bg-month-row'));
+      heads.forEach(function (h) {
+        var r = h.getBoundingClientRect(), table = h.closest('table'), last = table.tBodies[0].lastElementChild;
+        var end = null;
+        for (var n = h.nextElementSibling; n && !n.classList.contains('bg-month-row'); n = n.nextElementSibling) end = n;
+        if (r.bottom < top + 2 && end && end.getBoundingClientRect().bottom > top + 40) hit = h;
+      });
+      bar.hidden = !hit;
+      if (!hit) return;
+      bar._to = hit;
+      bar.querySelector('button').textContent = (hit.closest('#gh-table') ? 'Greenhouse · ' : '') + hit.textContent + ' ↑';
+    };
+    if (!bar._wired) {
+      bar._wired = true;
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      bar.querySelector('button').addEventListener('click', function () {
+        if (!bar._to) return;
+        window.scrollTo({ top: window.scrollY + bar._to.getBoundingClientRect().top - under() - 4, behavior: 'smooth' });
+      });
+    }
+    update();
+  }
+
   var rec = null;
   function recForm(o, id, vals) {
     if (!rec) {
@@ -783,7 +840,8 @@
       rec.className = 'bg-rec'; rec.id = 'rec'; rec.hidden = true;
       rec.innerHTML = '<div class="bg-rec-box" role="dialog" aria-modal="true" aria-labelledby="rec-title"><div class="bg-dialog-head"><h2 id="rec-title"></h2>' +
         '<button class="link-btn" type="button" id="rec-close">Close</button></div><form id="rec-form" novalidate><div id="rec-fields"></div><p class="err" id="rec-err"></p>' +
-        '<div class="bg-rec-btns"><button class="btn btn-primary" type="submit" id="rec-save">Save</button><button class="btn btn-secondary" type="button" id="rec-remove">Remove</button></div></form></div>';
+        '<div class="bg-rec-btns"><button class="btn btn-primary" type="submit" id="rec-save">Save</button><button class="btn btn-secondary" type="button" id="rec-remove">Remove</button></div>' +
+        '<button type="button" class="bg-lockbar" id="rec-lock">🔒locked</button></form></div>';
       document.body.appendChild(rec);
       $('rec-close').onclick = function () { rec.hidden = true; closeCalendar(); };
     }
@@ -807,9 +865,7 @@
       use.classList.toggle('is-off', !text || !!t.value.trim());
       use.setAttribute('data-text', text || '');
     };
-    $('rec-title').textContent = (id ? 'Change ' : 'Add ') + o.formTitle;
     $('rec-err').textContent = '';
-    $('rec-remove').hidden = !id;
     $('rec-fields').innerHTML = o.cols.map(function (c) {
       var v = vals[c.key], f = 'rec-' + c.key, html;
       if (c.options) {
@@ -820,7 +876,7 @@
       } else {
         var touchOnly = TOUCH && (c.wheel || c.calendar);
         html = '<input id="' + f + '" value="' + esc(c.show(v)) + '" autocomplete="off" spellcheck="' + (c.spell ? 'true' : 'false') + '"' + (c.mode ? ' inputmode="' + c.mode + '"' : '') +
-          (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 9:30 AM"' : '') + '>';
+          (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 09:30"' : '') + '>';
       }
       return '<div class="ig">' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
         '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + '</label>') + html + '</div>';
@@ -843,6 +899,23 @@
     });
     if ($('rec-use')) $('rec-use').onclick = function () { var t = $('rec-treatment'); t.value = this.getAttribute('data-text'); plan(); t.focus(); };
     plan();
+    // |C1668: a saved record opens locked, as the litter page's Settings do: nothing in it can be changed until
+    // the bar at its foot is pressed, "🔒locked" in blue, then "🔓UNLOCKED" in red, with Save and Remove. A new one opens unlocked.
+    var lock = function (on) {
+      rec.classList.toggle('is-locked', on);
+      o.cols.forEach(function (c) { field(c).disabled = on; });
+      var bar = $('rec-lock');
+      bar.hidden = !id;
+      bar.classList.toggle('is-open', !on);
+      bar.textContent = on ? '🔒locked' : '🔓UNLOCKED';
+      bar.setAttribute('aria-pressed', String(!on));
+      $('rec-save').hidden = on;
+      $('rec-remove').hidden = on || !id;
+      $('rec-title').textContent = id ? (on ? o.formTitle.charAt(0).toUpperCase() + o.formTitle.slice(1) : 'Change ' + o.formTitle) : 'Add ' + o.formTitle;
+      if ($('rec-use')) $('rec-use').style.display = on ? 'none' : '';
+    };
+    $('rec-lock').onclick = function () { lock(!rec.classList.contains('is-locked') ? true : false); if (!rec.classList.contains('is-locked')) { var f = o.cols.filter(function (c) { return !c.options && !c.calendar && !(c.wheel && TOUCH); })[0]; if (f && !TOUCH) field(f).focus(); } };
+    lock(!!id);
     $('rec-form').onsubmit = function (e) {
       e.preventDefault();
       var got = read(true), miss = got.err ? null : o.check(got.vals);
@@ -869,10 +942,10 @@
       o.remove(id).then(function () { o.drop(id); rec.hidden = true; o.redraw(); notice('Removed.', true); }, function (err) { $('rec-err').textContent = err.message; });
     };
     rec.hidden = false;
-    // Ready to type: the bale, when it isn't picked yet; else the first box that's typed in.
+    // Ready to type: the bale, when it isn't picked yet; else the first box that's typed in. A locked record waits.
     var first = o.cols.filter(function (c) { return c.options && !vals[c.key]; })[0] ||
       o.cols.filter(function (c) { return !c.options && !c.calendar && c.key !== 'time' && !(c.wheel && TOUCH); })[0];
-    if (!TOUCH && first) field(first).focus();
+    if (!TOUCH && first && !id) field(first).focus();
   }
 
   /* ── Views ── */
@@ -1143,7 +1216,7 @@
       drop: function (id) { state.data.log = state.data.log.filter(function (r) { return r.id !== id; }); },
       cols: [
         { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
-        { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock },
+        { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock24 },
         { key: 'bale', label: 'Bale', cls: 'c-bale', carry: !!only, blank: 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
           // Shown by its name, the one you know it by, never its id (|C1660).
           parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: function (v) { return v && ids[v] ? ids[v].name : ''; } },
@@ -1204,6 +1277,7 @@
       });
     }
     show('v-log');
+    monthBar();
     if (!blank) return;
     blank.scrollIntoView({ block: 'nearest' });
     if (!TOUCH) blank.querySelector(only ? '[data-col="time"]' : '[data-col="bale"]').focus();

@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=12">
+<link rel="stylesheet" href="bale.css?v=13">
 </head>
 <body>
 
@@ -260,9 +260,10 @@
     <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
     <div class="card">
       <h2 id="log-title">The log</h2>
-      <p class="muted small">One row for each bale on each day. Add a record opens a form; Edit on a row changes it.</p>
+      <p class="muted small">One row for each bale on each day. Add a record opens a form; tap a record to open it, and unlock it to change it.</p>
       <div class="bg-chips" id="log-filter" role="group" aria-label="Show the rows of"></div>
       <button class="btn btn-primary bg-add" type="button" id="log-add">Add a record</button>
+      <div class="bg-month-bar" id="month-bar" hidden><button type="button" aria-label="Back to this month's first record"></button></div>
       <div class="bg-sheet-wrap">
         <table class="bg-sheet bg-sheet-log" id="log-table">
           <thead><tr><th class="c-date">Date</th><th class="c-time">Time</th><th class="c-bale">Bale</th><th class="c-temp">Temp °F</th><th class="c-treat">Treatment</th><th class="c-notes">Notes</th><th class="c-st"><span class="sr">Edit</span></th></tr></thead>
@@ -272,7 +273,7 @@
     </div>
     <div class="card" id="gh-card">
       <h2>Greenhouse</h2>
-      <p class="muted small">The greenhouse's low and high each day, off its thermostat. Add a day opens a form; Edit on a row changes it.</p>
+      <p class="muted small">The greenhouse's low and high each day, off its thermostat. Add a day opens a form; tap a day to open it, and unlock it to change it.</p>
       <button class="btn btn-primary bg-add" type="button" id="gh-add">Add a day</button>
       <div class="bg-sheet-wrap">
         <table class="bg-sheet bg-sheet-gh" id="gh-table">
@@ -383,6 +384,6 @@
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=13"></script>
+<script src="bale.js?v=14"></script>
 </body>
 </html>
