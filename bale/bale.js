@@ -1731,9 +1731,9 @@
       var pass = String(p.pass || '').trim();
       if (pass) {
         dropPass();
+        // Dec 25 (|C1627): no message on signing in from the email's link, as with the emailed code; signing in shows it.
         return api('passIn', { pass: pass }).then(function (d) {
           signedIn(d);
-          notice('Welcome to HABO Bale Gardener. You\'re signed in on this device.', true);
         }, function (err) {
           if (state.token) { notice(err.message); return loadMine(); }
           showSignIn();

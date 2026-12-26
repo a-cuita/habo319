@@ -424,7 +424,8 @@ function workshopStaffFor_(ev, pin) {
   return st ? { id: st.id, name: st.name, role: roles[st.id], email: st.email, row: st.row } : null;
 }
 
-// Every PIN and code in use: everyone's PIN (but `exceptId`'s own) and events' staff codes.
+// Every PIN and code in use: everyone's PIN (but `exceptId`'s own), and events' old staff codes, which the live iPads'
+// version 12 still takes, so no one's PIN opens an event that way.
 function takenPins_(exceptId) {
   var taken = {};
   readEvents_([], []).forEach(function (e) { if (e.staffCode) taken[e.staffCode] = true; });
@@ -439,7 +440,7 @@ function typedPin_(pin, exceptId) {
   return takenPins_(exceptId)[p] ? null : p;
 }
 
-// A PIN no one else has: not an admin's, an event's staff code, or another staff member's.
+// A PIN no one else has: not an admin's, an event's old staff code, or another person's.
 function newWorkshopPin_() {
   var taken = takenPins_('');
   for (var i = 0; i < 200; i++) {

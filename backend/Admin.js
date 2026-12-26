@@ -99,8 +99,10 @@ function adminSaveEvent(input) {
       .setValues([[safeCell_(ev.name), dateSerial_(ev.date), timeSerial_(ev.start), timeSerial_(ev.end)]]);
     sheet.getRange(row, EVENT_COL.location).setValue(safeCell_(ev.location));
     sheet.getRange(row, EVENT_COL.description).setValue(safeCell_(ev.description)).setWrap(true);
-    sheet.getRange(row, EVENT_COL.host, 1, 4)
-      .setValues([[safeCell_(ev.hostText), safeCell_(ev.cohostText), safeCell_(ev.waiverText), ev.staffCode]]);
+    // Dec 25: no event staff code any more (a person's own PIN is the way in). An old one is left in its cell, as the live
+    // iPads' version 12 still reads it, until a version with this is deployed.
+    sheet.getRange(row, EVENT_COL.host, 1, 3)
+      .setValues([[safeCell_(ev.hostText), safeCell_(ev.cohostText), safeCell_(ev.waiverText)]]);
     sheet.getRange(row, EVENT_COL.hostsOnConfirmation, 1, 3).insertCheckboxes()
       .setValues([[ev.hostsOnConfirmation, ev.hostsInBanner, ev.qrOnIpad]]);
     sheet.getRange(row, EVENT_COL.workshopStaff).setValue(safeCell_(ev.workshopStaffText));
@@ -193,17 +195,11 @@ function validateEvent_(input, people, waivers) {
     end: clean_(input.end, 5),
     location: clean_(input.location, 200),
     description: clean_(input.description, 2000),
-    staffCode: clean_(input.staffCode, 12),
     hostsOnConfirmation: input.hostsOnConfirmation !== false,
     hostsInBanner: input.hostsInBanner !== false,
     qrOnIpad: input.qrOnIpad !== false
   };
   if (!ev.name) throw new Error('Give the event a name.');
-  if (!ev.staffCode) ev.staffCode = newStaffCode_();
-  if (!/^\d{4,8}$/.test(ev.staffCode)) throw new Error('The staff code has to be 4 to 8 digits.');
-  if (readPins_().some(function (s) { return s.pin === ev.staffCode; })) {
-    throw new Error('That staff code is already in use. Pick a different one.');
-  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) throw new Error('Pick a date.');
   if (!/^\d{2}:\d{2}$/.test(ev.start) || !/^\d{2}:\d{2}$/.test(ev.end)) throw new Error('Set a start and end time.');
   if (ev.end <= ev.start) throw new Error('The end time has to be after the start time.');
@@ -308,10 +304,6 @@ function setEventWaiver_(w, events) {
       .setValue(safeCell_(current.map(function (x) { return byId[x] ? ref_(byId[x]) : x; }).join('; ')));
     sheet.getRange(i + 2, EVENT_COL.updated).setValue(new Date());
   });
-}
-
-function newStaffCode_() {
-  return String(1000 + Math.floor(Math.random() * 9000));
 }
 
 function newCheckinCode_(taken) {

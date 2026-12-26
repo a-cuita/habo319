@@ -4,7 +4,7 @@
  * agrees to the event's waivers, and is recorded on the Check-ins tab,
  * matched to or added to the Volunteers tab. Phones and the iPad ("kiosk")
  * use the same two calls, getEvent and checkIn. Event staff use
- * staffHeadcount and staffRecordCount, behind the event's staff code.
+ * staffHeadcount and staffRecordCount, behind an admin's sign-in or the PIN of someone with a role at the event.
  */
 
 // Column numbers (1-based), matching the headers in TABS (Code.js).
@@ -213,17 +213,16 @@ function staffRecordCount_(req) {
   });
 }
 
-// An admin's sign-in (req.token) works for any event; the event's own staff
-// code, or a workshop staff member's own PIN, works only while its check-in is open.
+// An admin's sign-in (req.token) works for any event; the PIN of someone with a role at the event (req.staffCode, the PIN
+// they signed in with) works only while its check-in is open.
 function requireStaff_(ev, req) {
   if (req.token) {
     requireAdmin_(req.token);
     return;
   }
-  if (checkinWindow_(ev).status !== 'open') throw new Error("Check-in isn't open, so the event's staff code doesn't work right now.");
-  if (workshopStaffFor_(ev, req.staffCode)) return;
-  if (!ev.staffCode) throw new Error("This event doesn't have a staff code yet. Set one in the admin menu.");
-  checkCode_(SIGNIN_SCOPE, req.staffCode, ev.staffCode);
+  if (checkinWindow_(ev).status !== 'open') throw new Error("Check-in isn't open, so your PIN doesn't open this event right now.");
+  requireNotLocked_(SIGNIN_SCOPE);
+  if (!workshopStaffFor_(ev, req.staffCode)) noteWrongCode_(SIGNIN_SCOPE, 'Sign in again with your PIN.');
 }
 
 // The event's check-ins, newest first, plus the last head count recorded.

@@ -231,11 +231,6 @@
         <label class="check"><input type="checkbox" id="e-qr-ipad"> <span>Show the QR code for phones</span></label>
         <p class="muted">Unticked, the iPad shows just the sign-in form, beside the event and its slideshow.</p>
       </div>
-      <div class="field">
-        <label for="e-staff-code">Staff access code</label>
-        <input id="e-staff-code" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" autocomplete="off">
-        <p class="muted" style="margin-top:4px">For co-hosts and helpers: entered under "Staff" on the check-in pages, it opens this event's live head count while check-in is open. Admins use their own PIN (People tab).</p>
-      </div>
       <div class="actions">
         <button class="btn primary" type="submit" id="e-save">Save event</button>
         <button class="btn" type="button" data-cancel>Cancel</button>
@@ -773,7 +768,6 @@
     $('e-hosts-confirm').checked = ev ? ev.hostsOnConfirmation : true;
     $('e-hosts-banner').checked = ev ? ev.hostsInBanner : true;
     $('e-qr-ipad').checked = ev ? ev.qrOnIpad !== false : true;
-    $('e-staff-code').value = ev ? ev.staffCode : String(1000 + Math.floor(Math.random() * 9000));
     renderEventPeople();
     $('e-error').textContent = '';
     updateHoursHint();
@@ -872,8 +866,7 @@
       waiverIds: Array.prototype.map.call(document.querySelectorAll('#e-waivers input:checked'), function (c) { return c.value; }),
       hostsOnConfirmation: $('e-hosts-confirm').checked,
       hostsInBanner: $('e-hosts-banner').checked,
-      qrOnIpad: $('e-qr-ipad').checked,
-      staffCode: $('e-staff-code').value.trim()
+      qrOnIpad: $('e-qr-ipad').checked
     };
     save('adminSaveEvent', input, $('e-save'), 'Save event', $('e-error'));
   });

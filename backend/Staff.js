@@ -1,11 +1,11 @@
 /**
  * Staff sign-in from the public check-in pages: the small "Staff" link.
- * There are two kinds of code:
- *  - an admin PIN (People tab), for the program's admins. It works any time
- *    and opens the same admin tools as the Sheet's modal, plus the head
- *    count while an event's check-in is open.
- *  - an event's staff code (Events tab), for co-hosts and helpers. It opens
- *    that event's head count, and only while its check-in is open.
+ * Each person's own PIN (People tab) is the only way in (Dec 25, your words: "What we just built with the PIN from
+ * People and role at an event. that's it."):
+ *  - an admin's PIN works any time and opens the same admin tools as the Sheet's modal, plus the event's Staff screen
+ *    while its check-in is open.
+ *  - anyone else's opens the Staff screen of an event they have a role at (Host, Co-host, Workshop leader or
+ *    Workshop assistant), while its check-in is open.
  * Signing in with an admin PIN starts a session the browser holds in memory;
  * the PIN itself is never sent back. Wrong codes count toward one shared
  * lockout (5 tries, then 15 minutes).
@@ -38,11 +38,7 @@ function staffSignIn_(req) {
     logSignIn_('Admin', ref_(admin), ev, where);
     return { role: 'admin', token: token, name: admin.name, headcount: open ? headcount_(ev) : null };
   }
-  if (open && ev.staffCode && pin === ev.staffCode) {
-    logSignIn_('Event staff code', '', ev, where);
-    return { role: 'staff', headcount: headcount_(ev) };
-  }
-  // A workshop's own staff, each with their own PIN (Workshop Staff tab), while its check-in is open.
+  // The people at the event, each with their own PIN (People), while its check-in is open.
   var ws = workshopStaffFor_(ev, pin);
   if (ws && !open) throw new Error('Your PIN for ' + ev.name + ' works while its check-in is open, from an hour before it starts.');
   if (ws) {
@@ -50,8 +46,8 @@ function staffSignIn_(req) {
     return { role: 'staff', name: ws.name, title: ws.role, headcount: headcount_(ev) };
   }
   logSignIn_('Wrong code', '', ev, where);
-  noteWrongCode_(SIGNIN_SCOPE, open ? 'Wrong code.'
-    : "That isn't an admin PIN. Event staff codes only work while check-in is open.");
+  noteWrongCode_(SIGNIN_SCOPE, open ? 'That PIN doesn\'t open this event. Check the PIN in your invitation.'
+    : "That isn't an admin PIN. Your own PIN opens an event while its check-in is open.");
 }
 
 // One row on the Staff Sign-ins tab. A problem writing it never stops a

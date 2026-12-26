@@ -724,9 +724,9 @@ window.BannerView = (function () {
 // The home page uses the iPad layout on wide screens and the phone layout on
 // phones, and switches events on its own as check-in opens and closes.
 // &preview=1 (the admin modal's preview) shows everything but can't save.
-// A small "Staff" link signs in staff: an admin PIN opens the admin tools
-// (and the head count during an event); an event's staff code opens its
-// head count while check-in is open.
+// A small "Staff" link signs in staff, each with their own PIN: an admin's opens the admin tools
+// (and the event's Staff screen during an event); anyone else's opens the Staff screen of an event
+// they have a role at, while its check-in is open.
 // Check-in starts with an email or phone (S12-P3, |Q1132, |Q1133): if it
 // matches someone registered or who's been before, they're offered as
 // "Pat S." to tap, and nothing more about them is shown; anyone else types
@@ -1441,8 +1441,8 @@ window.CheckIn = { start: function (given) {
     var open = eventOpen();
     show('staff-code', (event ? eventHeader() : '') +
       '<div class="card" id="st-code-form"><h2>Staff</h2>' +
-      '<p class="muted">' + (open ? "Enter your PIN or this event's staff code." : 'Enter your admin PIN.') + '</p>' +
-      '<p class="st-pin-step">' + (open ? 'PIN or staff code' : 'Admin PIN') + '</p>' + pinPadHtml('st-code') +
+      '<p class="muted">' + (open ? 'Enter your PIN.' : 'Enter your admin PIN.') + '</p>' +
+      '<p class="st-pin-step">' + (open ? 'Your PIN' : 'Admin PIN') + '</p>' + pinPadHtml('st-code') +
       '<button class="btn btn-primary" type="button" id="st-code-open">Open</button>' +
       '<button class="btn btn-secondary" type="button" id="st-back">Back to check-in</button>' +
       '<p class="err" id="st-err" role="alert"></p></div>', false);
@@ -1463,7 +1463,7 @@ window.CheckIn = { start: function (given) {
             staff = { token: res.token, name: res.name };
             if (res.headcount) renderStaffMenu(); else openAdmin();
           } else {
-            // An event's staff code, or a workshop staff member's own PIN (with their name and role).
+            // Someone with a role at the event, by their own PIN (with their name and role).
             staff = { code: entered, who: res.name || '', title: res.title || '' };
             renderStaff(res.headcount);
           }

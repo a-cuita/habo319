@@ -219,10 +219,6 @@ function readAdminPins_() {
   return readPins_().filter(function (x) { return x.admin; });
 }
 
-function staffCodeInUse_(code) {
-  return readEvents_([], []).some(function (e) { return e.staffCode === code; }) || readPins_().some(function (s) { return s.pin === code; });
-}
-
 // Round 4, merged: everyone with a PIN: { row, id, name, email, pin, admin, active, adminChanges }. Only for the server;
 // never sent to a browser.
 function readPins_() {
