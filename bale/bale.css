@@ -176,7 +176,7 @@ body.is-wide { max-width: 1100px; }
 .bg-lockbar.is-open { background: #b91c1c; font-weight: 800; font-style: italic; text-decoration: underline; }
 .bg-lockbar[hidden] { display: none; }
 /* Locked, an empty box is empty: no example in it to mistake for a value. */
-.bg-rec.is-locked .bg-rec-box ::placeholder { color: transparent; }
+.bg-rec.is-locked .bg-rec-box ::placeholder { color: transparent; -webkit-text-fill-color: transparent; }
 .bg-rec.is-locked .bg-rec-box input:disabled, .bg-rec.is-locked .bg-rec-box select:disabled, .bg-rec.is-locked .bg-rec-box textarea:disabled {
   opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); background: var(--surface-2); border-color: var(--border); cursor: default; }
 /* |C1659: on a phone, a table entered by form shows each record as a short card, nothing to scroll sideways:

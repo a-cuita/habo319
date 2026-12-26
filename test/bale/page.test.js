@@ -495,6 +495,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec:not([hidden])');
   if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6d-locked.png') });
   check('a tap anywhere on a record opens it, locked (|C1668)', (await pg.textContent('#rec-title')) === 'A log record' && (await pg.textContent('#rec-lock')) === '🔒locked', await pg.textContent('#rec-title'));
+  const ph = await pg.evaluate(() => getComputedStyle(document.getElementById('rec-time'), '::placeholder').webkitTextFillColor + ' / value=' + JSON.stringify(document.getElementById('rec-time').value));
+  check('locked, an empty field shows no hint: the time\'s "Optional, e.g. 09:30" is hidden', /^rgba\(0, 0, 0, 0\) \/ value=""$/.test(ph), ph);
   await pg.tap('#rec-close');
   check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
