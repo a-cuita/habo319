@@ -555,8 +555,9 @@
         (c.key === 'treatment' && o.suggest ? '<button type="button" class="bg-use" data-use tabindex="-1" hidden>Use plan</button>' : '') + '</td>';
     }
     function rowHtml(vals, id) {
-      if (o.readOnly) {
-        return '<tr>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') + '<td class="c-st"></td></tr>';
+      if (o.readOnly || o.form) {
+        return '<tr' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') +
+          '<td class="c-st">' + (o.form && !o.readOnly ? '<button type="button" class="link-btn bg-edit" data-edit>Edit</button>' : '') + '</td></tr>';
       }
       return '<tr' + (id ? ' data-id="' + esc(id) + '"' : ' class="is-blank"') + '>' + o.cols.map(function (c) { return cellHtml(c, vals[c.key]); }).join('') +
         '<td class="c-st"><span class="bg-st"></span><button type="button" class="link-btn bg-rm" data-rm tabindex="-1"' + (id ? '' : ' hidden') + '>Remove</button></td></tr>';
@@ -709,6 +710,7 @@
     tbody.addEventListener('mousedown', function (e) { if (e.target.closest('[data-use]')) e.preventDefault(); });
     tbody.addEventListener('click', function (e) {
       var use = e.target.closest('[data-use]'), rm = e.target.closest('[data-rm]'), tr = e.target.closest('tr');
+      if (e.target.closest('[data-edit]') && o.form && tr && tr._r) { recForm(o, tr._r.id, rowVals(tr._r.id)); return; }
       var el = e.target.getAttribute && e.target.getAttribute('data-col') ? e.target : null;
       if (use) {
         var cell = input(tr, 'treatment');
@@ -738,20 +740,25 @@
       }
     });
 
+    function rowVals(id) { var r = o.rows.filter(function (x) { return x.id === id; })[0]; return r ? r.vals : o.blank(null); }
+
     return {
-      // Draws the table: its rows, and a blank row at the bottom to type in.
+      // Draws the table: its rows, and a blank row at the bottom to type in. A table entered by form
+      // (|S12-U7) only shows its rows, each with Edit.
       load: function (opts) {
         o = opts;
         tbody.innerHTML = o.rows.map(function (r) { return rowHtml(r.vals, r.id); }).join('');
         Array.prototype.forEach.call(tbody.rows, function (tr, i) { tr._r = { key: ++keys, id: o.rows[i].id, saved: o.rows[i].vals }; });
-        if (o.readOnly) return null;
+        if (o.readOnly || o.form) return null;
         Array.prototype.forEach.call(tbody.rows, suggest);
         return addBlank(tbody.lastElementChild);
       },
+      // A new row, in the form: its date today, not the row above's (|S12-U7).
+      add: function () { if (o && o.form && !o.readOnly) recForm(o, '', o.blank(null)); },
       // Puts in line any row still being typed in, as when leaving the table.
-      flush: function () { if (o && !o.readOnly) Array.prototype.forEach.call(tbody.rows, save); },
+      flush: function () { if (o && !o.readOnly && !o.form) Array.prototype.forEach.call(tbody.rows, save); },
       unsaved: function () {
-        if (!o || o.readOnly) return false;
+        if (!o || o.readOnly || o.form) return false;
         if (pending.length || sending) return true;
         return Array.prototype.some.call(tbody.rows, function (tr) {
           var got = read(tr);
@@ -761,6 +768,110 @@
     };
   }
   function grid(id) { return state.grids.filter(function (g) { return g.id === id; })[0].grid; }
+
+  /* ── |S12-U7: a record entered in a form, not typed into the table. Add opens it for a new one, its date
+     today; Edit opens a saved one, with Remove. It saves when you press Save, the screen dimmed while it
+     does (|S0-U40), never on clicking away. The date opens the calendar, and on a phone the temperatures
+     open the wheel, as the table's cells did. ── */
+
+  var rec = null;
+  function recForm(o, id, vals) {
+    if (!rec) {
+      rec = document.createElement('div');
+      rec.className = 'bg-rec'; rec.id = 'rec'; rec.hidden = true;
+      rec.innerHTML = '<div class="bg-rec-box" role="dialog" aria-modal="true" aria-labelledby="rec-title"><div class="bg-dialog-head"><h2 id="rec-title"></h2>' +
+        '<button class="link-btn" type="button" id="rec-close">Close</button></div><form id="rec-form" novalidate><div id="rec-fields"></div><p class="err" id="rec-err"></p>' +
+        '<div class="bg-rec-btns"><button class="btn btn-primary" type="submit" id="rec-save">Save</button><button class="btn btn-secondary" type="button" id="rec-remove">Remove</button></div></form></div>';
+      document.body.appendChild(rec);
+      $('rec-close').onclick = function () { rec.hidden = true; closeCalendar(); };
+    }
+    var field = function (c) { return $('rec-' + c.key); };
+    var read = function (mark) {
+      var out = { vals: {}, err: '', bad: null };
+      o.cols.forEach(function (c) {
+        var el = field(c), p = c.parse(el.value);
+        if (mark) el.classList.toggle('is-bad', !!p.err);
+        if (p.err && !out.err) { out.err = p.err; out.bad = el; }
+        out.vals[c.key] = p.err ? '' : p.v;
+      });
+      return out;
+    };
+    var plan = function () {
+      var t = $('rec-treatment');
+      if (!t || !o.suggest) return;
+      var text = o.suggest(read().vals), use = $('rec-use');
+      t.placeholder = text ? 'Plan: ' + text : '';
+      // On the label's line, so showing it moves nothing below: a press on Save never misses.
+      use.classList.toggle('is-off', !text || !!t.value.trim());
+      use.setAttribute('data-text', text || '');
+    };
+    $('rec-title').textContent = (id ? 'Change ' : 'Add ') + o.formTitle;
+    $('rec-err').textContent = '';
+    $('rec-remove').hidden = !id;
+    $('rec-fields').innerHTML = o.cols.map(function (c) {
+      var v = vals[c.key], f = 'rec-' + c.key, html;
+      if (c.options) {
+        html = '<select id="' + f + '" class="bg-select"><option value="">' + esc(c.blank || '') + '</option>' + c.options().map(function (x) {
+          return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
+      } else if (c.key === 'notes') {
+        html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>';
+      } else {
+        var touchOnly = TOUCH && (c.wheel || c.calendar);
+        html = '<input id="' + f + '" value="' + esc(c.show(v)) + '" autocomplete="off" spellcheck="' + (c.spell ? 'true' : 'false') + '"' + (c.mode ? ' inputmode="' + c.mode + '"' : '') +
+          (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 9:30 AM"' : '') + '>';
+      }
+      return '<div class="ig">' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
+        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + '</label>') + html + '</div>';
+    }).join('');
+    o.cols.forEach(function (c) {
+      var el = field(c);
+      if (c.options) { el.addEventListener('change', plan); return; }
+      el.addEventListener('input', function () { el.classList.remove('is-bad'); if (c.key === 'treatment') plan(); });
+      // As you leave it, a box reads as the table writes it: 12/15 becomes Dec 15.
+      el.addEventListener('blur', function () { var p = c.parse(el.value); el.classList.toggle('is-bad', !!p.err); if (!p.err && c.key !== 'notes') el.value = c.show(p.v); if (c.key === 'date') plan(); });
+      if (c.calendar) el.addEventListener('click', function () {
+        openCalendar(el, c.parse(el.value).v || today(), function (d) { el.value = c.show(d); el.classList.remove('is-bad'); plan(); });
+      });
+      if (c.wheel && TOUCH) el.addEventListener('click', function () {
+        var now = read().vals, b = o.wheelTitle ? o.wheelTitle(now) : '';
+        openWheel(c.parse(el.value).v !== '' ? c.parse(el.value).v : (o.wheelStart ? o.wheelStart(now) : ''), (b ? b + ' · ' : '') + c.label, function (w) {
+          if (w !== null) { el.value = c.show(w); el.classList.remove('is-bad'); }
+        });
+      });
+    });
+    if ($('rec-use')) $('rec-use').onclick = function () { var t = $('rec-treatment'); t.value = this.getAttribute('data-text'); plan(); t.focus(); };
+    plan();
+    $('rec-form').onsubmit = function (e) {
+      e.preventDefault();
+      var got = read(true), miss = got.err ? null : o.check(got.vals);
+      if (got.err || miss) {
+        var bad = got.err ? got.bad : $('rec-' + miss.col);
+        $('rec-err').textContent = got.err || miss.err;
+        bad.classList.add('is-bad');
+        bad.focus();
+        return;
+      }
+      var done = cover('Saving…');
+      o.saveMany([Object.assign({ key: 'form', id: id || '' }, got.vals)]).then(function (d) {
+        done();
+        var res = (d.results || [])[0];
+        if (res && res.error) { $('rec-err').textContent = res.error; return; }
+        o.merge(d);
+        rec.hidden = true;
+        o.redraw();
+        notice(id ? 'Saved.' : 'Added.', true);
+      }, function (err) { done(); $('rec-err').textContent = err.message; });
+    };
+    $('rec-remove').onclick = function () {
+      if (!window.confirm('Remove this ' + o.formTitle.replace(/^(a|an) /, '') + '? It stays in the Sheet, marked removed.')) return;
+      o.remove(id).then(function () { o.drop(id); rec.hidden = true; o.redraw(); notice('Removed.', true); }, function (err) { $('rec-err').textContent = err.message; });
+    };
+    rec.hidden = false;
+    // Ready to type: the bale, when it isn't picked yet; else the first box that's typed in.
+    var first = o.cols.filter(function (c) { return c.options && !vals[c.key]; })[0] ||
+      o.cols.filter(function (c) { return !c.options && !c.calendar && c.key !== 'time' && !(c.wheel && TOUCH); })[0];
+    if (!TOUCH && first) field(first).focus();
+  }
 
   /* ── Views ── */
 
@@ -1019,8 +1130,15 @@
     $('log-filter').innerHTML = '<button type="button" class="bg-chip" data-go="#/log" aria-pressed="' + !only + '">All bales</button>' + bs.map(function (b) {
       return '<button type="button" class="bg-chip" data-go="#/log/' + esc(b.id) + '" aria-pressed="' + (b.id === only) + '"><span style="background:' + colorOf(b) + '"></span>' + esc(b.name) + '</button>';
     }).join('');
+    $('log-add').hidden = $('gh-add').hidden = !!state.viewing;
+    $('log-add').onclick = function () { grid('log').add(); };
+    $('gh-add').onclick = function () { grid('gh').add(); };
+    // After a save, the log is drawn again where you were on it.
+    var redraw = function () { var y = window.scrollY; drawLog(state.logBale); window.scrollTo(0, y); };
     var blank = grid('log').load({
       readOnly: !!state.viewing,
+      form: true, formTitle: 'a log record', redraw: redraw,
+      drop: function (id) { state.data.log = state.data.log.filter(function (r) { return r.id !== id; }); },
       cols: [
         { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
         { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock },
@@ -1037,7 +1155,7 @@
       empty: function (v) { return v.temp === '' && !v.treatment && !v.notes && !v.time; },
       check: function (v) {
         if (!v.date) return { err: 'Each row needs a date.', col: 'date' };
-        if (!v.bale) return { err: 'Which bale? Choose it in the Bale column.', col: 'bale' };
+        if (!v.bale) return { err: 'Which bale? Choose one in Bale.', col: 'bale' };
         if (v.temp === '' && !v.treatment && !v.notes) return { err: 'Add a temperature, a treatment or a note.', col: 'temp' };
         return null;
       },
@@ -1060,6 +1178,8 @@
       var temp = function (key, label) { return { key: key, label: label, cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp }; };
       grid('gh').load({
         readOnly: !!state.viewing,
+        form: true, formTitle: 'a greenhouse day', redraw: redraw,
+        drop: function (id) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.id !== id; }); },
         cols: [{ key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
           temp('lo', 'Low °F'), temp('hi', 'High °F'),
           { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }],

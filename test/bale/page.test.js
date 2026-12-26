@@ -33,8 +33,8 @@ const weatherAsked = [];  // what the page asked Open-Meteo
 
 // token: the sign-in this phone starts with (the admin's unless given; '' for none). params: the address's, like ?pass=.
 async function open(b, { preview = false, connected = false, width = 390, height = 844, touch = false, token = ADMIN, params = {}, tour = false } = {}) {
-  const ctx = await b.newContext(touch ? Object.assign({}, devices['Pixel 7'], { timezoneId: 'America/Chicago', deviceScaleFactor: 1 })
-    : { viewport: { width, height }, deviceScaleFactor: 1, timezoneId: 'America/Chicago' });
+  const ctx = await b.newContext(touch ? Object.assign({}, devices['Pixel 7'], { timezoneId: 'America/Chicago', deviceScaleFactor: SHOTS ? 2 : 1 })
+    : { viewport: { width, height }, deviceScaleFactor: SHOTS ? 2 : 1, timezoneId: 'America/Chicago' });
   // The first-open tour (|C1466) is skipped, as a gardener who's seen it would, except where it's what's tried.
   if (!tour) await ctx.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
@@ -233,88 +233,108 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-log:not([hidden])');
   check('the log shows every bale\'s rows, with a button for each bale', (await pg.locator('#log-filter .bg-chip').allTextContents()).join('|') === 'All bales|Castings|Bale 2|Bale 5|Bale 3|Bale 4' &&
     (await pg.getAttribute('#log-filter .bg-chip >> nth=0', 'aria-pressed')) === 'true', await pg.locator('#log-filter .bg-chip').allTextContents());
-  check('the Bale column is a dropdown of the garden\'s bales', await cell(pg, 'log-table', 0, 'bale').evaluate(e => e.tagName) === 'SELECT' &&
-    (await cell(pg, 'log-table', 0, 'bale').locator('option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4', '');
-  await cell(pg, 'log-table', 0, 'date').click();
-  check('clicking a date opens a calendar, at its month (|C1426)', await visible(pg, 'calendar') && (await pg.textContent('#calendar strong')) === 'December 2026' &&
-    (await pg.getAttribute('#calendar .is-picked', 'data-day')) === '2026-12-20', '');
+  // |S12-U7: the log entered in a form, not typed into the table; its date today; saved on Save, never on clicking away.
+  check('the log: Add a record, and no blank row to type in (|S12-U7)', await visible(pg, 'log-add') && await pg.locator('#log-table tbody tr').count() === 0 && await pg.locator('#log-table input').count() === 0, '');
+  await pg.click('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  const labels = await pg.locator('#rec-fields label').allTextContents();
+  check('Add a record opens a form over the screen: Date (today, Dec 20), Time, Bale, Temp °F, Treatment and Notes, with Save', (await pg.textContent('#rec-title')) === 'Add a log record' &&
+    (await pg.inputValue('#rec-date')) === 'Dec 20' && labels.join('|') === 'Date|Time|Bale|Temp °F|Treatment|Notes' && await visible(pg, 'rec-save'), [await pg.inputValue('#rec-date'), labels]);
+  check('a new record has no Remove; its Bale is a dropdown of the garden\'s bales, ready to pick', !(await visible(pg, 'rec-remove')) &&
+    (await pg.locator('#rec-bale option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4' && await pg.evaluate(() => document.activeElement.id) === 'rec-bale', '');
+  await pg.click('#rec-date');
+  check('clicking the date opens the calendar over the form, at its month (|C1426)', await visible(pg, 'calendar') && (await pg.textContent('#calendar strong')) === 'December 2026' &&
+    (await pg.getAttribute('#calendar .is-picked', 'data-day')) === '2026-12-20' && await pg.evaluate(() => { const b = document.querySelector('#calendar [data-day="2026-12-15"]').getBoundingClientRect(); return document.elementFromPoint(b.left + 5, b.top + 5).closest('#calendar') !== null; }), '');
   await shot(pg, '2a-calendar');
   await pg.click('#calendar [data-day="2026-12-15"]');
-  check('a day picked on the calendar goes in the cell, and the calendar closes', (await cell(pg, 'log-table', 0, 'date').inputValue()) === 'Dec 15' && !(await visible(pg, 'calendar')), await cell(pg, 'log-table', 0, 'date').inputValue());
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.type('9');
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.type('c');
-  check('in the dropdown, a letter picks the bale', (await cell(pg, 'log-table', 0, 'bale').inputValue()) === id('Castings'), await cell(pg, 'log-table', 0, 'bale').inputValue());
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.type('118');
-  await pg.keyboard.press('Tab');
-  check('the plan\'s step for that day is offered in Treatment', (await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder')) === 'Plan: No fertilizer; water to saturation', await cell(pg, 'log-table', 0, 'treatment').getAttribute('placeholder'));
-  await row(pg, 'log-table', 0).locator('[data-use]').click();
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.type('steaming');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 0);
-  check('the row saved as you left it', data().log.some(x => x.date === '2026-12-15' && x.time === '09:00' && x.temp === 118 && x.notes === 'steaming'), data().log);
-  // Rows typed one after another while saving is slow: nothing waits, and they go together (1).
+  check('a day picked on the calendar goes in the box, and the calendar closes', (await pg.inputValue('#rec-date')) === 'Dec 15' && !(await visible(pg, 'calendar')), await pg.inputValue('#rec-date'));
+  await pg.fill('#rec-time', '9');
+  await pg.selectOption('#rec-bale', id('Castings'));
+  await pg.fill('#rec-temp', '118');
+  check('the plan\'s step for that bale and day is offered in Treatment', (await pg.getAttribute('#rec-treatment', 'placeholder')) === 'Plan: No fertilizer; water to saturation' && await visible(pg, 'rec-use'), await pg.getAttribute('#rec-treatment', 'placeholder'));
+  if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '2c-log-form-plan.png') });
+  await pg.click('#rec-use');
+  await pg.fill('#rec-notes', 'steaming');
+  await shot(pg, '2b-log-form');
+  const saves = () => calls.filter(c => c.action === 'logSaveMany').length, before = saves();
+  await pg.click('#rec-title');
+  await pg.mouse.click(4, 600);
+  check('clicking away, on the form or the dimmed page around it, saves nothing: it waits for Save (|S12-U7)', saves() === before && data().log.length === 0 && await visible(pg, 'rec'), '');
   slow = 700;
-  const before = calls.filter(c => c.action === 'logSaveMany').length;
-  for (const [n, digit, temp] of [[1, '2', '121'], [2, '5', '99.5'], [3, '3', '95']]) {
-    await cell(pg, 'log-table', n, 'bale').focus();
-    await pg.keyboard.type(digit);
-    await pg.keyboard.press('Tab');
-    await pg.keyboard.type(temp);
-    await pg.keyboard.press('Enter');
-  }
-  check('rows typed one after another wait their turn, without stopping you', await row(pg, 'log-table', 3).locator('.bg-st').textContent() !== '✓ Saved' &&
-    (await cell(pg, 'log-table', 4, 'date').inputValue()) === 'Dec 15', await row(pg, 'log-table', 3).locator('.bg-st').textContent());
-  await saved(pg, 'log-table', 3);
+  await pg.click('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('working-box').open);
+  check('Save dims the screen, "Saving…" (|S0-U40)', (await pg.textContent('#working-box .bg-working-text')) === 'Saving…', await pg.textContent('#working-box'));
+  await pg.waitForSelector('#rec', { state: 'hidden' });
   slow = 0;
-  const batches = calls.filter(c => c.action === 'logSaveMany').slice(before);
-  check('and save in fewer requests than rows, together', data().log.length === 4 && batches.length < 3 && batches.some(c => c.rows > 1), batches);
-  check('a word of a bale\'s name picks it: "2" is Bale 2', data().log.some(x => x.temp === 121 && x.bale === id('Bale 2')), '');
-  await cell(pg, 'log-table', 4, 'temp').click();
-  await pg.keyboard.type('90');
-  await pg.keyboard.press('Enter');
-  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr')[4].classList.contains('is-err'));
-  check('a row with no bale is marked, and not saved', (await row(pg, 'log-table', 4).textContent()).includes('Which bale?') && data().log.length === 4, await row(pg, 'log-table', 4).textContent());
-  await cell(pg, 'log-table', 4, 'bale').selectOption(id('Bale 4'));
-  await cell(pg, 'log-table', 4, 'notes').click();
-  await pg.keyboard.type('mushrooms');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 4);
-  check('fixed, it saves, and the notice of its error goes', data().log.length === 5 && !(await visible(pg, 'notice')), data().log.length);
-  await cell(pg, 'log-table', 0, 'temp').fill('119');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 0);
-  check('any cell can be fixed later, in place', data().log.length === 5 && data().log.find(x => x.notes === 'steaming').temp === 119, '');
-  // More rows for Castings: a gap of days, a feeding, and today.
-  for (const [n, day, temp, what] of [[5, '12/18', '124', '½ cup'], [6, '12/20', '130', '']]) {
-    await cell(pg, 'log-table', n, 'date').fill(day);
-    await cell(pg, 'log-table', n, 'bale').selectOption(id('Castings'));
-    await cell(pg, 'log-table', n, 'temp').fill(temp);
-    if (what) await cell(pg, 'log-table', n, 'treatment').fill(what);
-    await pg.keyboard.press('Enter');
-    await saved(pg, 'log-table', n);
-  }
+  check('saved on Save, the form closes, and the record is a row in the log', data().log.length === 1 && data().log.some(x => x.date === '2026-12-15' && x.time === '09:00' && x.temp === 118 && x.notes === 'steaming' &&
+    x.treatment === 'No fertilizer; water to saturation') && await pg.locator('#log-table tbody tr').count() === 1, data().log);
+  const addRec = async v => {
+    await pg.click('#log-add');
+    await pg.waitForSelector('#rec:not([hidden])');
+    if (v.date) await pg.fill('#rec-date', v.date);
+    if (v.bale) await pg.selectOption('#rec-bale', id(v.bale));
+    if (v.temp) await pg.fill('#rec-temp', v.temp);
+    if (v.what) await pg.fill('#rec-treatment', v.what);
+    if (v.notes) await pg.fill('#rec-notes', v.notes);
+    await pg.click('#rec-save');
+    if (v.stays) return;
+    await pg.waitForSelector('#rec', { state: 'hidden' });
+  };
+  await addRec({ bale: 'Bale 2', temp: '121' });
+  check('a new record\'s date is today, not the row above\'s (|S12-U7)', data().log.some(x => x.temp === 121 && x.date === '2026-12-20'), data().log.find(x => x.temp === 121));
+  await pg.locator('#log-table tbody tr', { hasText: '121' }).locator('[data-edit]').click();
+  await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-date', '12/15');
+  await pg.click('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  for (const [bale, temp] of [['Bale 5', '99.5'], ['Bale 3', '95']]) await addRec({ date: '12/15', bale, temp });
+  await addRec({ date: '12/15', temp: '90', stays: true });
+  await pg.waitForFunction(() => document.querySelector('#rec-err').textContent !== '');
+  check('a record with no bale says so in its form, and isn\'t saved', (await pg.textContent('#rec-err')) === 'Which bale? Choose one in Bale.' && data().log.length === 4 && await visible(pg, 'rec'), await pg.textContent('#rec-err'));
+  await pg.selectOption('#rec-bale', id('Bale 4'));
+  await pg.fill('#rec-notes', 'mushrooms');
+  await pg.click('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  check('fixed, it saves', data().log.length === 5 && data().log.some(x => x.notes === 'mushrooms' && x.bale === id('Bale 4')), data().log.length);
+  // Edit (|Q1221 (a)): the same form, with Remove.
+  await pg.locator('#log-table tbody tr', { hasText: 'steaming' }).locator('[data-edit]').click();
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('Edit on a row opens it in the same form, with its values, and Remove (|Q1221 (a))', (await pg.textContent('#rec-title')) === 'Change a log record' && (await pg.inputValue('#rec-temp')) === '118' &&
+    (await pg.inputValue('#rec-time')) === '9:00 AM' && await visible(pg, 'rec-remove'), await pg.inputValue('#rec-temp'));
+  await pg.fill('#rec-temp', '119');
+  await pg.click('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  check('changed on Save, in place: no new row', data().log.length === 5 && data().log.find(x => x.notes === 'steaming').temp === 119, '');
+  // More records for Castings: a gap of days, a feeding, and today.
+  await addRec({ date: '12/18', bale: 'Castings', temp: '124', what: '½ cup' });
+  await addRec({ bale: 'Castings', temp: '130' });
   check('the log fits the phone, its table scrolling inside its card', await wide(pg) <= 390, await wide(pg));
   await shot(pg, '2-log');
-  await row(pg, 'log-table', 2).locator('[data-rm]').click();
-  await pg.waitForFunction(() => document.querySelectorAll('#log-table tbody tr').length === 7);
-  check('a row removed leaves the log (|C1420)', data().log.length === 6, data().log.length);
+  await pg.locator('#log-table tbody tr', { hasText: '99.5' }).locator('[data-edit]').click();
+  await pg.waitForSelector('#rec:not([hidden])');
+  await pg.click('#rec-remove');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  check('Remove, in its form: the record leaves the log (|C1420)', data().log.length === 6 && await pg.locator('#log-table tbody tr').count() === 6, data().log.length);
 
-  // The greenhouse's days (15 (a)), under the log.
-  check('the greenhouse\'s table is there, for a garden in one', await visible(pg, 'gh-card'), '');
-  await cell(pg, 'gh-table', 0, 'date').fill('12/15');
-  await cell(pg, 'gh-table', 0, 'lo').fill('45');
-  await cell(pg, 'gh-table', 0, 'hi').fill('82');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'gh-table', 0);
-  check('a greenhouse day saved, and the next row is the next day', data().greenhouse.length === 1 && data().greenhouse[0].hi === 82 && (await cell(pg, 'gh-table', 1, 'date').inputValue()) === 'Dec 16', data().greenhouse);
-  await cell(pg, 'gh-table', 1, 'lo').fill('47');
-  await cell(pg, 'gh-table', 1, 'hi').fill('79');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'gh-table', 1);
+  // The greenhouse's days (15 (a)), under the log, the same way (|Q1222 (a)).
+  check('the greenhouse\'s table is there, for a garden in one, with Add a day', await visible(pg, 'gh-card') && await visible(pg, 'gh-add') && await pg.locator('#gh-table input').count() === 0, '');
+  await pg.click('#gh-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('Add a day opens its form: Date (today), Low °F, High °F and Notes', (await pg.textContent('#rec-title')) === 'Add a greenhouse day' && (await pg.inputValue('#rec-date')) === 'Dec 20' &&
+    (await pg.locator('#rec-fields label').allTextContents()).join('|') === 'Date|Low °F|High °F|Notes', await pg.locator('#rec-fields label').allTextContents());
+  await pg.fill('#rec-date', '12/15');
+  await pg.fill('#rec-lo', '45');
+  await pg.fill('#rec-hi', '82');
+  await pg.click('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  check('a greenhouse day saved on Save', data().greenhouse.length === 1 && data().greenhouse[0].hi === 82 && await pg.locator('#gh-table tbody tr').count() === 1, data().greenhouse);
+  await pg.click('#gh-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-date', '12/16');
+  await pg.fill('#rec-lo', '47');
+  await pg.fill('#rec-hi', '79');
+  await pg.click('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
 
   // A bale's page opens the log at that bale (14).
   await pg.click('#v-log [data-back]');
@@ -322,12 +342,16 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#bale-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   const rowsShown = await pg.locator('#log-table tbody tr').count();
-  check('opened from Castings: only its rows, and its button pressed', (await pg.textContent('#log-title')) === 'The log · Castings' && rowsShown === 4 &&
+  check('opened from Castings: only its rows, and its button pressed', (await pg.textContent('#log-title')) === 'The log · Castings' && rowsShown === 3 &&
     (await pg.getAttribute('#log-filter .bg-chip >> nth=1', 'aria-pressed')) === 'true', [await pg.textContent('#log-title'), rowsShown]);
-  check('its new row has Castings already', (await cell(pg, 'log-table', 3, 'bale').inputValue()) === id('Castings'), '');
+  await pg.click('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('its Add a record has Castings already', (await pg.inputValue('#rec-bale')) === id('Castings'), '');
+  await pg.click('#rec-close');
+  check('Close shuts the form, saving nothing', !(await visible(pg, 'rec')) && data().log.length === 6, '');
   await pg.click('#log-filter .bg-chip >> nth=0');
   await pg.waitForFunction(() => document.querySelector('#log-title').textContent === 'The log');
-  check('All bales shows every row again', await pg.locator('#log-table tbody tr').count() === 7, await pg.locator('#log-table tbody tr').count());
+  check('All bales shows every row again', await pg.locator('#log-table tbody tr').count() === 6, await pg.locator('#log-table tbody tr').count());
 
   // The garden: no Done buttons; logged today; the graph in layers, with the weather (7, 9, 10).
   await pg.click('#v-log [data-back]');
@@ -386,17 +410,17 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-log:not([hidden])');
   const sizes = await pg.evaluate(() => { const w = document.querySelector('#log-table').closest('.bg-sheet-wrap'); return [document.body.getBoundingClientRect().width, w.scrollWidth, w.clientWidth]; });
   check('the log gets the screen\'s width, with no scrolling sideways', sizes[0] > 1000 && sizes[1] <= sizes[2], sizes);
-  check('ready to type: the blank row\'s bale', await pg.evaluate(() => document.activeElement.getAttribute('data-col')) === 'bale', '');
-  await pg.keyboard.type('3');
-  await pg.keyboard.press('Tab');
+  await pg.click('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('ready to type: its form\'s bale', await pg.evaluate(() => document.activeElement.id) === 'rec-bale', await pg.evaluate(() => document.activeElement.id));
+  await pg.selectOption('#rec-bale', id('Bale 3'));
+  await pg.fill('#rec-notes', 'checked by hand');
+  await pg.focus('#rec-temp');
   await pg.keyboard.type('100');
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.press('Tab');
-  await pg.keyboard.type('checked by hand');
   await pg.keyboard.press('Enter');
-  await saved(pg, 'log-table', 6);
+  await pg.waitForSelector('#rec', { state: 'hidden' });
   const b3 = data().log.find(x => x.notes === 'checked by hand');
-  check('a row typed with the keyboard alone: "3" picks Bale 3, the date carried from the row above', b3 && b3.date === '2026-12-20' && b3.temp === 100 && b3.bale === id('Bale 3'), b3);
+  check('Enter in the form saves it, as Save does: Bale 3, its date today', b3 && b3.date === '2026-12-20' && b3.temp === 100 && b3.bale === id('Bale 3'), b3);
   await shot(pg, '5-log-computer');
   check('no errors at a computer\'s width', errs.length === 0, errs);
   await ctx.close();
@@ -406,24 +430,26 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-garden:not([hidden])');
   await pg.tap('#go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
-  const n = await pg.locator('#log-table tbody tr').count() - 1;
-  check('on a phone, the date and temperature aren\'t typed: no keyboard pops up', await cell(pg, 'log-table', n, 'date').getAttribute('readonly') !== null && await cell(pg, 'log-table', n, 'temp').getAttribute('readonly') !== null, '');
-  await cell(pg, 'log-table', n, 'date').tap();
+  await pg.tap('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('on a phone, the date and temperature aren\'t typed: no keyboard pops up', await pg.getAttribute('#rec-date', 'readonly') !== null && await pg.getAttribute('#rec-temp', 'readonly') !== null, '');
+  check('and its form fits the phone', await pg.evaluate(() => document.querySelector('.bg-rec-box').getBoundingClientRect().right <= innerWidth), '');
+  await pg.tap('#rec-date');
   await pg.waitForSelector('#calendar:not([hidden])');
   await pg.tap('#calendar [data-day="2026-12-19"]');
-  check('on a phone, tapping the date opens the calendar, and a tap picks the day', (await cell(pg, 'log-table', n, 'date').inputValue()) === 'Dec 19', await cell(pg, 'log-table', n, 'date').inputValue());
-  await cell(pg, 'log-table', n, 'bale').selectOption(id('Castings'));
-  await cell(pg, 'log-table', n, 'temp').tap();
+  check('on a phone, tapping the date opens the calendar, and a tap picks the day', (await pg.inputValue('#rec-date')) === 'Dec 19', await pg.inputValue('#rec-date'));
+  await pg.selectOption('#rec-bale', id('Castings'));
+  await pg.tap('#rec-temp');
   await pg.waitForSelector('#wheel:not([hidden])');
-  check('tapping the temperature opens the wheel, at Castings\' last reading', (await pg.textContent('.bg-wheel-title')) === 'Castings · Temp °F' &&
+  check('tapping the temperature opens the wheel over the form, at Castings\' last reading', (await pg.textContent('.bg-wheel-title')) === 'Castings · Temp °F' &&
     await pg.evaluate(() => Math.round(document.querySelector('[data-w="deg"]').scrollTop / 40)) === 130, await pg.evaluate(() => document.querySelector('[data-w="deg"]').scrollTop));
   await shot(pg, '6-wheel');
   await pg.evaluate(() => { document.querySelector('[data-w="deg"]').scrollTop = 128 * 40; document.querySelector('[data-w="tenth"]').scrollTop = 4 * 40; });
   await pg.tap('[data-w="done"]');
-  check('Done puts it in the cell: 128.4', (await cell(pg, 'log-table', n, 'temp').inputValue()) === '128.4' && !(await visible(pg, 'wheel')), await cell(pg, 'log-table', n, 'temp').inputValue());
-  await pg.tap('#log-title');
-  await saved(pg, 'log-table', n);
-  check('and the row saves, with 128.4°F', data().log.some(x => x.temp === 128.4 && x.bale === id('Castings')), '');
+  check('Done puts it in the box: 128.4', (await pg.inputValue('#rec-temp')) === '128.4' && !(await visible(pg, 'wheel')), await pg.inputValue('#rec-temp'));
+  await pg.tap('#rec-save');
+  await pg.waitForSelector('#rec', { state: 'hidden' });
+  check('and Save saves it, with 128.4°F', data().log.some(x => x.temp === 128.4 && x.bale === id('Castings')), '');
   check('the phone\'s log fits its screen', await wide(pg) <= (await pg.evaluate(() => innerWidth)), await wide(pg));
   check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
