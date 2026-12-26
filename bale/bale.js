@@ -556,7 +556,7 @@
     }
     function rowHtml(vals, id) {
       if (o.readOnly || o.form) {
-        return '<tr' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') +
+        return '<tr' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '" data-label="' + esc(c.label) + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') +
           '<td class="c-st">' + (o.form && !o.readOnly ? '<button type="button" class="link-btn bg-edit" data-edit>Edit</button>' : '') + '</td></tr>';
       }
       return '<tr' + (id ? ' data-id="' + esc(id) + '"' : ' class="is-blank"') + '>' + o.cols.map(function (c) { return cellHtml(c, vals[c.key]); }).join('') +
@@ -710,7 +710,8 @@
     tbody.addEventListener('mousedown', function (e) { if (e.target.closest('[data-use]')) e.preventDefault(); });
     tbody.addEventListener('click', function (e) {
       var use = e.target.closest('[data-use]'), rm = e.target.closest('[data-rm]'), tr = e.target.closest('tr');
-      if (e.target.closest('[data-edit]') && o.form && tr && tr._r) { recForm(o, tr._r.id, rowVals(tr._r.id)); return; }
+      // A row of a table entered by form opens with Edit, or a tap anywhere on it (|C1659).
+      if (o.form && !o.readOnly && tr && tr._r && tr._r.id) { recForm(o, tr._r.id, rowVals(tr._r.id)); return; }
       var el = e.target.getAttribute && e.target.getAttribute('data-col') ? e.target : null;
       if (use) {
         var cell = input(tr, 'treatment');
@@ -747,6 +748,7 @@
       // (|S12-U7) only shows its rows, each with Edit.
       load: function (opts) {
         o = opts;
+        table.classList.toggle('is-form', !!o.form);
         tbody.innerHTML = o.rows.map(function (r) { return rowHtml(r.vals, r.id); }).join('');
         Array.prototype.forEach.call(tbody.rows, function (tr, i) { tr._r = { key: ++keys, id: o.rows[i].id, saved: o.rows[i].vals }; });
         if (o.readOnly || o.form) return null;
@@ -1143,7 +1145,8 @@
         { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
         { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock },
         { key: 'bale', label: 'Bale', cls: 'c-bale', carry: !!only, blank: 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
-          parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: String },
+          // Shown by its name, the one you know it by, never its id (|C1660).
+          parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: function (v) { return v && ids[v] ? ids[v].name : ''; } },
         { key: 'temp', label: 'Temp °F', cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp },
         { key: 'treatment', label: 'Treatment', cls: 'c-treat', spell: true, parse: plain, show: String },
         { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }

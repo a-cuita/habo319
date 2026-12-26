@@ -421,6 +421,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
   const b3 = data().log.find(x => x.notes === 'checked by hand');
   check('Enter in the form saves it, as Save does: Bale 3, its date today', b3 && b3.date === '2026-12-20' && b3.temp === 100 && b3.bale === id('Bale 3'), b3);
+  check('at a computer\'s width the Bale column shows each bale\'s name, not its id (|C1660)', (await pg.locator('#log-table tbody tr', { hasText: 'checked by hand' }).locator('td.c-bale').textContent()) === 'Bale 3', await pg.locator('#log-table tbody tr', { hasText: 'checked by hand' }).locator('td.c-bale').textContent());
   await shot(pg, '5-log-computer');
   check('no errors at a computer\'s width', errs.length === 0, errs);
   await ctx.close();
@@ -451,6 +452,19 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
   check('and Save saves it, with 128.4°F', data().log.some(x => x.temp === 128.4 && x.bale === id('Castings')), '');
   check('the phone\'s log fits its screen', await wide(pg) <= (await pg.evaluate(() => innerWidth)), await wide(pg));
+  // |C1659, |C1660: on a phone each record is a short card, nothing to scroll sideways, its bale by name.
+  const cards = await pg.evaluate(() => { const w = document.querySelector('#log-table').closest('.bg-sheet-wrap'), tr = document.querySelector('#log-table tbody tr');
+    return { scroll: w.scrollWidth - w.clientWidth, head: getComputedStyle(document.querySelector('#log-table thead')).display, grid: getComputedStyle(tr).display, text: [...document.querySelectorAll('#log-table tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ')).join(' | ') }; });
+  check('on a phone the log\'s rows are short cards: no sideways scrolling, no column heads (|C1659)', cards.scroll <= 1 && cards.head === 'none' && cards.grid === 'flex', cards);
+  check('each shows its bale by name, never its id (|C1660)', /Castings/.test(cards.text) && !/\bB[0-9a-f]{6,}/.test(cards.text), cards.text.slice(0, 300));
+  check('and the Greenhouse\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
+    return w.scrollWidth - w.clientWidth <= 1 && c[1].textContent === '45' && pre(c[1], '::before') === '"Low "' && pre(c[2], '::before') === '"· High "' && pre(c[1], '::after') === '"°F"'; }),
+    await pg.evaluate(() => document.querySelector('#gh-table tbody tr').innerText));
+  if (SHOTS) { await pg.evaluate(() => document.getElementById('v-log').scrollIntoView()); await pg.screenshot({ path: path.join(SHOTS, '6b-log-phone.png') }); }
+  await pg.tap('#log-table tbody tr:first-child td.c-bale');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('a tap anywhere on a record opens it in its form (|C1659)', (await pg.textContent('#rec-title')) === 'Change a log record', await pg.textContent('#rec-title'));
+  await pg.tap('#rec-close');
   check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
 
