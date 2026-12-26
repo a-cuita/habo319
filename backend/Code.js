@@ -229,6 +229,7 @@ function actions_() {
     staffRecordCount: staffRecordCount_,
     staffSetPresent: staffSetPresent_,
     staffChangePin: staffChangePin_,
+    staffOwnPin: staffOwnPin_,
     adminPage: adminPage_,
     admin: adminCall_,
     workshopInfo: workshopInfo_,

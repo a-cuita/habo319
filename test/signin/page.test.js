@@ -206,7 +206,18 @@ async function waits(pg, press, words, name) {
     check('…its dots show what\'s typed', (await pg.textContent('#st-code-dots')) === '●'.repeat(lena.pin.length), await pg.textContent('#st-code-dots'));
     if (SHOTS) await pg.locator('#st-code-form').screenshot({ path: path.join(SHOTS, 'staff-sign-in-pad.png') });
     await pg.click('#st-code-open');
+    // |Q1209: the PIN made for her works once: first, she picks her own, on the same pad, twice.
+    await pg.waitForSelector('#st-own-form');
+    check('Q1209: her first PIN works once: "Pick your own PIN", on a pad, 4 to 8 numbers', /Pick your own PIN/.test(await pg.textContent('#st-own-form')) &&
+      /The PIN from your email works once/.test(await pg.textContent('#st-own-form')) && (await pg.$$('#st-own-pad .pin-key')).length === 12 && (await pg.$$('#st-own-form input')).length === 0, await pg.textContent('#st-own-form'));
+    for (const d of '864201') await pg.click('#st-own-pad [data-key="' + d + '"]');
+    await pg.click('#st-own-next');
+    check('…then "The same again"', (await pg.textContent('#st-own-step')) === 'The same again' && (await pg.textContent('#st-own-next')) === 'Save my PIN', '');
+    for (const d of '864201') await pg.click('#st-own-pad [data-key="' + d + '"]');
+    await waits(pg, () => pg.click('#st-own-next'), 'Saving your PIN…', 'picking her own PIN');
     await pg.waitForSelector('.staff');
+    check('…saved: it\'s hers in People, picked by Themselves', String(tab('People').find(r => r[0] === lena.id)[16]) === '864201' && tab('People').find(r => r[0] === lena.id)[14] === 'Themselves', tab('People').find(r => r[0] === lena.id));
+    lena.pin = '864201';
     check('Staff, with Lena\'s own PIN: "Signed in as Lena Leader, Workshop leader", and the roll, everyone ticked', /Signed in as Lena Leader, Workshop leader\./.test(await pg.textContent('.staff')) &&
       (await pg.textContent('#checkin')).includes('The roll') && (await pg.$$('[data-present]')).length >= 2 && (await pg.$$eval('[data-present]', bs => bs.every(x => x.checked))), await pg.textContent('#checkin'));
     check('round 3: a workshop\'s Staff screen is the roll, with no head count to record (|Q1195)', !(await pg.$('#st-record')) && !(await pg.textContent('#checkin')).includes('Record a head count'), '');

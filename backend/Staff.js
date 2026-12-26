@@ -32,6 +32,11 @@ function staffSignIn_(req) {
   var open = !!ev && checkinWindow_(ev).status === 'open';
 
   var admin = pin && readAdminPins_().filter(function (a) { return a.active && a.pin === pin; })[0];
+  // |Q1209: a one-time PIN (from their email) signs no one in: they pick their own first (staffOwnPin).
+  if (admin && admin.temporary) {
+    logSignIn_('One-time PIN: asked for their own', ref_(admin), ev, where);
+    return { mustChange: true, admin: true, name: admin.name };
+  }
   if (admin) {
     var token = Utilities.getUuid();
     CacheService.getScriptCache().put('admin-session:' + token, admin.id, ADMIN_SESSION_SECONDS);
@@ -41,6 +46,10 @@ function staffSignIn_(req) {
   // The people at the event, each with their own PIN (People), while its check-in is open.
   var ws = workshopStaffFor_(ev, pin);
   if (ws && !open) throw new Error('Your PIN for ' + ev.name + ' works while its check-in is open, from an hour before it starts.');
+  if (ws && ws.temporary) {
+    logSignIn_('One-time PIN: asked for their own', ws.name + ' (' + ws.role + ')', ev, where);
+    return { mustChange: true, admin: false, name: ws.name, title: ws.role };
+  }
   if (ws) {
     logSignIn_('Their own PIN', ws.name + ' (' + ws.role + ')', ev, where);
     return { role: 'staff', name: ws.name, title: ws.role, headcount: headcount_(ev) };
@@ -48,6 +57,32 @@ function staffSignIn_(req) {
   logSignIn_('Wrong code', '', ev, where);
   noteWrongCode_(SIGNIN_SCOPE, open ? 'That PIN doesn\'t open this event. Check the PIN in your invitation.'
     : "That isn't an admin PIN. Your own PIN opens an event while its check-in is open.");
+}
+
+// |Q1209: signed in with a one-time PIN, they pick their own (an admin's 6 to 8 numbers, anyone else's 4 to 8), and are
+// then signed in with it, as staffSignIn would. The one-time PIN stops working.
+function staffOwnPin_(req) {
+  ensureSchema_();
+  var ev = clean_(req.code, 20) ? findEventByCode_(req.code) : null;
+  var where = req.kiosk === true ? 'iPad' : 'Phone or computer';
+  requireNotLocked_(SIGNIN_SCOPE);
+  var pin = clean_(req.pin, 20);
+  var me = pin && readPins_().filter(function (s) { return s.active && s.temporary && s.pin === pin; })[0];
+  var open = !!ev && checkinWindow_(ev).status === 'open';
+  if (!me || (!me.admin && !(open && workshopStaffFor_(ev, pin)))) noteWrongCode_(SIGNIN_SCOPE, 'Sign in again with the PIN from your email.');
+  var fresh = String(req.newPin == null ? '' : req.newPin).trim();
+  if (me.admin && !/^[0-9]{6,8}$/.test(fresh)) throw new Error('An admin\'s PIN is 6 to 8 numbers: it opens the admin tools.');
+  if (fresh === pin) throw new Error('Pick a PIN of your own, not the one from your email.');
+  var chosen = typedPin_(fresh, me.id);
+  if (!chosen) noteWrongCode_(SIGNIN_SCOPE, 'Pick a different PIN.');
+  withLock_(function () {
+    var sheet = getDb_().getSheetByName(TABS.people.name);
+    sheet.getRange(me.row, PERSON_COL.pin).setNumberFormat('@').setValue(chosen);
+    writeAdminCopy_(sheet, me.row);
+    sheet.getRange(me.row, PERSON_COL.pinChanged, 1, 2).setValues([[new Date(), 'Themselves']]);
+  });
+  logSignIn_('Their own PIN: picked, in place of the one-time one', ref_(me), ev, where);
+  return staffSignIn_({ code: req.code, pin: chosen, kiosk: req.kiosk });
 }
 
 // One row on the Staff Sign-ins tab. A problem writing it never stops a

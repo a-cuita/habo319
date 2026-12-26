@@ -106,7 +106,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.click('[data-mode="people"]');
   await pg.locator('#people-list .item', { hasText: 'Lena Leader' }).locator('.edit').click();
   await pg.waitForSelector('#p-pin', { state: 'visible' });
-  check('…her form says her PIN is set', (await pg.getAttribute('#p-pin', 'placeholder')) === 'Set. Type one to change it', await pg.getAttribute('#p-pin', 'placeholder'));
+  check('…her form says her PIN is set, and one-time (|Q1209): made for her, until she picks her own', (await pg.getAttribute('#p-pin', 'placeholder')) === 'Set (one-time, until they pick their own). Type one to change it', await pg.getAttribute('#p-pin', 'placeholder'));
   await pg.fill('#p-pin', '5791');
   await pg.click('#p-save');
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);

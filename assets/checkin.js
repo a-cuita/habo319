@@ -744,14 +744,9 @@ window.CheckIn = { start: function (given) {
       App.api('staffSignIn', { code: event ? event.code : '', pin: entered, kiosk: kiosk })
         .then(function (res) {
           if (codePad) { codePad.stop(); codePad = null; }
-          if (res.role === 'admin') {
-            staff = { token: res.token, name: res.name };
-            if (res.headcount) renderStaffMenu(); else openAdmin();
-          } else {
-            // Someone with a role at the event, by their own PIN (with their name and role).
-            staff = { code: entered, who: res.name || '', title: res.title || '' };
-            renderStaff(res.headcount);
-          }
+          // |Q1209: the PIN from their email works once: they pick their own first.
+          if (res.mustChange) return openOwnPin(entered, res);
+          staffSignedIn(res, entered);
         })
         .catch(function (error) {
           codeEntry.typed = '';
@@ -760,6 +755,57 @@ window.CheckIn = { start: function (given) {
           button.disabled = false;
         });
     });
+  }
+
+  // Signed in: an admin to the menu (during an event) or the admin tools; anyone else to the event's Staff screen.
+  function staffSignedIn(res, pin) {
+    if (res.role === 'admin') {
+      staff = { token: res.token, name: res.name };
+      if (res.headcount) renderStaffMenu(); else openAdmin();
+    } else {
+      // Someone with a role at the event, by their own PIN (with their name and role).
+      staff = { code: pin, who: res.name || '', title: res.title || '' };
+      renderStaff(res.headcount);
+    }
+  }
+
+  // |Q1209: signed in with the one-time PIN from their email, they pick their own on the pad, twice, and are then signed
+  // in with it. An admin's is 6 to 8 numbers.
+  var ownPad = null;
+  function openOwnPin(oneTime, res) {
+    var size = res.admin ? '6 to 8' : '4 to 8';
+    show('staff-own', (event ? eventHeader() : '') +
+      '<div class="card" id="st-own-form"><h2>Pick your own PIN</h2>' +
+      '<p class="muted">Hi ' + esc(String(res.name || '').split(' ')[0]) + '. The PIN from your email works once. Pick your own now: ' + size + ' numbers you\'ll remember. ' +
+      'It\'s the one you\'ll use from now on, for every event you\'re at.</p>' +
+      '<p class="st-pin-step" id="st-own-step">Your new PIN: ' + size + ' numbers</p>' + pinPadHtml('st-own') +
+      '<button class="btn btn-primary" type="button" id="st-own-next">Next</button>' +
+      '<button class="btn btn-secondary" type="button" id="st-own-back">Back to check-in</button>' +
+      '<p class="err" id="st-own-err" role="alert"></p></div>', false);
+    var entry = { first: '', typed: '' };
+    var draw = function () {
+      var again = !!entry.first;
+      document.getElementById('st-own-step').textContent = again ? 'The same again' : 'Your new PIN: ' + size + ' numbers';
+      document.getElementById('st-own-next').textContent = again ? 'Save my PIN' : 'Next';
+      if (ownPad) ownPad.draw();
+    };
+    var next = function () {
+      var err = document.getElementById('st-own-err');
+      err.textContent = '';
+      var ok = res.admin ? /^[0-9]{6,8}$/ : /^[0-9]{4,8}$/;
+      if (!ok.test(entry.typed)) { err.textContent = 'A PIN is ' + size + ' numbers.'; return; }
+      if (!entry.first) { entry.first = entry.typed; entry.typed = ''; draw(); return; }
+      if (entry.typed !== entry.first) { entry.first = ''; entry.typed = ''; draw(); err.textContent = 'The two didn\'t match. Start again: your new PIN.'; return; }
+      var chosen = entry.first;
+      App.working('Saving your PIN…', App.api('staffOwnPin', { code: event ? event.code : '', pin: oneTime, newPin: chosen, kiosk: kiosk }))
+        .then(function (signed) { if (ownPad) { ownPad.stop(); ownPad = null; } staffSignedIn(signed, chosen); })
+        .catch(function (error) { entry.first = ''; entry.typed = ''; draw(); err.textContent = error.message; });
+    };
+    if (ownPad) ownPad.stop();
+    ownPad = wirePinPad('st-own', entry, function () { document.getElementById('st-own-err').textContent = ''; }, next);
+    document.getElementById('st-own-next').addEventListener('click', next);
+    document.getElementById('st-own-back').addEventListener('click', function () { if (ownPad) { ownPad.stop(); ownPad = null; } signOut(); });
+    draw();
   }
 
   // For an admin during an event: the head count or the admin tools.

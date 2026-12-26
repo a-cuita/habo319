@@ -421,7 +421,7 @@ function workshopStaffFor_(ev, pin) {
   var roles = {};
   (ev.people || []).forEach(function (x) { roles[x.id] = x.role; });
   var st = readPins_().filter(function (s) { return s.pin === p && s.active && roles[s.id]; })[0];
-  return st ? { id: st.id, name: st.name, role: roles[st.id], email: st.email, row: st.row } : null;
+  return st ? { id: st.id, name: st.name, role: roles[st.id], email: st.email, row: st.row, temporary: st.temporary } : null;
 }
 
 // Every PIN and code in use: everyone's PIN (but `exceptId`'s own), and events' old staff codes, which the live iPads'

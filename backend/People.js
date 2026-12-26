@@ -208,7 +208,8 @@ function readPeople_() {
         hasPin: !!(r[PERSON_COL.pin - 1] || '').trim(),
         isAdmin: isTrue_(r[PERSON_COL.admin - 1]),
         hasAdminPin: isTrue_(r[PERSON_COL.admin - 1]) && !!(r[PERSON_COL.pin - 1] || '').trim(),
-        pinBy: (r[PERSON_COL.pinChangedBy - 1] || '').trim()
+        pinBy: (r[PERSON_COL.pinChangedBy - 1] || '').trim(),
+        pinOneTime: !!(r[PERSON_COL.pin - 1] || '').trim() && pinTemporary_(r)
       };
     })
     .filter(function (p) { return p.name; });
@@ -219,8 +220,15 @@ function readAdminPins_() {
   return readPins_().filter(function (x) { return x.admin; });
 }
 
-// Round 4, merged: everyone with a PIN: { row, id, name, email, pin, admin, active, adminChanges }. Only for the server;
-// never sent to a browser.
+// |Q1209 (Dec 25): a PIN someone didn't choose (one an admin typed or made with New PIN, or the app made when they were
+// given a role) works once: the first time they sign in with it, they pick their own. One from before (no date) is their own.
+function pinTemporary_(r) {
+  var by = String(r[PERSON_COL.pinChangedBy - 1] || '').trim(), when = String(r[PERSON_COL.pinChanged - 1] || '').trim();
+  return by !== 'Themselves' && !!when;
+}
+
+// Round 4, merged: everyone with a PIN: { row, id, name, email, pin, admin, active, adminChanges, temporary }. Only for the
+// server; never sent to a browser.
 function readPins_() {
   var sheet = getDb_().getSheetByName(TABS.people.name);
   var count = lastRowWith_(sheet, PERSON_COL.id) - 1;
@@ -230,7 +238,7 @@ function readPins_() {
       var activeCell = r[PERSON_COL.active - 1].trim();
       return { row: i + 2, id: r[PERSON_COL.id - 1].trim(), name: r[PERSON_COL.name - 1].trim(), email: r[PERSON_COL.email - 1].trim(),
         pin: (r[PERSON_COL.pin - 1] || '').trim(), admin: isTrue_(r[PERSON_COL.admin - 1]),
-        active: !activeCell || isTrue_(activeCell), adminChanges: Number(r[PERSON_COL.pinAdminChanges - 1]) || 0 };
+        active: !activeCell || isTrue_(activeCell), adminChanges: Number(r[PERSON_COL.pinAdminChanges - 1]) || 0, temporary: pinTemporary_(r) };
     })
     .filter(function (s) { return s.id && s.pin; });
 }

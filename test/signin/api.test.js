@@ -152,6 +152,19 @@ check('…a role from the four', /Host, Co-host, Workshop leader or Workshop ass
   // E002, the cleanup, is open now (its check-in window): its old staff code opens nothing.
   check('…and an old staff code opens no Staff screen', oldCode === '5555' && !g.__post('staffSignIn', { code: codeOf('E002'), pin: String(oldCode) }).success, oldCode);
   check('…nor is it taken as a PIN for its Staff screen', /Sign in again with your PIN/.test(err(g.__post('staffHeadcount', { code: codeOf('E002'), staffCode: String(oldCode) }))), oldCode); }
+// |Q1209: the PIN made for her works once: signing in with it asks for her own first.
+{ const once = g.__post('staffSignIn', { code: codeOf('E001'), pin: lena.pin });
+  check('Q1209: Lena\'s first PIN, made for her, works once: signing in with it asks her to pick her own, and opens nothing yet', once.success && once.data.mustChange === true &&
+    once.data.admin === false && !once.data.headcount && !once.data.token, once);
+  check('…her own can\'t be the one from her email', /not the one from your email/.test(err(g.__post('staffOwnPin', { code: codeOf('E001'), pin: lena.pin, newPin: lena.pin }))), '');
+  check('…nor a wrong one-time PIN', /Sign in again with the PIN from your email/.test(err(g.__post('staffOwnPin', { code: codeOf('E001'), pin: '000001', newPin: '864201' }))), '');
+  Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
+  const own = g.__post('staffOwnPin', { code: codeOf('E001'), pin: lena.pin, newPin: '864201' });
+  check('…she picks 864201: signed in with it at the workshop, and it\'s hers now (changed by Themselves)', own.success && own.data.role === 'staff' && own.data.title === 'Workshop leader' &&
+    pinOf(lena.id) === '864201' && personRow(lena.id)[14] === 'Themselves', own);
+  check('…and the one from her email no longer works', !g.__post('staffSignIn', { code: codeOf('E001'), pin: lena.pin }).success, '');
+  Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => delete g.__cache[k]);
+  lena.pin = '864201'; }
 const st = g.__post('staffSignIn', { code: codeOf('E001'), pin: lena.pin });
 check('Staff, with Lena\'s PIN at the workshop: her name and role there, and the roll, everyone ticked', st.success && st.data.role === 'staff' && st.data.name === 'Lena Leader' &&
   st.data.title === 'Workshop leader' && st.data.headcount.workshop === true && st.data.headcount.people.length === 3 &&
@@ -197,13 +210,16 @@ Object.keys(g.__cache).filter(k => /fail|lock|wrong/i.test(k)).forEach(k => dele
 andy.pin = '13579';
 // The Admin tick: the same PIN opens the admin tools too.
 savePerson(sam.id, { isAdmin: true, pin: '424242' });
-const samIn = g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' });
-check('merged: Sam, Admin ticked, with 424242: his PIN opens the admin tools', samIn.success && samIn.data.role === 'admin' && personRow(sam.id)[12] === 'Yes', samIn);
-check('…and column 12, where the live iPads (version 12) read admin PINs, has a copy of his: 424242', String(personRow(sam.id)[11]) === '424242', personRow(sam.id));
+const samOnce = g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' });
+check('merged: Sam, Admin ticked, with 424242 you typed: it\'s one-time (|Q1209), so it asks for his own first, an admin\'s', samOnce.success && samOnce.data.mustChange === true && samOnce.data.admin === true && !samOnce.data.token, samOnce);
+check('…an admin\'s own PIN is 6 to 8 numbers', /6 to 8 numbers/.test(err(g.__post('staffOwnPin', { code: codeOf('E002'), pin: '424242', newPin: '4242' }))), '');
+const samIn = g.__post('staffOwnPin', { code: codeOf('E002'), pin: '424242', newPin: '777999' });
+check('…he picks 777999: it opens the admin tools', samIn.success && samIn.data.role === 'admin' && !!samIn.data.token && personRow(sam.id)[12] === 'Yes' && pinOf(sam.id) === '777999', samIn);
+check('…and column 12, where the live iPads (version 12) read admin PINs, has a copy of his own: 777999', String(personRow(sam.id)[11]) === '777999', personRow(sam.id));
 check('…an admin\'s PIN is 6 to 8 digits', /6 to 8 digits/.test(errOf(() => savePerson(sam.id, { pin: '4242' }))), '');
 check('…and ticking Admin on someone with a 4-digit PIN asks for a longer one', /6 to 8 digits/.test(errOf(() => savePerson(andy.id, { pin: '', isAdmin: false }) && savePerson(lena.id, { pin: '8642' }) && savePerson(lena.id, { isAdmin: true }))), '');
 savePerson(sam.id, { isAdmin: false });
-check('…untick Admin: his PIN no longer opens the admin tools, only the events he\'s at', g.__post('staffSignIn', { code: codeOf('E002'), pin: '424242' }).data.role === 'staff' &&
+check('…untick Admin: his PIN no longer opens the admin tools, only the events he\'s at', g.__post('staffSignIn', { code: codeOf('E002'), pin: '777999' }).data.role === 'staff' &&
   personRow(sam.id)[12] === '', personRow(sam.id));
 check('…and column 12 is blank for him again: the live iPads take only an admin\'s PIN', String(personRow(sam.id)[11]) === '', personRow(sam.id));
 saveEv('E001', { people: [{ id: lena.id, role: 'Workshop leader' }] });
@@ -304,7 +320,7 @@ check('workshopInfo: over, so not open', g.__post('workshopInfo', { w: 'E001' })
 const pageOut = g.doGet({ parameter: {} });
 check('doGet: the dev link serves the site', /Generated by tools\/build-signin-page\.py/.test(pageOut.html) && pageOut.title === 'Volunteer Check-in', pageOut.title);
 check('doGet: ?health=1 is still the health check', JSON.parse(g.doGet({ parameter: { health: '1' } }).s).data.service === 'Volunteer Check-in', '');
-check('no errors logged but the refusals', g.__errors.every(e => /ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|doesn't open this event|isn't an admin PIN|Pick a different PIN|can be changed while check-in is open|Sign in again/.test(e)), g.__errors.filter(e => !/ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|Wrong code/.test(e)));
+check('no errors logged but the refusals', g.__errors.every(e => /ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|doesn't open this event|isn't an admin PIN|not the one from your email|PIN from your email|6 to 8 numbers|Pick a different PIN|can be changed while check-in is open|Sign in again/.test(e)), g.__errors.filter(e => !/ZIP|incomplete|isn't open|couldn't find|again|doesn't work|answer|1 to 5|is over|a lot of|works while its check-in is open|for the people who came|for workshops|Wrong code/.test(e)));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -1048,6 +1048,7 @@
     state.newPin = false;
     state.personHasPin = !!(p && p.hasPin);
     state.personPinBy = p ? p.pinBy || '' : '';
+    state.personPinOneTime = !!(p && p.pinOneTime);
     renderPinField();
     $('p-error').textContent = '';
     $('p-picker').hidden = true;
@@ -1161,11 +1162,11 @@
 
   // Round 4, merged: their one PIN, typed or New PIN; made for them the first time they're given a role at an event.
   function renderPinField() {
-    $('p-pin').placeholder = state.personHasPin ? 'Set' + (state.personPinBy === 'Themselves' ? ' (they chose it)' : '') + '. Type one to change it' :
+    $('p-pin').placeholder = state.personHasPin ? 'Set' + (state.personPinBy === 'Themselves' ? ' (they chose it)' : state.personPinOneTime ? ' (one-time, until they pick their own)' : '') + '. Type one to change it' :
       'None yet: type one, or New PIN';
     $('p-pin-note').textContent = state.newPin ? 'A new PIN is made when you press Save person, and they get an invitation with it.' :
       '4 to 8 numbers (an admin\'s, 6 to 8). It opens the Staff screen of the events they\'re at, while check-in is open; with Admin ticked, these admin tools too. ' +
-      'They get it in their invitation when they\'re given a role at an event; a PIN they choose with Change my PIN sends nothing.';
+      'One you type, or New PIN, goes to them by email and works once: the first time they sign in, they pick their own. One they pick sends nothing.';
     $('p-pin-new').textContent = state.newPin ? 'New PIN on save' : 'New PIN';
   }
   $('p-pin-new').addEventListener('click', function () { state.newPin = !state.newPin; $('p-pin').value = ''; renderPinField(); });
