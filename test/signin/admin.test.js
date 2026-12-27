@@ -19,7 +19,8 @@ g.SpreadsheetApp.openById = id => ({ getSheetByName: n => n !== 'Settings' ? nul
 g.setSetting_('Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/LITTERSHEETTESTID0000000000/edit');
 g.Drive = g.Drive || {};
 const read = n => fs.readFileSync(path.join(ROOT, 'backend', n + '.html'), 'utf8');
-const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, (m, n) => read(n)).replace('<?!= JSON.stringify(startView) ?>', '"events"');
+const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, (m, n) => read(n)).replace('<?!= JSON.stringify(startView) ?>', '"events"')
+  .replace("<?!= JSON.stringify(typeof sayings === 'undefined' ? [] : sayings) ?>", () => JSON.stringify(g.sayings_()));
 
 (async () => {
   const b = await chromium.launch();
@@ -47,8 +48,8 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   // Round 7 (|C1648): opening the window dims it at once, with a spinner and what's loading, as a save does.
   await pg.waitForSelector('#admin-scrim:not([hidden])', { timeout: 3000 }).catch(() => {});
   const opening = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'); if (!s || s.hidden) return null; const r = s.getBoundingClientRect(), cs = getComputedStyle(s);
-    const sp = s.querySelector('.admin-spinner'); return { text: s.querySelector('.admin-scrim-text').textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter, spin: !!sp && getComputedStyle(sp).animationName === 'admin-spin' }; });
-  check('round 7: opening the window dims it, spinner and "Loading events, people, waivers and cards…" (|C1648)', !!opening && opening.text === 'Loading events, people, waivers and cards…' &&
+    const sp = s.querySelector('.admin-spinner'), say = s.querySelector('.admin-scrim-saying'); return { saying: say && !say.hidden ? say.textContent : '', text: s.querySelector('.admin-scrim-text').textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter, spin: !!sp && getComputedStyle(sp).animationName === 'admin-spin' }; });
+  check('round 7: opening the window dims it, spinner and "Loading events, people, waivers and cards…" (|C1648), a saying under it from the start (|S12-P4)', !!opening && opening.text === 'Loading events, people, waivers and cards…' && SAYS.includes(opening.saying) &&
     opening.w >= 1200 && opening.h >= 900 && /blur/.test(opening.blur) && opening.spin, opening);
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden, null, { timeout: 5000 });
   check('and it lifts once they\'re in', (await pg.textContent('#events-list')).trim() !== 'Loading…' || g.readEvents_([], []).length === 0, await pg.textContent('#events-list'));

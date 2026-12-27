@@ -502,6 +502,7 @@
   'use strict';
 
   var START_VIEW = <?!= JSON.stringify(startView) ?>;
+  var START_SAYINGS = <?!= JSON.stringify(typeof sayings === 'undefined' ? [] : sayings) ?>;
   var DEVICES = { phone: { w: 390, h: 844 }, ipad: { w: 1180, h: 820 } };
   var HEADSHOT_PX = 400;
   var MODES = ['events', 'people', 'waivers', 'cards'];
@@ -518,6 +519,7 @@
 
   var state = {
     mode: MODES.indexOf(START_VIEW) !== -1 ? START_VIEW : 'events',
+    sayings: START_SAYINGS || [],
     editing: null,            // 'event' | 'person' | 'waiver' | 'card' while a form is open
     events: [], people: [], waivers: [], cards: [], publicUrl: '', workshopPages: '', headshotsFolderUrl: '',
     eventId: null, personId: null, waiverId: null, cardId: null,

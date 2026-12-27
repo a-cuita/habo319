@@ -37,6 +37,7 @@ function openAdmin_(startView) {
   ensureSchema_(true);
   var template = HtmlService.createTemplateFromFile('AdminModal');
   template.startView = startView;
+  template.sayings = sayings_();   // |S12-P4: so the window's first wait has one too
   SpreadsheetApp.getUi().showModalDialog(template.evaluate().setWidth(1100).setHeight(720), 'HABO 319 Admin');
 }
 

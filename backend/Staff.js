@@ -110,6 +110,7 @@ function adminPage_(req) {
   requireAdmin_(req.token);
   var template = HtmlService.createTemplateFromFile('AdminModal');
   template.startView = 'events';
+  template.sayings = sayings_();   // |S12-P4: so the window's first wait has one too
   return { html: template.evaluate().getContent() };
 }
 
