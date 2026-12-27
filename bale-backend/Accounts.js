@@ -27,7 +27,7 @@ var SETTING_CHECKIN = 'Check-in Sheet';
 var AFTER_SURVEY = 'After';
 
 // What a request may do without being signed in.
-var OPEN_ACTIONS = { signInStart: true, signInCode: true, passIn: true, signOut: true };
+var OPEN_ACTIONS = { signInStart: true, signInCode: true, passIn: true, signOut: true, sayings: true };
 
 // The account signed in for this request (dispatch_ sets it), with what it owns, worked out once.
 var me_ = null;

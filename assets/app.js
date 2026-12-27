@@ -47,15 +47,22 @@
   // once, with what's happening in a box in the middle, wherever the press
   // was, and nothing can be pressed (S0-U40, as the litter page does). After
   // 20 seconds presses work again, so a slow signal never leaves it stuck.
-  var scrim = null, waiting = 0, release = null;
+  var scrim = null, waiting = 0, release = null, sayings = [];
   function working(label, promise) {
     if (!scrim) {
       scrim = document.createElement('div');
       scrim.className = 'app-working';
       scrim.setAttribute('role', 'status');
       scrim.setAttribute('aria-live', 'polite');
-      scrim.innerHTML = '<div class="app-working-box"><span class="app-spinner" aria-hidden="true"></span><span class="app-working-text"></span></div>';
+      scrim.innerHTML = '<div class="app-working-box"><div class="app-working-line"><span class="app-spinner" aria-hidden="true"></span><span class="app-working-text"></span></div>' +
+        '<p class="app-working-saying" hidden></p></div>';
       document.body.appendChild(scrim);
+    }
+    // |S12-P4 (|M2068): one of the litter page's sayings under it, as in HABO Bale Gardener and HABO Invoicing.
+    if (!waiting) {
+      var say = scrim.querySelector('.app-working-saying');
+      say.textContent = sayings.length ? sayings[Math.floor(Math.random() * sayings.length)] : '';
+      say.hidden = !sayings.length;
     }
     waiting++;
     scrim.querySelector('.app-working-text').textContent = label;
@@ -75,6 +82,9 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  // The sayings, asked for once, in the background.
+  if (inAppsScript || config.API_URL) api('sayings').then(function (d) { sayings = (d && d.sayings) || []; }, function () {});
 
   window.App = { isConfigured: inAppsScript || !!config.API_URL, inAppsScript: inAppsScript, api: api, params: params, working: working, esc: esc };
 })();

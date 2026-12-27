@@ -236,7 +236,8 @@ function actions_() {
     register: register_,
     checkinLookup: checkinLookup_,
     surveyLoad: surveyLoad_,
-    surveySave: surveySave_
+    surveySave: surveySave_,
+    sayings: function () { return { sayings: sayings_() }; }
   };
 }
 
@@ -450,7 +451,8 @@ function missingSettings_(ss) {
     [SETTING_BALE_LINK, DEFAULT_BALE_LINK],
     [SETTING_WORKSHOP_PAGES, DEFAULT_WORKSHOP_PAGES],
     [SETTING_FOLLOWUP_DAYS, '14'],
-    [SETTING_NO_PLANTING_DAYS, '90']
+    [SETTING_NO_PLANTING_DAYS, '90'],
+    [SETTING_SAYINGS_SHEET, '']
   ].filter(function (s) { return have.indexOf(s[0]) === -1; });
 }
 
@@ -492,6 +494,31 @@ function getSetting_(name) {
     if (settingsMemo_[i][0].trim() === name) return settingsMemo_[i][1].trim();
   }
   return '';
+}
+
+// |S12-P4 (|M2068, |Q1224): the litter page's sayings, shown under every wait here, in HABO Bale Gardener and in
+// HABO Invoicing. One list, in the litter Sheet's Settings (Sayings while a collection starts). This Sheet's
+// Settings holds that Sheet's link, so its id stays out of this code. Kept for 6 hours; none if it can't be read.
+var SETTING_SAYINGS_SHEET = 'Sayings: the litter page Sheet';
+var LITTER_SAYINGS = 'Sayings while a collection starts';
+var SAYINGS_CACHE = 'litter-sayings-1';
+function sayings_() {
+  var cache = null, got = null;
+  try { cache = CacheService.getScriptCache(); got = cache.get(SAYINGS_CACHE); } catch (e) { cache = null; }
+  if (got) { try { return JSON.parse(got); } catch (e) {} }
+  var list = [], link = getSetting_(SETTING_SAYINGS_SHEET);
+  var m = /\/d\/([\w-]{20,})/.exec(link) || /^([\w-]{20,})$/.exec(link);
+  if (m) {
+    try {
+      var sh = SpreadsheetApp.openById(m[1]).getSheetByName('Settings');
+      (sh ? sh.getDataRange().getDisplayValues() : []).forEach(function (r) {
+        if (String(r[0]).trim() === LITTER_SAYINGS) list = String(r[1]).split(/\r?\n/).map(function (t) { return t.trim(); }).filter(String).slice(0, 50);
+      });
+    } catch (e) { console.error(e); list = []; }
+  }
+  // A blank link is asked again in 10 minutes, so a link put in shows soon.
+  if (cache) cache.put(SAYINGS_CACHE, JSON.stringify(list), m ? 21600 : 600);
+  return list;
 }
 
 function setSetting_(name, value) {

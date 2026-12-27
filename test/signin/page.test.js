@@ -19,6 +19,10 @@ const calls = [];
 
 // The Sheet: a workshop now, a cleanup now, and a workshop next week.
 g.__post('health');
+// |S12-P4: the litter page's sayings, from a stand-in litter Sheet, under every wait.
+const SAYS = ['Every piece counts.', 'Leave it better than you found it.'];
+g.SpreadsheetApp.openById = id => ({ getSheetByName: n => n !== 'Settings' ? null : { getDataRange: () => ({ getDisplayValues: () => [['Setting', 'Value'], ['Sayings while a collection starts', SAYS.join('\n')]] }) } });
+g.setSetting_('Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/LITTERSHEETTESTID0000000000/edit');
 const save = ev => g.adminSaveEvent(Object.assign({ start: '10:00', end: '12:00', location: 'Trinity Presbyterian Church' }, ev));
 save({ name: 'Bale Gardening Workshop 1', date: '2026-12-23', description: 'Hands in a bale.' });
 save({ name: 'Litter cleanup', date: '2026-12-23', start: '09:30', end: '11:30' });
@@ -72,9 +76,11 @@ async function waits(pg, press, words, name) {
   const on = await pg.waitForSelector('.app-working.on', { timeout: 800 }).then(() => true, () => false);
   const look = on ? await pg.evaluate(() => {
     const s = document.querySelector('.app-working'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
-    return { full: r.width >= innerWidth - 1 && r.height >= innerHeight - 1, blur: /blur\(3px\)/.test(cs.backdropFilter || cs.webkitBackdropFilter), text: s.textContent };
+    const say = s.querySelector('.app-working-saying');
+    return { full: r.width >= innerWidth - 1 && r.height >= innerHeight - 1, blur: /blur\(3px\)/.test(cs.backdropFilter || cs.webkitBackdropFilter), text: s.querySelector('.app-working-text').textContent,
+      saying: say && !say.hidden ? say.textContent : '' };
   }) : null;
-  check(name + ': the whole screen dims and blurs at once, saying "' + words + '"', on && look.full && look.blur && look.text === words, look);
+  check(name + ': the whole screen dims and blurs at once, saying "' + words + '", with one of the litter page\'s sayings under it', on && look.full && look.blur && look.text === words && SAYS.includes(look.saying), look);
   await pg.waitForSelector('.app-working.on', { state: 'detached', timeout: 5000 }).catch(() => pg.waitForFunction(() => !document.querySelector('.app-working.on'), null, { timeout: 5000 }));
   slowAll = 0;
 }

@@ -85,11 +85,17 @@
   // Every press that waits on HABO shows it at once (|C1438, |C1443): the whole screen dims and blurs, as the
   // litter page's does, with what's happening in the middle, wherever the press was; nothing can be pressed
   // until HABO answers. After 20 seconds presses work again, so a slow signal never leaves it stuck.
-  var waits = 0, waitTimer = null;
+  var waits = 0, waitTimer = null, SAYINGS = [];
   function cover(label) {
     var box = $('working-box');
     waits++;
     box.querySelector('.bg-working-text').textContent = label || 'Working, please wait…';
+    // |S12-P4 (|M2068): one of the litter page's sayings under it, as in the check-in and HABO Invoicing.
+    if (!box.open) {
+      var say = box.querySelector('.bg-working-saying');
+      say.textContent = SAYINGS.length ? SAYINGS[Math.floor(Math.random() * SAYINGS.length)] : '';
+      say.hidden = !SAYINGS.length;
+    }
     if (!box.open) { try { box.showModal(); } catch (e) { box.setAttribute('open', ''); } }
     clearTimeout(waitTimer);
     waitTimer = setTimeout(function () { waits = 0; if (box.open) box.close(); }, 20000);
@@ -1999,6 +2005,7 @@
     });
   }
   function loadMine() {
+    api('sayings').then(function (d) { SAYINGS = (d && d.sayings) || []; }, function () {});
     api('load').then(loaded, function (err) {
       if (err.code === 'signed-out') return;   // signedOut() has shown signing in
       show('v-soon');

@@ -175,7 +175,10 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 /* ── While a press waits on the server (S0-U40): the whole screen dims and blurs, as the litter page's does ── */
 .app-working { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 .app-working.on { display: flex; }
-.app-working-box { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--radius); padding: 18px 26px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); font-weight: 700; font-size: 1.05rem; max-width: calc(100vw - 48px); }
+.app-working-saying { margin: 10px 0 0; font-weight: 500; font-style: italic; font-size: 0.95rem; color: var(--text-dim, #555); }
+.app-working-saying[hidden] { display: none; }
+.app-working-line { display: flex; align-items: center; gap: 12px; }
+.app-working-box { display: block; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--radius); padding: 18px 26px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); font-weight: 700; font-size: 1.05rem; max-width: calc(100vw - 48px); }
 .app-spinner { width: 22px; height: 22px; flex: none; border: 3px solid var(--accent-dim); border-top-color: var(--accent); border-radius: 50%; animation: app-spin 0.8s linear infinite; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
 
@@ -349,15 +352,22 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
   // once, with what's happening in a box in the middle, wherever the press
   // was, and nothing can be pressed (S0-U40, as the litter page does). After
   // 20 seconds presses work again, so a slow signal never leaves it stuck.
-  var scrim = null, waiting = 0, release = null;
+  var scrim = null, waiting = 0, release = null, sayings = [];
   function working(label, promise) {
     if (!scrim) {
       scrim = document.createElement('div');
       scrim.className = 'app-working';
       scrim.setAttribute('role', 'status');
       scrim.setAttribute('aria-live', 'polite');
-      scrim.innerHTML = '<div class="app-working-box"><span class="app-spinner" aria-hidden="true"></span><span class="app-working-text"></span></div>';
+      scrim.innerHTML = '<div class="app-working-box"><div class="app-working-line"><span class="app-spinner" aria-hidden="true"></span><span class="app-working-text"></span></div>' +
+        '<p class="app-working-saying" hidden></p></div>';
       document.body.appendChild(scrim);
+    }
+    // |S12-P4 (|M2068): one of the litter page's sayings under it, as in HABO Bale Gardener and HABO Invoicing.
+    if (!waiting) {
+      var say = scrim.querySelector('.app-working-saying');
+      say.textContent = sayings.length ? sayings[Math.floor(Math.random() * sayings.length)] : '';
+      say.hidden = !sayings.length;
     }
     waiting++;
     scrim.querySelector('.app-working-text').textContent = label;
@@ -377,6 +387,9 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  // The sayings, asked for once, in the background.
+  if (inAppsScript || config.API_URL) api('sayings').then(function (d) { sayings = (d && d.sayings) || []; }, function () {});
 
   window.App = { isConfigured: inAppsScript || !!config.API_URL, inAppsScript: inAppsScript, api: api, params: params, working: working, esc: esc };
 })();

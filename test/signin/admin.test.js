@@ -13,6 +13,10 @@ const DEV = 'https://script.google.com/macros/s/AKfycbzDyO2LjZ95ph6zSjtIAYgwUOGU
 const SITE = 'https://a-cuita.github.io/habo319/';
 const g = load({ now: Date.parse('2026-12-22T16:00:00Z') });   // Tuesday Dec 22, 10 AM in Montgomery
 g.__post('health');
+// |S12-P4: the litter page's sayings, from a stand-in litter Sheet, under the window's waits.
+const SAYS = ['Every piece counts.', 'Leave it better than you found it.'];
+g.SpreadsheetApp.openById = id => ({ getSheetByName: n => n !== 'Settings' ? null : { getDataRange: () => ({ getDisplayValues: () => [['Setting', 'Value'], ['Sayings while a collection starts', SAYS.join('\n')]] }) } });
+g.setSetting_('Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/LITTERSHEETTESTID0000000000/edit');
 g.Drive = g.Drive || {};
 const read = n => fs.readFileSync(path.join(ROOT, 'backend', n + '.html'), 'utf8');
 const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, (m, n) => read(n)).replace('<?!= JSON.stringify(startView) ?>', '"events"');
@@ -43,7 +47,7 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   // Round 7 (|C1648): opening the window dims it at once, with a spinner and what's loading, as a save does.
   await pg.waitForSelector('#admin-scrim:not([hidden])', { timeout: 3000 }).catch(() => {});
   const opening = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'); if (!s || s.hidden) return null; const r = s.getBoundingClientRect(), cs = getComputedStyle(s);
-    const sp = s.querySelector('.admin-spinner'); return { text: s.textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter, spin: !!sp && getComputedStyle(sp).animationName === 'admin-spin' }; });
+    const sp = s.querySelector('.admin-spinner'); return { text: s.querySelector('.admin-scrim-text').textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter, spin: !!sp && getComputedStyle(sp).animationName === 'admin-spin' }; });
   check('round 7: opening the window dims it, spinner and "Loading events, people, waivers and cards…" (|C1648)', !!opening && opening.text === 'Loading events, people, waivers and cards…' &&
     opening.w >= 1200 && opening.h >= 900 && /blur/.test(opening.blur) && opening.spin, opening);
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden, null, { timeout: 5000 });
@@ -87,8 +91,9 @@ const page = () => read('AdminModal').replace(/<\?!= include\('(\w+)'\); \?>/g, 
   await pg.click('#p-save');
   await pg.waitForSelector('#admin-scrim:not([hidden])');
   const dimmed = await pg.evaluate(() => { const s = document.getElementById('admin-scrim'), r = s.getBoundingClientRect(), cs = getComputedStyle(s);
-    return { text: s.textContent, w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter }; });
-  check('Save person: the whole window dims, "Saving…" (|S0-U40)', dimmed.text === 'Saving…' && dimmed.w >= 1200 && dimmed.h >= 900 && /blur/.test(dimmed.blur), dimmed);
+    const say = s.querySelector('.admin-scrim-saying');
+    return { text: s.querySelector('.admin-scrim-text').textContent, saying: say && !say.hidden ? say.textContent : '', w: r.width, h: r.height, blur: cs.backdropFilter || cs.webkitBackdropFilter }; });
+  check('Save person: the whole window dims, "Saving…" (|S0-U40), with one of the litter page\'s sayings under it (|M2068)', dimmed.text === 'Saving…' && SAYS.includes(dimmed.saying) && dimmed.w >= 1200 && dimmed.h >= 900 && /blur/.test(dimmed.blur), dimmed);
   await pg.waitForFunction(() => document.getElementById('admin-scrim').hidden);
   slow = 0;
   const lenaRow = () => g.__tab('People').data.slice(1).find(r => r[1] === 'Lena Leader');

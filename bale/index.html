@@ -6,7 +6,7 @@
 <title>HABO Bale Gardener</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <link rel="stylesheet" href="../assets/app.css?v=9">
-<link rel="stylesheet" href="bale.css?v=15">
+<link rel="stylesheet" href="bale.css?v=16">
 </head>
 <body>
 
@@ -52,7 +52,7 @@
 
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
-  <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
+  <dialog class="bg-working-box" id="working-box" aria-live="polite"><div class="bg-working-line"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></div><p class="bg-working-saying" hidden></p></dialog>
 
   <!-- While it loads. -->
   <section id="v-loading" class="card center"><p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading your garden…</p></section>
@@ -384,6 +384,6 @@
 
 <script src="config.js?v=1"></script>
 <script src="art.js?v=2"></script>
-<script src="bale.js?v=15"></script>
+<script src="bale.js?v=16"></script>
 </body>
 </html>

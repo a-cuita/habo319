@@ -93,7 +93,10 @@
   .admin-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.38);
     backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
   .admin-scrim[hidden] { display: none; }
-  .admin-scrim-box { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 16px 22px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); max-width: calc(100vw - 48px); }
+  .admin-scrim-line { display: flex; align-items: center; gap: 12px; }
+  .admin-scrim-saying { margin: 10px 0 0; font-weight: 500; font-style: italic; font-size: 0.92rem; color: #555; }
+  .admin-scrim-saying[hidden] { display: none; }
+  .admin-scrim-box { display: block; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 16px 22px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); max-width: calc(100vw - 48px); }
   /* The spinner the check-in page's own waits show, so a wait looks the same in both (|C1648). */
   .admin-spinner { width: 22px; height: 22px; flex: none; border: 3px solid var(--accent-dim); border-top-color: var(--accent); border-radius: 50%; animation: admin-spin 0.8s linear infinite; }
   @keyframes admin-spin { to { transform: rotate(360deg); } }
@@ -616,8 +619,15 @@
       s.id = 'admin-scrim';
       s.setAttribute('role', 'status');
       s.setAttribute('aria-live', 'polite');
-      s.innerHTML = '<div class="admin-scrim-box"><span class="admin-spinner" aria-hidden="true"></span><span class="admin-scrim-text"></span></div>';
+      s.innerHTML = '<div class="admin-scrim-box"><div class="admin-scrim-line"><span class="admin-spinner" aria-hidden="true"></span><span class="admin-scrim-text"></span></div>' +
+        '<p class="admin-scrim-saying" hidden></p></div>';
       document.body.appendChild(s);
+    }
+    // |S12-P4 (|M2068): one of the litter page's sayings under it, as in the other apps.
+    if (!dimWaits) {
+      var say = s.querySelector('.admin-scrim-saying'), list = state.sayings || [];
+      say.textContent = list.length ? list[Math.floor(Math.random() * list.length)] : '';
+      say.hidden = !list.length;
     }
     s.querySelector('.admin-scrim-text').textContent = label;
     s.hidden = false;
@@ -634,6 +644,7 @@
   }
 
   function apply(data) {
+    if (data.sayings) state.sayings = data.sayings;
     state.events = data.events;
     state.people = data.people;
     state.waivers = data.waivers;

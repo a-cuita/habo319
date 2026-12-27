@@ -20,7 +20,10 @@ g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Emails from')[1] = 
 g.__signIn('owner@example.org');
 const ADMIN = g.__token;
 const PASS = 'a'.repeat(32), NOT_YET = 'b'.repeat(32);
-g.__other(g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1], { 'Survey Links': [
+g.__other(g.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1], {
+  // |S12-P4: its Settings has the litter page Sheet's link, for the sayings under every wait.
+  Settings: [['Setting', 'Value'], ['Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/LITTERSHEETTESTID0000000000/edit']],
+  'Survey Links': [
   ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'],
   [PASS, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C001', 'V001', 'Pat Sample', 'gardener@example.org', '2026-12-19 10:15'],
   [NOT_YET, '2026-12-19 9:00', 'After', 'E001', 'Bale Gardening Workshop', 'C002', 'V002', 'Lee Sample', 'lee@example.org', '']] });
@@ -89,6 +92,8 @@ async function open(b, { preview = false, connected = false, width = 390, height
   await pg.goto(preview ? SITE + 'preview' : SITE + 'bale/index.html' + (query ? '?' + query : ''));
   return { pg, errs, ctx };
 }
+const SAYS = ['Every piece counts.', 'Leave it better than you found it.'];
+g.__other('LITTERSHEETTESTID0000000000', { Settings: [['Setting', 'Value'], ['Sayings while a collection starts', SAYS.join('\n')]] });
 const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
 const visible = (pg, id) => pg.locator('#' + id).isVisible();
 const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
@@ -192,8 +197,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.selectOption('[data-detail="Bale type"]', '__add');
   await pg.waitForSelector('#working-box[open]');
   const veil = await pg.evaluate(() => { const b = document.querySelector('#working-box'), r = b.getBoundingClientRect(), bd = getComputedStyle(b, '::backdrop');
-    return { text: b.textContent, middle: Math.abs(r.top + r.height / 2 - innerHeight / 2) < 40, blur: bd.backdropFilter, over: document.elementFromPoint(10, 10) === b }; });
-  check('while it saves, the whole screen dims and blurs, with what\'s happening in the middle (|C1438, |C1443)', veil.text === 'Adding Oat…' && veil.middle && /blur/.test(veil.blur) && veil.over, veil);
+    const say = b.querySelector('.bg-working-saying');
+    return { text: b.querySelector('.bg-working-text').textContent, saying: say && !say.hidden ? say.textContent : '', middle: Math.abs(r.top + r.height / 2 - innerHeight / 2) < 40, blur: bd.backdropFilter, over: document.elementFromPoint(10, 10) === b }; });
+  check('while it saves, the whole screen dims and blurs, with what\'s happening in the middle (|C1438, |C1443), and one of the litter page\'s sayings under it (|M2068)', veil.text === 'Adding Oat…' && SAYS.includes(veil.saying) && veil.middle && /blur/.test(veil.blur) && veil.over, veil);
   await shot(pg, '1a-working');
   await pg.waitForFunction(() => document.querySelectorAll('[data-detail="Bale type"] option').length === 5);
   slowAll = 0;

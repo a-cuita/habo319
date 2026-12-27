@@ -493,6 +493,11 @@ body.is-wide { max-width: 1100px; }
   display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px)); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   animation: bg-pulse 1.4s ease-in-out infinite alternate; }
 .bg-working-box:not([open]) { display: none; }
+/* |S12-P4: the spinner and what's happening on one line, a saying under it, as in every app. */
+.bg-working-box[open] { display: block; max-width: min(460px, calc(100vw - 48px)); }
+.bg-working-line { display: flex; align-items: center; gap: 12px; }
+.bg-working-saying { margin: 8px 0 0; font-weight: 500; font-style: italic; font-size: 0.92rem; color: #e5e7eb; }
+.bg-working-saying[hidden] { display: none; }
 .bg-working-box::backdrop { background: rgba(15, 23, 42, 0.38); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: progress; }
 .bg-working-box .bg-spin { border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
 @keyframes bg-pulse { from { opacity: 1; } to { opacity: 0.82; } }
@@ -616,7 +621,7 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 
   <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
   <div class="bg-working" id="working" hidden><span></span></div>
-  <dialog class="bg-working-box" id="working-box" aria-live="polite"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></dialog>
+  <dialog class="bg-working-box" id="working-box" aria-live="polite"><div class="bg-working-line"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></div><p class="bg-working-saying" hidden></p></dialog>
 
   <!-- While it loads. -->
   <section id="v-loading" class="card center"><p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading your garden…</p></section>
@@ -1038,11 +1043,17 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   // Every press that waits on HABO shows it at once (|C1438, |C1443): the whole screen dims and blurs, as the
   // litter page's does, with what's happening in the middle, wherever the press was; nothing can be pressed
   // until HABO answers. After 20 seconds presses work again, so a slow signal never leaves it stuck.
-  var waits = 0, waitTimer = null;
+  var waits = 0, waitTimer = null, SAYINGS = [];
   function cover(label) {
     var box = $('working-box');
     waits++;
     box.querySelector('.bg-working-text').textContent = label || 'Working, please wait…';
+    // |S12-P4 (|M2068): one of the litter page's sayings under it, as in the check-in and HABO Invoicing.
+    if (!box.open) {
+      var say = box.querySelector('.bg-working-saying');
+      say.textContent = SAYINGS.length ? SAYINGS[Math.floor(Math.random() * SAYINGS.length)] : '';
+      say.hidden = !SAYINGS.length;
+    }
     if (!box.open) { try { box.showModal(); } catch (e) { box.setAttribute('open', ''); } }
     clearTimeout(waitTimer);
     waitTimer = setTimeout(function () { waits = 0; if (box.open) box.close(); }, 20000);
@@ -2952,6 +2963,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     });
   }
   function loadMine() {
+    api('sayings').then(function (d) { SAYINGS = (d && d.sayings) || []; }, function () {});
     api('load').then(loaded, function (err) {
       if (err.code === 'signed-out') return;   // signedOut() has shown signing in
       show('v-soon');
