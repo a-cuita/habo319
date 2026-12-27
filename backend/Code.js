@@ -501,23 +501,24 @@ function getSetting_(name) {
 // Settings holds that Sheet's link, so its id stays out of this code. Kept for 6 hours; none if it can't be read.
 var SETTING_SAYINGS_SHEET = 'Sayings: the litter page Sheet';
 var LITTER_SAYINGS = 'Sayings while a collection starts';
-var SAYINGS_CACHE = 'litter-sayings-1';
+// Kept under the litter Sheet's own id (Dec 27, |C1695): a link put in, or changed, is read at once, and with no
+// link there's nothing to keep. A read that finds none is asked again in a minute.
+var SAYINGS_CACHE = 'litter-sayings-2:';
 function sayings_() {
-  var cache = null, got = null;
-  try { cache = CacheService.getScriptCache(); got = cache.get(SAYINGS_CACHE); } catch (e) { cache = null; }
-  if (got) { try { return JSON.parse(got); } catch (e) {} }
-  var list = [], link = getSetting_(SETTING_SAYINGS_SHEET);
+  var link = getSetting_(SETTING_SAYINGS_SHEET);
   var m = /\/d\/([\w-]{20,})/.exec(link) || /^([\w-]{20,})$/.exec(link);
-  if (m) {
-    try {
-      var sh = SpreadsheetApp.openById(m[1]).getSheetByName('Settings');
-      (sh ? sh.getDataRange().getDisplayValues() : []).forEach(function (r) {
-        if (String(r[0]).trim() === LITTER_SAYINGS) list = String(r[1]).split(/\r?\n/).map(function (t) { return t.trim(); }).filter(String).slice(0, 50);
-      });
-    } catch (e) { console.error(e); list = []; }
-  }
-  // A blank link is asked again in 10 minutes, so a link put in shows soon.
-  if (cache) cache.put(SAYINGS_CACHE, JSON.stringify(list), m ? 21600 : 600);
+  if (!m) return [];
+  var cache = null, got = null;
+  try { cache = CacheService.getScriptCache(); got = cache.get(SAYINGS_CACHE + m[1]); } catch (e) { cache = null; }
+  if (got) { try { return JSON.parse(got); } catch (e) {} }
+  var list = [];
+  try {
+    var sh = SpreadsheetApp.openById(m[1]).getSheetByName('Settings');
+    (sh ? sh.getDataRange().getDisplayValues() : []).forEach(function (r) {
+      if (!list.length && String(r[0]).trim() === LITTER_SAYINGS) list = String(r[1]).split(/\r?\n/).map(function (t) { return t.trim(); }).filter(String).slice(0, 50);
+    });
+  } catch (e) { console.error(e); list = []; }
+  if (cache) cache.put(SAYINGS_CACHE + m[1], JSON.stringify(list), list.length ? 21600 : 60);
   return list;
 }
 

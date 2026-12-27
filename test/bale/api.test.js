@@ -396,5 +396,24 @@ check('a credit of page 19, as round 6 filled it in, is corrected to page 20', u
 check('upgrade: a garden from before is in a greenhouse', r.data.gardens[0].greenhouse === true, r.data.gardens[0]);
 check('no errors logged by the upgrade', u.__errors.length === 0, u.__errors);
 
+// |S12-P4 (Dec 27, |C1696): the sayings, found through the check-in Sheet's link to the litter Sheet. Kept under
+// the litter Sheet's own id, so a link put in, or changed, is read at once; with no link, nothing is kept.
+const sy = load({ now: Date.parse('2026-12-27T17:00:00Z') });
+sy.__run('load');
+const ciSet = [['Setting', 'Value'], ['Sayings: the litter page Sheet', '']];
+const ciBook = sy.__other(sy.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1] || 'CHECKINTESTID00000000000000', { Settings: ciSet });
+const ciLink = v => ciBook.getSheetByName('Settings').getRange(2, 2).setValue(v);
+if (!sy.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1]) sy.__book.getSheetByName('Settings').data.find(x => x[0] === 'Check-in Sheet')[1] = 'CHECKINTESTID00000000000000';
+let sr = sy.__post('sayings');
+check('sayings: with the check-in\'s link blank, none, and no error', sr.success && sr.data.sayings.length === 0, sr);
+sy.__other('LITTERSHEETTESTID0000000000', { Settings: [['Setting', 'Value'], ['Sayings while a collection starts', 'Every piece counts.\nLeave it better than you found it.']] });
+ciLink('https://docs.google.com/spreadsheets/d/LITTERSHEETTESTID0000000000/edit?gid=1#gid=1');
+sr = sy.__post('sayings');
+check('sayings: the link put in is read at once, not after a wait', sr.success && JSON.stringify(sr.data.sayings) === '["Every piece counts.","Leave it better than you found it."]', sr);
+sy.__other('OTHERLITTERSHEETID000000000', { Settings: [['Setting', 'Value'], ['Sayings while a collection starts', 'A new one.']] });
+ciLink('OTHERLITTERSHEETID000000000');
+sr = sy.__post('sayings');
+check('sayings: a changed link is read at once too', sr.success && JSON.stringify(sr.data.sayings) === '["A new one."]', sr);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -25,18 +25,19 @@ g.SpreadsheetApp.openById = id => {
 };
 g.setSetting_('Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/' + LITTER + '/edit');
 const cache = g.CacheService.getScriptCache();
-check('a blank link isn\'t kept long: asked again soon', cache.get('litter-sayings-1') === '[]', cache.get('litter-sayings-1'));
-cache.put('litter-sayings-1', '', 1);   // as when its 10 minutes are up
 const r1 = g.__post('sayings');
-check('with the link in, the litter Sheet\'s sayings, a line each, blank lines dropped', r1.success && JSON.stringify(r1.data.sayings) === '["Every piece counts.","Leave it better than you found it."]', r1);
+check('with the link in, read at once (nothing was kept while it was blank, |C1695): the litter Sheet\'s sayings, a line each, blank lines dropped', r1.success && JSON.stringify(r1.data.sayings) === '["Every piece counts.","Leave it better than you found it."]', r1);
 g.__post('sayings');
 check('kept: a second ask doesn\'t open the litter Sheet again', opened === 1, opened);
 const admin = g.adminLoad();
 check('the admin window\'s load carries them too', JSON.stringify(admin.sayings) === '["Every piece counts.","Leave it better than you found it."]', admin.sayings);
 
-cache.put('litter-sayings-1', '', 1);
+check('kept under the litter Sheet\'s own id', !!cache.get('litter-sayings-2:' + LITTER), null);
+const OTHER = 'OTHERLITTERSHEETID000000000';
 g.SpreadsheetApp.openById = () => { throw new Error('You don\'t have access'); };
+g.setSetting_('Sayings: the litter page Sheet', 'https://docs.google.com/spreadsheets/d/' + OTHER + '/edit');
 const r2 = g.__post('sayings');
-check('a litter Sheet it can\'t open: none, and the wait boxes go without', r2.success && r2.data.sayings.length === 0, r2);
+check('a changed link is read at once; a litter Sheet it can\'t open: none, and the wait boxes go without', r2.success && r2.data.sayings.length === 0, r2);
+check('…and that none is kept under the new link\'s id, not the old one\'s', cache.get('litter-sayings-2:' + OTHER) === '[]', cache.get('litter-sayings-2:' + OTHER));
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
