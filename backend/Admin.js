@@ -12,7 +12,7 @@
 var EVENT_COL = {
   id: 1, name: 2, date: 3, start: 4, end: 5, hours: 6, location: 7, code: 8,
   created: 9, updated: 10, description: 11, host: 12, cohosts: 13, waivers: 14,
-  staffCode: 15, hostsOnConfirmation: 16, hostsInBanner: 17, qrOnIpad: 18
+  staffCode: 15, hostsOnConfirmation: 16, hostsInBanner: 17, qrOnIpad: 18, workshopStaff: 19
 };
 
 // Unambiguous characters for check-in codes (no 0/O, 1/I/L).
@@ -37,6 +37,7 @@ function openAdmin_(startView) {
   ensureSchema_(true);
   var template = HtmlService.createTemplateFromFile('AdminModal');
   template.startView = startView;
+  template.sayings = sayings_();   // |S12-P4: so the window's first wait has one too
   SpreadsheetApp.getUi().showModalDialog(template.evaluate().setWidth(1100).setHeight(720), 'HABO 319 Admin');
 }
 
@@ -67,7 +68,10 @@ function adminLoad() {
     }),
     bannerSeconds: bannerSeconds_(),
     publicUrl: getSetting_(SETTING_PUBLIC_URL) || DEFAULT_PUBLIC_URL,
-    headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER)
+    workshopPages: getSetting_(SETTING_WORKSHOP_PAGES),
+    sayings: sayings_(),
+    headshotsFolderUrl: getSetting_(SETTING_HEADSHOTS_FOLDER),
+    eventRoles: EVENT_ROLES
   };
 }
 
@@ -97,13 +101,20 @@ function adminSaveEvent(input) {
       .setValues([[safeCell_(ev.name), dateSerial_(ev.date), timeSerial_(ev.start), timeSerial_(ev.end)]]);
     sheet.getRange(row, EVENT_COL.location).setValue(safeCell_(ev.location));
     sheet.getRange(row, EVENT_COL.description).setValue(safeCell_(ev.description)).setWrap(true);
-    sheet.getRange(row, EVENT_COL.host, 1, 4)
-      .setValues([[safeCell_(ev.hostText), safeCell_(ev.cohostText), safeCell_(ev.waiverText), ev.staffCode]]);
+    // Dec 25: no event staff code any more (a person's own PIN is the way in). An old one is left in its cell, as the live
+    // iPads' version 12 still reads it, until a version with this is deployed.
+    sheet.getRange(row, EVENT_COL.host, 1, 3)
+      .setValues([[safeCell_(ev.hostText), safeCell_(ev.cohostText), safeCell_(ev.waiverText)]]);
     sheet.getRange(row, EVENT_COL.hostsOnConfirmation, 1, 3).insertCheckboxes()
       .setValues([[ev.hostsOnConfirmation, ev.hostsInBanner, ev.qrOnIpad]]);
+    sheet.getRange(row, EVENT_COL.workshopStaff).setValue(safeCell_(ev.workshopStaffText));
     sheet.getRange(row, EVENT_COL.updated).setValue(now);
+    // Round 4: everyone given a role here gets a PIN, if they have none yet.
+    ensurePins_(ev.pickedIds);
     return ev.id;
   });
+  // A workshop gets its own card in Banner Cards, made once (Workshop.js).
+  ensureWorkshopCard_(savedId);
   var result = adminLoad();
   result.savedId = savedId;
   return result;
@@ -118,7 +129,7 @@ function readEvents_(people, waivers) {
   var sheet = getDb_().getSheetByName(TABS.events.name);
   var count = lastRowWith_(sheet, EVENT_COL.id) - 1;
   if (count < 1) return [];
-  var range = sheet.getRange(2, 1, count, EVENT_COL.qrOnIpad);
+  var range = sheet.getRange(2, 1, count, EVENT_COL.workshopStaff);
   var values = range.getValues();
   var shown = range.getDisplayValues();
   backfillIds_(sheet, shown, EVENT_COL.id, EVENT_COL.name, 'E', EVENT_COL.code);
@@ -145,10 +156,35 @@ function readEvents_(people, waivers) {
         hostsInBanner: !r[EVENT_COL.hostsInBanner - 1].trim() || isTrue_(r[EVENT_COL.hostsInBanner - 1]),
         // The iPad's QR code for phones; unticked, the iPad shows only the
         // sign-in form beside the event and its slideshow.
-        qrOnIpad: !r[EVENT_COL.qrOnIpad - 1].trim() || isTrue_(r[EVENT_COL.qrOnIpad - 1])
+        qrOnIpad: !r[EVENT_COL.qrOnIpad - 1].trim() || isTrue_(r[EVENT_COL.qrOnIpad - 1]),
+        // Round 4, merged: its Workshop leaders and assistants, from People, each with their role here.
+        staff: staffRefs_(r[EVENT_COL.workshopStaff - 1], people)
       };
     })
+    .map(function (e) {
+      // Everyone with a role here, host first: { id, role }. Each opens its Staff screen with their own PIN.
+      var seen = {};
+      e.people = [{ id: e.hostId, role: 'Host' }].concat(e.cohostIds.map(function (id) { return { id: id, role: 'Co-host' }; }), e.staff)
+        .filter(function (x) { if (!x.id || seen[x.id]) return false; seen[x.id] = true; return true; });
+      e.staffIds = e.people.map(function (x) { return x.id; });
+      return e;
+    })
     .filter(function (e) { return e.name; });
+}
+
+// Round 4, merged (your words in chat, Dec 25): Host, Co-host, Workshop leader and Workshop assistant are four choices of one
+// thing, a person's role at an event.
+var EVENT_ROLES = ['Host', 'Co-host', 'Workshop leader', 'Workshop assistant'];
+
+// The Workshop staff cell, "Lena Sample (P003): Workshop leader; Andy Lee (P004): Workshop assistant", as [{ id, role }].
+function staffRefs_(cell, people) {
+  return String(cell || '').split(';').map(function (part) {
+    var m = /^(.*?)(?:\s*:\s*(Workshop leader|Workshop assistant))?\s*$/i.exec(part.trim());
+    var id = m && resolveRefs_(m[1], people, 'P')[0];
+    if (!id) return null;
+    var role = m[2] ? (/assistant/i.test(m[2]) ? 'Workshop assistant' : 'Workshop leader') : 'Workshop leader';
+    return { id: id, role: role };
+  }).filter(Boolean);
 }
 
 function validateEvent_(input, people, waivers) {
@@ -161,29 +197,29 @@ function validateEvent_(input, people, waivers) {
     end: clean_(input.end, 5),
     location: clean_(input.location, 200),
     description: clean_(input.description, 2000),
-    staffCode: clean_(input.staffCode, 12),
     hostsOnConfirmation: input.hostsOnConfirmation !== false,
     hostsInBanner: input.hostsInBanner !== false,
     qrOnIpad: input.qrOnIpad !== false
   };
   if (!ev.name) throw new Error('Give the event a name.');
-  if (!ev.staffCode) ev.staffCode = newStaffCode_();
-  if (!/^\d{4,8}$/.test(ev.staffCode)) throw new Error('The staff code has to be 4 to 8 digits.');
-  if (readAdminPins_().some(function (a) { return a.pin === ev.staffCode; })) {
-    throw new Error('That staff code is already in use. Pick a different one.');
-  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) throw new Error('Pick a date.');
   if (!/^\d{2}:\d{2}$/.test(ev.start) || !/^\d{2}:\d{2}$/.test(ev.end)) throw new Error('Set a start and end time.');
   if (ev.end <= ev.start) throw new Error('The end time has to be after the start time.');
 
-  // One person on an event is its host, even if they were added as a co-host.
+  // Round 4, merged: everyone at the event with their role, as one list ({ id, role }); earlier callers send hostId and cohostIds.
   var byId = {};
   people.forEach(function (p) { byId[p.id] = p; });
-  var hostId = clean_(input.hostId, 20);
-  var cohostIds = (Array.isArray(input.cohostIds) ? input.cohostIds : [])
-    .map(function (id) { return clean_(id, 20); })
-    .filter(function (id, i, all) { return id && id !== hostId && all.indexOf(id) === i; });
-  if (!hostId && cohostIds.length) hostId = cohostIds.shift();
+  var picks = Array.isArray(input.people) ? input.people.map(function (x) { return { id: clean_(x && x.id, 20), role: clean_(x && x.role, 40) }; })
+    : [{ id: clean_(input.hostId, 20), role: 'Host' }].concat((Array.isArray(input.cohostIds) ? input.cohostIds : []).map(function (id) { return { id: clean_(id, 20), role: 'Co-host' }; }));
+  var seenPick = {};
+  picks = picks.filter(function (x) { if (!x.id || seenPick[x.id]) return false; seenPick[x.id] = true; return true; });
+  picks.forEach(function (x) { if (EVENT_ROLES.indexOf(x.role) === -1) throw new Error('Pick a role for each person: Host, Co-host, Workshop leader or Workshop assistant.'); });
+  // One person on an event is its host, even if they were added as a co-host; a second Host is a co-host.
+  var hosts = picks.filter(function (x) { return x.role === 'Host' || x.role === 'Co-host'; });
+  var hostId = (hosts.filter(function (x) { return x.role === 'Host'; })[0] || hosts[0] || {}).id || '';
+  var cohostIds = hosts.map(function (x) { return x.id; }).filter(function (id) { return id !== hostId; });
+  var staffPicks = picks.filter(function (x) { return x.role === 'Workshop leader' || x.role === 'Workshop assistant'; });
+  staffPicks.forEach(function (x) { if (!byId[x.id]) throw new Error('One of the people at this event is no longer in the People tab.'); });
   [hostId].concat(cohostIds).forEach(function (id) {
     if (id && !byId[id]) throw new Error('One of the hosts is no longer in the People tab.');
   });
@@ -199,6 +235,8 @@ function validateEvent_(input, people, waivers) {
     if (!waiverById[id]) throw new Error('One of the waivers is no longer in the Waivers tab.');
   });
   ev.waiverText = waiverIds.map(function (id) { return ref_(waiverById[id]); }).join('; ');
+  ev.workshopStaffText = staffPicks.map(function (x) { return ref_(byId[x.id]) + ': ' + x.role; }).join('; ');
+  ev.pickedIds = [hostId].concat(cohostIds, staffPicks.map(function (x) { return x.id; })).filter(Boolean);
   return ev;
 }
 
@@ -268,10 +306,6 @@ function setEventWaiver_(w, events) {
       .setValue(safeCell_(current.map(function (x) { return byId[x] ? ref_(byId[x]) : x; }).join('; ')));
     sheet.getRange(i + 2, EVENT_COL.updated).setValue(new Date());
   });
-}
-
-function newStaffCode_() {
-  return String(1000 + Math.floor(Math.random() * 9000));
 }
 
 function newCheckinCode_(taken) {

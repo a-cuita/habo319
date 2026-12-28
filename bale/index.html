@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HABO Bale Gardener</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
+<link rel="stylesheet" href="../assets/app.css?v=9">
+<link rel="stylesheet" href="bale.css?v=16">
+</head>
+<body>
+
+<header class="brand">
+  <h1><span aria-hidden="true">🌾</span> HABO Bale Gardener</h1>
+</header>
+
+<main>
+  <!-- Your bar, as the Litter Class's (|C1467): your name at the top of every screen once you're signed in; tap it for
+       your details, the admin tools, the tour again, and Sign out on this device. -->
+  <div class="bg-me-bar" id="me-bar" hidden>
+    <button class="bg-me-toggle" id="me-toggle" type="button" aria-expanded="false" aria-controls="me-panel">
+      <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
+    </button>
+    <div class="bg-me-panel" id="me-panel" hidden>
+      <section class="card" id="me-view">
+        <p class="bg-me-name" id="me-name"></p>
+        <dl class="bg-facts"><dt>Email</dt><dd id="me-email"></dd><dt>This phone</dt><dd>Signed in</dd></dl>
+        <button class="btn btn-secondary" id="me-edit" type="button">Change my details</button>
+        <button class="btn btn-secondary" id="me-tour" type="button">Take the tour again</button>
+      </section>
+      <form class="card" id="me-form" novalidate hidden>
+        <h2>Change my details</h2>
+        <div class="row2">
+          <div class="ig"><label for="me-first">First name</label><input id="me-first" maxlength="60" autocomplete="given-name"></div>
+          <div class="ig"><label for="me-last">Last name</label><input id="me-last" maxlength="60" autocomplete="family-name"></div>
+        </div>
+        <p class="muted small">Your email stays as it is: it's how you sign in.</p>
+        <p class="err" id="me-err"></p>
+        <button class="btn btn-primary" type="submit">Save my details</button>
+        <button class="btn btn-secondary" type="button" id="me-cancel">Cancel</button>
+      </form>
+      <section class="card" id="me-admin" hidden>
+        <h2>Admin</h2>
+        <button class="btn btn-secondary" type="button" id="go-hours">Volunteer hours</button>
+      </section>
+      <div class="center"><button class="link-btn" id="sign-out" type="button">Sign out on this device</button></div>
+    </div>
+  </div>
+
+  <!-- Looking at the tour's garden (|Q1190 (a)): whose it is, look only, and back to your own. -->
+  <div class="bg-view-band" id="view-band" hidden><span id="view-band-text"></span> <button class="btn btn-secondary st-small" type="button" id="view-back">Back to mine</button></div>
+
+  <div class="bg-notice" id="notice" role="status" aria-live="polite" hidden></div>
+  <div class="bg-working" id="working" hidden><span></span></div>
+  <dialog class="bg-working-box" id="working-box" aria-live="polite"><div class="bg-working-line"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></div><p class="bg-working-saying" hidden></p></dialog>
+
+  <!-- While it loads. -->
+  <section id="v-loading" class="card center"><p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading your garden…</p></section>
+
+  <!-- The public site, before the backend is connected. -->
+  <section id="v-soon" class="card center" hidden>
+    <h2>Coming soon</h2>
+    <p class="muted">HABO Bale Gardener is being tried first, before it opens here.</p>
+  </section>
+
+  <!-- Signing in (S12-P3): the after survey's link signs a phone in; on another phone, email and a code. -->
+  <section id="v-signin" hidden>
+    <div class="card">
+      <h2>Sign in</h2>
+      <p class="muted small">Enter your email, and we'll send you a code.</p>
+      <form id="signin-email" novalidate>
+        <div class="ig"><label for="si-email">Email</label><input id="si-email" type="email" maxlength="200" autocomplete="email" inputmode="email" spellcheck="false"></div>
+        <p class="err" id="si-err"></p>
+        <button class="btn btn-primary" type="submit">Send code</button>
+      </form>
+      <form id="signin-code" novalidate hidden>
+        <p class="small" id="si-sent"></p>
+        <div class="ig"><label for="si-code">Code</label><input id="si-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" pattern="[0-9]*"></div>
+        <p class="err" id="si-code-err"></p>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+        <button class="btn btn-secondary" type="button" id="si-resend">Send a new code</button>
+        <button class="link-btn" type="button" id="si-other">Use a different email</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- No garden yet (|Q1191 (a)): back here whenever the bales are home. -->
+  <section id="v-nogarden" hidden>
+    <div class="card center">
+      <div class="bg-tour-mark" aria-hidden="true">🪴</div>
+      <h2>No garden yet</h2>
+      <p class="muted">When you have your bales, set up your garden here: how many rows, and how many bales in each row.</p>
+      <button class="btn btn-primary" type="button" id="ng-setup">Set up my garden</button>
+      <button class="btn btn-secondary" type="button" id="ng-look">View other gardens</button>
+    </div>
+  </section>
+
+  <!-- A garden: set up, or its settings changed. -->
+  <section id="v-setup" hidden>
+    <div class="card">
+      <h2 id="setup-title">Set up your garden</h2>
+      <p class="muted small" id="setup-intro">Your bales, as they stand: how many rows, and how many bales in each row.</p>
+      <form id="setup-form" novalidate>
+        <div class="ig"><label for="g-name">Garden's name</label><input id="g-name" maxlength="80" placeholder="e.g. Back yard" autocomplete="off"></div>
+        <div class="ig"><label for="g-place">Where it is</label><input id="g-place" maxlength="120" placeholder="Optional" autocomplete="off"></div>
+        <label class="choice-row"><input type="checkbox" id="g-greenhouse" checked> These bales are in a greenhouse</label>
+        <p class="muted small">In a greenhouse, the log keeps its daily low and high, and the graph shows them.</p>
+        <div id="setup-grid">
+        <div class="row2">
+          <div class="ig"><label for="g-rows">Rows</label><input id="g-rows" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
+          <div class="ig"><label for="g-cols">Bales in a row</label><input id="g-cols" type="number" inputmode="numeric" min="1" max="12" value="2"></div>
+        </div>
+        <p class="muted small">Each bale gets its own plan and start date, on its page.</p>
+        <div class="bg-grid-preview" id="setup-preview" aria-hidden="true"></div>
+        <p class="muted small">You can add bales one at a time later, to a row or in a new row.</p>
+        </div>
+        <p class="err" id="setup-err"></p>
+        <button class="btn btn-primary" type="submit" id="setup-save">Save</button>
+        <button class="btn btn-secondary" type="button" id="setup-cancel" hidden>Cancel</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- The garden: its diagram, and what's next. -->
+  <section id="v-garden" hidden>
+    <!-- The follow-up survey, once it's due, until it's answered (S12-P3 round 2). -->
+    <div class="card bg-survey-card" id="survey-card" hidden>
+      <p><b>Your survey is waiting.</b> <span class="muted small" id="survey-card-why"></span></p>
+      <a class="btn btn-primary" id="survey-card-go" target="_top" rel="noopener">Take the survey</a>
+    </div>
+    <div class="card">
+      <div class="bg-head">
+        <div>
+          <h2 id="garden-name"></h2>
+          <p class="muted small" id="garden-sub"></p>
+        </div>
+        <select id="garden-pick" class="bg-pick" aria-label="Garden" hidden></select>
+      </div>
+      <div class="bg-diagram" id="diagram"></div>
+      <p class="muted small bg-legend">Tap a bale to open it.</p>
+      <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+      <form id="add-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="add-row">Where</label><select id="add-row" class="bg-select"></select></div>
+        <p class="err" id="add-err"></p>
+        <button class="btn btn-primary" type="submit">Add the bale</button>
+        <button class="btn btn-secondary" type="button" id="add-cancel">Cancel</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Today</h2>
+      <ul class="bg-today" id="today-list"></ul>
+    </div>
+    <div class="card">
+      <h2>Temperatures</h2>
+      <div id="garden-chart"></div>
+    </div>
+    <div class="bg-actions">
+      <button class="btn btn-primary" type="button" id="go-log">The log</button>
+      <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
+      <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
+      <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
+      <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
+    </div>
+    <p class="muted small center" id="credit"></p>
+  </section>
+
+  <!-- One bale: its title card, its diagram, its temperature, its plan and record. -->
+  <section id="v-bale" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card bg-bale-top">
+      <div class="bg-bale-art" id="bale-art"></div>
+      <div class="bg-bale-title">
+        <h2 id="bale-name"></h2>
+        <p class="muted small" id="bale-sub"></p>
+      </div>
+      <button class="btn btn-secondary bg-edit" type="button" id="bale-edit">Edit</button>
+    </div>
+
+    <div class="card">
+      <h2>Plantings</h2>
+      <p class="muted small">Turn the bale to the face you planted in, then tap where.</p>
+      <div class="bg-faces" id="faces" role="group" aria-label="Face of the bale">
+        <button type="button" class="choice" data-face="Top" aria-pressed="true">Top</button>
+        <button type="button" class="choice" data-face="Front side" aria-pressed="false">Front side</button>
+        <button type="button" class="choice" data-face="Back side" aria-pressed="false">Back side</button>
+        <button type="button" class="choice" data-face="Left end" aria-pressed="false">Left end</button>
+        <button type="button" class="choice" data-face="Right end" aria-pressed="false">Right end</button>
+      </div>
+      <div class="bg-top" id="bale-top" role="button" tabindex="0" aria-label="The bale's face: tap where you planted"></div>
+      <form id="plant-form" class="bg-inline" novalidate hidden>
+        <p class="small" id="plant-where"></p>
+        <div class="ig"><label for="p-what">What you planted</label><input id="p-what" maxlength="80" placeholder="e.g. Roma tomato" autocomplete="off"></div>
+        <div class="ig"><label for="p-day">Planted</label><input id="p-day" type="date"></div>
+        <div class="ig"><label for="p-note">Note</label><input id="p-note" maxlength="300" placeholder="Optional" autocomplete="off"></div>
+        <p class="err" id="p-err"></p>
+        <button class="btn btn-primary" type="submit">Save planting</button>
+        <button class="btn btn-secondary" type="button" id="p-cancel">Cancel</button>
+      </form>
+      <ul class="bg-list" id="bale-plantings"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Temperature</h2>
+      <div id="bale-chart"></div>
+      <button class="btn btn-secondary bg-inline" type="button" id="bale-log">Open the log</button>
+    </div>
+
+    <div class="card" id="bale-cond">
+      <h2>Plan and record</h2>
+      <div id="cond-today"></div>
+      <ol class="bg-days" id="cond-days"></ol>
+    </div>
+
+    <!-- This bale: its name, plan, start and details, in a pop-up from Edit. -->
+    <dialog class="bg-dialog" id="bale-dialog" aria-labelledby="bale-dialog-title">
+      <div class="bg-dialog-head">
+        <h2 id="bale-dialog-title">This bale</h2>
+        <button class="link-btn" type="button" id="bale-dialog-close">Close</button>
+      </div>
+      <form id="bale-form" novalidate>
+        <div class="ig"><label for="b-name">Name</label><input id="b-name" maxlength="60" autocomplete="off"></div>
+        <div class="ig"><label for="b-plan">Plan</label><select id="b-plan" class="bg-select"></select></div>
+        <p class="muted small">A plan is its steps by day. <button class="link-btn bg-inline-link" type="button" data-go="#/plans">See the plans</button></p>
+        <div class="ig"><label for="b-start">Start date</label><input id="b-start" type="date"></div>
+        <p class="muted small">Its plan's day 1, this bale's own.</p>
+        <div class="ig"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
+        <div class="ig"><label for="b-finished">Finished for the season</label><input id="b-finished" type="date"></div>
+        <p class="muted small">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <h3 class="bg-sub">Details</h3>
+        <div id="b-details"></div>
+        <p class="err" id="b-err"></p>
+        <button class="btn btn-primary" type="submit">Save</button>
+      </form>
+      <button class="link-btn" type="button" id="field-open">Add a detail every bale keeps</button>
+      <form id="field-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="f-name">Detail</label><input id="f-name" maxlength="40" placeholder="e.g. Bale size" autocomplete="off"></div>
+        <div class="ig"><label for="f-kind">Kind</label>
+          <select id="f-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="f-choices-wrap" hidden><label for="f-choices">Choices</label><input id="f-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
+        <p class="err" id="f-err"></p>
+        <button class="btn btn-primary" type="submit">Add the detail</button>
+        <button class="btn btn-secondary" type="button" id="field-cancel">Cancel</button>
+      </form>
+      <button class="link-btn" type="button" id="fc-open">Change a detail</button>
+      <form id="fc-form" class="bg-inline" novalidate hidden>
+        <div class="ig"><label for="fc-name">Detail</label><select id="fc-name" class="bg-select"></select></div>
+        <div class="ig"><label for="fc-kind">Kind</label>
+          <select id="fc-kind" class="bg-select"><option>Text</option><option>Number</option><option value="Money">Money ($)</option><option>Date</option><option value="Choice">A list to choose from</option></select></div>
+        <div class="ig" id="fc-choices-wrap" hidden><label for="fc-choices">Choices</label><input id="fc-choices" maxlength="400" placeholder="e.g. Grass, Wheat, Oat" autocomplete="off"></div>
+        <p class="muted small">What bales already have is kept: on a list, it's added to the choices.</p>
+        <p class="err" id="fc-err"></p>
+        <button class="btn btn-primary" type="submit">Save the change</button>
+        <button class="btn btn-secondary" type="button" id="fc-cancel">Cancel</button>
+      </form>
+    </dialog>
+  </section>
+
+  <!-- The log: one row for each bale on each day, typed into like a spreadsheet. -->
+  <section id="v-log" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2 id="log-title">The log</h2>
+      <p class="muted small">One row for each bale on each day. Add a record opens a form; tap a record to open it, and unlock it to change it.</p>
+      <div class="bg-chips" id="log-filter" role="group" aria-label="Show the rows of"></div>
+      <button class="btn btn-primary bg-add" type="button" id="log-add">Add a record</button>
+      <div class="bg-month-bar" id="month-bar" hidden><button type="button" aria-label="Back to this month's first record"></button></div>
+      <div class="bg-sheet-wrap">
+        <table class="bg-sheet bg-sheet-log" id="log-table">
+          <thead><tr><th class="c-date">Date</th><th class="c-time">Time</th><th class="c-bale">Bale</th><th class="c-temp">Temp °F</th><th class="c-treat">Treatment</th><th class="c-notes">Notes</th><th class="c-st"><span class="sr">Edit</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" id="gh-card">
+      <h2>Greenhouse</h2>
+      <p class="muted small">The greenhouse's low and high each day, off its thermostat. Add a day opens a form; tap a day to open it, and unlock it to change it.</p>
+      <button class="btn btn-primary bg-add" type="button" id="gh-add">Add a day</button>
+      <div class="bg-sheet-wrap">
+        <table class="bg-sheet bg-sheet-gh" id="gh-table">
+          <thead><tr><th class="c-date">Date</th><th class="c-temp">Low °F</th><th class="c-temp">High °F</th><th class="c-notes">Notes</th><th class="c-st"><span class="sr">Edit</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Plans: the book's templates, and your own. -->
+  <section id="v-plans" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Plans</h2>
+      <p class="muted small">A plan is a bale's steps by day. The book's two charts are templates: copy one to make your own, and change it as you go.</p>
+      <h3 class="bg-sub">Templates</h3>
+      <ul class="bg-list bg-plans" id="plans-templates"></ul>
+      <h3 class="bg-sub">My plans</h3>
+      <ul class="bg-list bg-plans" id="plans-mine"></ul>
+    </div>
+  </section>
+
+  <!-- One plan, its steps by day. -->
+  <section id="v-plan" hidden>
+    <button class="link-btn bg-back" type="button" data-go="#/plans">‹ Plans</button>
+    <div class="card">
+      <h2 id="plan-name"></h2>
+      <p class="muted small" id="plan-sub"></p>
+      <form id="plan-rename" class="bg-inline bg-rename" novalidate hidden>
+        <div class="ig"><label for="pl-name">Name</label><input id="pl-name" maxlength="80" autocomplete="off"></div>
+        <p class="err" id="pl-err"></p>
+        <button class="btn btn-secondary" type="submit">Save the name</button>
+      </form>
+      <div class="bg-sheet-wrap">
+        <table class="bg-sheet bg-sheet-plan" id="plan-table">
+          <thead><tr><th class="c-day">Day</th><th class="c-treat">Treatment</th><th class="c-water">Water</th><th class="c-notes">Note</th><th class="c-st"><span class="sr">Saved</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="plan-help"></p>
+    </div>
+    <div class="card">
+      <h2>Make your own copy</h2>
+      <form id="copy-form" novalidate>
+        <div class="ig"><label for="c-name">Its name</label><input id="c-name" maxlength="80" autocomplete="off"></div>
+        <p class="err" id="c-err"></p>
+        <button class="btn btn-primary" type="submit">Make the copy</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Everything recorded, newest first. -->
+  <section id="v-all" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Everything recorded</h2>
+      <ul class="bg-list bg-log" id="all-list"></ul>
+    </div>
+  </section>
+
+  <!-- Volunteer hours, an admin's (S12-P3 round 2): each month, each gardener's hours by day, and Approve. -->
+  <section id="v-hours" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
+    <div class="card">
+      <h2>Volunteer hours</h2>
+      <p class="muted small">15 minutes for each bale, for each day a gardener recorded anything for it: a row of the log, a planting, a note on the bale, or a day of its plan ticked. Once a month is over, Approve sends it to the check-in Sheet as one Volunteer event, for HABO Invoicing.</p>
+      <div id="hours-list"></div>
+    </div>
+  </section>
+
+  <!-- The follow-up survey, shown first when it's due (S12-P3 round 2, |Q1135). -->
+  <section id="v-survey" hidden>
+    <div class="card center bg-survey">
+      <div class="bg-survey-mark" aria-hidden="true">🌱</div>
+      <h2 id="survey-title">How's it going?</h2>
+      <p id="survey-text"></p>
+      <a class="btn btn-primary" id="survey-go" target="_top" rel="noopener">Take the survey</a>
+      <button class="btn btn-secondary" type="button" id="survey-later">Later</button>
+    </div>
+  </section>
+
+  <!-- The first-open tour (|C1466): the workshop in a minute, then a look around the garden. DRAFT words, for Jeremy to reword. -->
+  <dialog class="bg-tour" id="tour" aria-labelledby="tour-title">
+    <div class="bg-tour-mark" id="tour-mark" aria-hidden="true"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div class="bg-tour-dots" id="tour-dots" aria-hidden="true"></div>
+    <div class="bg-tour-row">
+      <button class="btn btn-secondary" type="button" id="tour-back">Back</button>
+      <button class="btn btn-primary" type="button" id="tour-next">Next</button>
+    </div>
+    <button class="btn btn-secondary bg-tour-alt" type="button" id="tour-alt" hidden>Not yet: I don't have my bales</button>
+    <button class="link-btn" type="button" id="tour-skip">Skip the tour</button>
+  </dialog>
+  <div class="bg-spot" id="spot" hidden>
+    <div class="bg-spot-hole" id="spot-hole"></div>
+    <div class="bg-spot-card card" id="spot-card" role="dialog" aria-labelledby="spot-title">
+      <h3 id="spot-title"></h3>
+      <p id="spot-text"></p>
+      <div class="bg-tour-row">
+        <button class="link-btn" type="button" id="spot-skip">Skip</button>
+        <button class="btn btn-primary" type="button" id="spot-next">Next</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="config.js?v=1"></script>
+<script src="art.js?v=2"></script>
+<script src="bale.js?v=16"></script>
+</body>
+</html>

@@ -11,6 +11,10 @@ var SERVICE_NAME = 'Volunteer Check-in';
 
 // Tabs the backend keeps in the Sheet, created on first use. Everything in
 // them is meant to be read and edited by hand.
+// People, column 12: the live iPads' version (12) reads admin PINs there, so it keeps a copy of each admin's PIN, and only theirs.
+var PEOPLE_ADMIN_COPY = 'Admin PIN (a copy, for the live iPads)';
+var PEOPLE_OLD_PIN_HEADS = ['Admin PIN', 'PIN'];   // column 12 before Dec 25, and from 1:01 to 1:15 PM that day
+
 var TABS = {
   settings: {
     name: 'Settings',
@@ -34,8 +38,10 @@ var TABS = {
     header: ['Event ID', 'Name', 'Date', 'Start', 'End',
       '={"Hours"; ARRAYFORMULA(IF((D2:D="")+(E2:E=""), "", ROUND((E2:E-D2:D)*24, 2)))}',
       'Location', 'Check-in code', 'Created', 'Updated', 'Description', 'Host', 'Co-hosts', 'Waivers',
-      'Staff code', 'Hosts on confirmation', 'Hosts in banner', 'QR code on iPad'],
-    widths: [80, 260, 150, 90, 90, 60, 240, 110, 150, 150, 400, 200, 300, 300, 90, 110, 110, 110],
+      'Staff code', 'Hosts on confirmation', 'Hosts in banner', 'QR code on iPad',
+      // Round 4: its Workshop leaders and assistants, from People, as "Name (P003): Workshop leader". Its Host and Co-hosts keep their columns.
+      'Workshop staff'],
+    widths: [80, 260, 150, 90, 90, 60, 240, 110, 150, 150, 400, 200, 300, 300, 90, 110, 110, 110, 300],
     formats: { 3: 'ddd, mmm d, yyyy', 4: 'h:mm am/pm', 5: 'h:mm am/pm', 6: '0.00', 8: '@',
       9: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm', 15: '@' }
   },
@@ -45,10 +51,15 @@ var TABS = {
     name: 'People',
     // Admin PIN: lets that person sign in under "Staff" on the public pages
     // and use the admin tools there. Only active people's PINs work.
+    // Round 4, merged (your words in chat, Dec 25): one PIN per person. Admin Yes: it opens the admin tools too. Anyone with a role
+    // at an event (Host, Co-host, Workshop leader, Workshop assistant) opens that event's Staff screen with it while check-in is
+    // open. PIN changes by admin counts the PINs an admin set: HABO Invoicing sends an invitation for each.
+    // Column 12 is where the live iPads' version (12) reads admin PINs, so it holds a copy of each admin's PIN and nothing
+    // else; the one PIN is at the end. The copy can go once a version with this layout is deployed.
     header: ['Person ID', 'Name', 'Title', 'Bio', 'Email', 'Phone', 'Photo', 'Show publicly', 'Active',
-      'Created', 'Updated', 'Admin PIN'],
-    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 90],
-    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@' }
+      'Created', 'Updated', PEOPLE_ADMIN_COPY, 'Admin', 'PIN changed', 'PIN changed by', 'PIN changes by admin', 'PIN'],
+    widths: [80, 180, 180, 360, 200, 130, 280, 100, 70, 150, 150, 120, 70, 150, 130, 150, 90],
+    formats: { 10: 'yyyy-mm-dd h:mm', 11: 'yyyy-mm-dd h:mm', 12: '@', 14: 'yyyy-mm-dd h:mm', 17: '@' }
   },
   // Events list the waivers they use as "Title (W001)". Columns are listed in
   // WAIVER_COL (Checkin.js).
@@ -61,11 +72,46 @@ var TABS = {
   // Cards that rotate in the event iPad's banner. Title and Text hold
   // formatted text from the admin modal (simple HTML), or plain text typed
   // in by hand. Columns are listed in CARD_COL (Banner.js).
+  // Event ID: a workshop's own card (Workshop.js), which the iPad leaves out
+  // once that workshop is over.
   cards: {
     name: 'Banner Cards',
-    header: ['Card ID', 'Title', 'Text', 'Active', 'Updated', 'Layout', 'Image', 'Text position', 'Background', 'Video', 'Video seconds'],
-    widths: [80, 240, 520, 70, 150, 120, 280, 100, 100, 280, 100],
+    header: ['Card ID', 'Title', 'Text', 'Active', 'Updated', 'Layout', 'Image', 'Text position', 'Background', 'Video', 'Video seconds',
+      'Event ID'],
+    widths: [80, 240, 520, 70, 150, 120, 280, 100, 100, 280, 100, 80],
     formats: { 5: 'yyyy-mm-dd h:mm', 9: '@' }
+  },
+  // Workshops (Workshop.js): one row per person registered for a workshop,
+  // online or at the table on the day, tied to their check-in once they come.
+
+  registrations: {
+    name: 'Registrations',
+    header: ['Registration ID', 'Registered', 'Event ID', 'Event', 'First name', 'Last name', 'Email', 'Phone', 'ZIP', 'How',
+      'Volunteer ID', 'Check-in ID'],
+    widths: [110, 150, 80, 220, 130, 130, 220, 130, 70, 100, 100, 100],
+    formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 9: '@' }
+  },
+  // A survey's questions, one row each, in the order they're asked. Kind is
+  // Scale 1 to 5 (its two ends in Choices), Choice, or Written.
+  surveyQuestions: {
+    name: 'Survey Questions',
+    header: ['Survey', 'Question ID', 'Question', 'Kind', 'Choices (separate with |)', 'Required'],
+    widths: [90, 100, 520, 110, 300, 80]
+  },
+  // Each person's link to a survey: HABO Invoicing puts it in their email.
+  // Answered is filled in when they send it.
+  surveyLinks: {
+    name: 'Survey Links',
+    header: ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'],
+    widths: [260, 150, 80, 80, 220, 100, 100, 180, 220, 150],
+    formats: { 1: '@', 2: 'yyyy-mm-dd h:mm', 10: 'yyyy-mm-dd h:mm' }
+  },
+  // Every answer, one row each, so they can be counted and compared (Task 4).
+  surveyAnswers: {
+    name: 'Survey Answers',
+    header: ['Answered', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Question ID', 'Question', 'Answer'],
+    widths: [150, 80, 80, 220, 100, 100, 180, 100, 420, 300],
+    formats: { 1: 'yyyy-mm-dd h:mm' }
   },
   // Head counts that staff record on site, beside the system's count.
   headcounts: {
@@ -94,8 +140,10 @@ var TABS = {
       'Method', 'Signed name',
       '={"Event hours"; ARRAYFORMULA(IF(C2:C="", "", IFERROR(VLOOKUP(C2:C, Events!A2:F, 6, FALSE), "")))}',
       'Adjusted hours',
-      '={"Hours"; ARRAYFORMULA(IF(C2:C="", "", IF(L2:L<>"", L2:L, K2:K)))}'],
-    widths: [100, 150, 80, 220, 100, 180, 220, 130, 80, 180, 90, 110, 70],
+      '={"Hours"; ARRAYFORMULA(IF(C2:C="", "", IF(L2:L<>"", L2:L, K2:K)))}',
+      // A workshop's roll (Dec 24, |C1467): No when its staff marked someone not there; their hours are 0.
+      'Present'],
+    widths: [100, 150, 80, 220, 100, 180, 220, 130, 80, 180, 90, 110, 70, 80],
     formats: { 2: 'yyyy-mm-dd h:mm', 8: '@', 11: '0.00', 12: '0.00', 13: '0.00' }
   },
   // Every staff sign-in from the public pages, and every wrong code (the
@@ -179,15 +227,53 @@ function actions_() {
     staffSignOut: staffSignOut_,
     staffHeadcount: staffHeadcount_,
     staffRecordCount: staffRecordCount_,
+    staffSetPresent: staffSetPresent_,
+    staffChangePin: staffChangePin_,
+    staffOwnPin: staffOwnPin_,
     adminPage: adminPage_,
-    admin: adminCall_
+    admin: adminCall_,
+    workshopInfo: workshopInfo_,
+    register: register_,
+    checkinLookup: checkinLookup_,
+    surveyLoad: surveyLoad_,
+    surveySave: surveySave_,
+    sayings: function () { return { sayings: sayings_() }; }
   };
 }
 
-// Opening the web app URL in a browser runs the health check, which confirms
-// the deployment is live and sets up the Sheet's tabs if they're missing.
-function doGet() {
-  return respond_(health_);
+// The web app's own link opens the site itself (Page.html, built by
+// tools/build-signin-page.py), so changes can be tried on its dev link before
+// the site is published; it calls api() through google.script.run. ?health=1
+// runs the health check, which confirms the deployment is live and sets up
+// the Sheet's tabs if they're missing.
+function doGet(e) {
+  if (e && e.parameter && e.parameter.health) return respond_(health_);
+  ensureSchema_();
+  return HtmlService.createHtmlOutputFromFile('Page')
+    .setTitle('Volunteer Check-in')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// The same actions as doPost, for the page when it's served here, through
+// google.script.run, which hands back a string.
+function api(body) {
+  var req;
+  try {
+    req = JSON.parse(String(body || ''));
+  } catch (err) {
+    return JSON.stringify({ success: false, error: 'Request body must be JSON' });
+  }
+  var actions = actions_();
+  var action = req && req.action;
+  if (!Object.prototype.hasOwnProperty.call(actions, action)) {
+    return JSON.stringify({ success: false, error: 'Unknown action: ' + action });
+  }
+  try {
+    return JSON.stringify({ success: true, data: actions[action](req) });
+  } catch (err) {
+    console.error(err);
+    return JSON.stringify({ success: false, error: err.message || String(err) });
+  }
 }
 
 function doPost(e) {
@@ -289,7 +375,10 @@ function ensureSchema_(force) {
     return ss.getSheetByName(TABS[k].name).getLastColumn() < TABS[k].header.length;
   });
   var tzWrong = ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone();
-  if (!tabsMissing && !colsMissing && !tzWrong && !missingSettings_(ss).length) {
+  // Round 4, merged: a People tab in an earlier layout is carried over to one PIN and an Admin tick.
+  var peopleSheet = !tabsMissing && ss.getSheetByName(TABS.people.name);
+  var pinsOld = !!peopleSheet && peopleSheet.getLastColumn() >= 12 && PEOPLE_OLD_PIN_HEADS.indexOf(String(peopleSheet.getRange(1, 12).getDisplayValue()).trim()) !== -1;
+  if (!tabsMissing && !colsMissing && !tzWrong && !pinsOld && !missingSettings_(ss).length) {
     cache.put(cacheKey, '1', 600);
     return;
   }
@@ -316,6 +405,14 @@ function ensureSchema_(force) {
     ensureTab_(ss, TABS.cards);
     ensureTab_(ss, TABS.headcounts);
     ensureTab_(ss, TABS.staffLog);
+    ensureTab_(ss, TABS.registrations);
+    ensureTab_(ss, TABS.surveyQuestions, function (sheet) {
+      sheet.getRange(2, 1, SEED_SURVEY.length, SEED_SURVEY[0].length).setValues(SEED_SURVEY).setWrap(true);
+    });
+    ensureLaterSurveys_(ss);
+    ensureTab_(ss, TABS.surveyLinks);
+    ensureTab_(ss, TABS.surveyAnswers);
+    migratePeoplePins_(ss);   // round 4: Admin PIN and Staff PIN become one PIN, with an Admin tick
     Object.keys(TABS).forEach(function (k) { ensureColumns_(ss, TABS[k]); });
     var missing = missingSettings_(ss);
     if (missing.length) {
@@ -350,7 +447,12 @@ function missingSettings_(ss) {
     [SETTING_BANNER_IMAGES_FOLDER, ''],
     [SETTING_OPENS_BEFORE, '60'],
     [SETTING_CLOSES_AFTER, '60'],
-    [SETTING_BANNER_SECONDS, '8']
+    [SETTING_BANNER_SECONDS, '8'],
+    [SETTING_BALE_LINK, DEFAULT_BALE_LINK],
+    [SETTING_WORKSHOP_PAGES, DEFAULT_WORKSHOP_PAGES],
+    [SETTING_FOLLOWUP_DAYS, '14'],
+    [SETTING_NO_PLANTING_DAYS, '90'],
+    [SETTING_SAYINGS_SHEET, '']
   ].filter(function (s) { return have.indexOf(s[0]) === -1; });
 }
 
@@ -392,6 +494,32 @@ function getSetting_(name) {
     if (settingsMemo_[i][0].trim() === name) return settingsMemo_[i][1].trim();
   }
   return '';
+}
+
+// |S12-P4 (|M2068, |Q1224): the litter page's sayings, shown under every wait here, in HABO Bale Gardener and in
+// HABO Invoicing. One list, in the litter Sheet's Settings (Sayings while a collection starts). This Sheet's
+// Settings holds that Sheet's link, so its id stays out of this code. Kept for 6 hours; none if it can't be read.
+var SETTING_SAYINGS_SHEET = 'Sayings: the litter page Sheet';
+var LITTER_SAYINGS = 'Sayings while a collection starts';
+// Kept under the litter Sheet's own id (Dec 27, |C1695): a link put in, or changed, is read at once, and with no
+// link there's nothing to keep. A read that finds none is asked again in a minute.
+var SAYINGS_CACHE = 'litter-sayings-2:';
+function sayings_() {
+  var link = getSetting_(SETTING_SAYINGS_SHEET);
+  var m = /\/d\/([\w-]{20,})/.exec(link) || /^([\w-]{20,})$/.exec(link);
+  if (!m) return [];
+  var cache = null, got = null;
+  try { cache = CacheService.getScriptCache(); got = cache.get(SAYINGS_CACHE + m[1]); } catch (e) { cache = null; }
+  if (got) { try { return JSON.parse(got); } catch (e) {} }
+  var list = [];
+  try {
+    var sh = SpreadsheetApp.openById(m[1]).getSheetByName('Settings');
+    (sh ? sh.getDataRange().getDisplayValues() : []).forEach(function (r) {
+      if (!list.length && String(r[0]).trim() === LITTER_SAYINGS) list = String(r[1]).split(/\r?\n/).map(function (t) { return t.trim(); }).filter(String).slice(0, 50);
+    });
+  } catch (e) { console.error(e); list = []; }
+  if (cache) cache.put(SAYINGS_CACHE + m[1], JSON.stringify(list), list.length ? 21600 : 60);
+  return list;
 }
 
 function setSetting_(name, value) {

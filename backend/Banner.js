@@ -13,7 +13,7 @@
 
 // Banner Cards tab columns (1-based), matching TABS.cards.header in Code.js.
 var CARD_COL = { id: 1, title: 2, text: 3, active: 4, updated: 5, layout: 6, image: 7, position: 8, background: 9,
-  video: 10, videoSeconds: 11 };
+  video: 10, videoSeconds: 11, event: 12 };
 
 var SETTING_BANNER_IMAGES_FOLDER = 'Banner images folder';
 var MAX_BANNER_IMAGE_BYTES = 600 * 1024;   // uploads are resized in the browser well below this
@@ -101,7 +101,7 @@ function readCards_() {
   var sheet = getDb_().getSheetByName(TABS.cards.name);
   var count = lastRowWith_(sheet, CARD_COL.id) - 1;
   if (count < 1) return [];
-  var shown = sheet.getRange(2, 1, count, CARD_COL.videoSeconds).getDisplayValues();
+  var shown = sheet.getRange(2, 1, count, CARD_COL.event).getDisplayValues();
   backfillIds_(sheet, shown, CARD_COL.id, CARD_COL.title, 'B');
   return shown
     .map(function (r) {
@@ -117,7 +117,8 @@ function readCards_() {
         position: keyFor_(CARD_POSITIONS, r[CARD_COL.position - 1], 'middle'),
         background: /^#[0-9a-f]{6}$/i.test(background) ? background.toLowerCase() : '',
         videoLink: r[CARD_COL.video - 1].trim(),
-        video: videoOf_(r[CARD_COL.video - 1], r[CARD_COL.videoSeconds - 1])
+        video: videoOf_(r[CARD_COL.video - 1], r[CARD_COL.videoSeconds - 1]),
+        eventId: r[CARD_COL.event - 1].trim()
       };
     })
     .filter(function (c) { return c.title || c.text || c.imageId || c.video; });
@@ -200,24 +201,31 @@ function saveBannerImage_(cardName, base64) {
 function publicHosts_(ev, people) {
   var byId = {};
   people.forEach(function (p) { byId[p.id] = p; });
-  return [ev.hostId].concat(ev.cohostIds)
-    .filter(Boolean)
-    .map(function (id, i) {
-      var p = byId[id];
+  // Round 4: everyone at the event, each with their role (Host, Co-host, Workshop leader, Workshop assistant).
+  return (ev.people || [{ id: ev.hostId, role: 'Host' }].concat(ev.cohostIds.map(function (id) { return { id: id, role: 'Co-host' }; })))
+    .filter(function (x) { return x.id; })
+    .map(function (x) {
+      var p = byId[x.id];
       if (!p || !p.isPublic) return null;
-      return { role: i === 0 ? 'Host' : 'Co-host', name: p.name, title: p.title, bio: p.bio, photo: headshotData_(p.photoId) };
+      return { role: x.role, name: p.name, title: p.title, bio: p.bio, photo: headshotData_(p.photoId) };
     })
     .filter(Boolean);
 }
 
 // The banner for the event iPad: the active cards, with their images.
 function eventBanner_() {
+  // A workshop's own card (Workshop.js) is left out once the workshop is over,
+  // and carries its registration link, which the iPad shows as a QR code.
+  var byId = {};
+  readEvents_([], []).forEach(function (e) { byId[e.id] = e; });
+  var past = function (c) { var ev = c.eventId && byId[c.eventId]; return !!ev && checkinWindow_(ev).status === 'closed'; };
   var cards = readCards_()
-    .filter(function (c) { return c.active; })
+    .filter(function (c) { return c.active && !past(c); })
     .map(function (c) {
       return { title: c.title, text: c.text, layout: c.layout, position: c.position, background: c.background,
         image: c.imageId && c.layout !== 'video' ? imageData_(c.imageId, MAX_BANNER_IMAGE_BYTES) : null,
-        video: c.layout === 'video' && c.video ? { kind: c.video.kind, id: c.video.id, seconds: c.video.seconds } : null };
+        video: c.layout === 'video' && c.video ? { kind: c.video.kind, id: c.video.id, seconds: c.video.seconds } : null,
+        register: c.eventId && byId[c.eventId] && isWorkshop_(byId[c.eventId]) ? registerLink_(c.eventId) : '' };
     });
   return { seconds: bannerSeconds_(), cards: cards };
 }

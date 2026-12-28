@@ -9,13 +9,18 @@
 // The home page uses the iPad layout on wide screens and the phone layout on
 // phones, and switches events on its own as check-in opens and closes.
 // &preview=1 (the admin modal's preview) shows everything but can't save.
-// A small "Staff" link signs in staff: an admin PIN opens the admin tools
-// (and the head count during an event); an event's staff code opens its
-// head count while check-in is open.
-window.CheckIn = { start: function () {
+// A small "Staff" link signs in staff, each with their own PIN: an admin's opens the admin tools
+// (and the event's Staff screen during an event); anyone else's opens the Staff screen of an event
+// they have a role at, while its check-in is open.
+// Check-in starts with an email or phone (S12-P3, |Q1132, |Q1133): if it
+// matches someone registered or who's been before, they're offered as
+// "Pat S." to tap, and nothing more about them is shown; anyone else types
+// their name. A workshop's walk-in also gives their ZIP, to register at the
+// table. Details remembered on a personal phone skip straight to the form.
+window.CheckIn = { start: function (given) {
   'use strict';
 
-  var params = new URLSearchParams(location.search);
+  var params = given || new URLSearchParams(location.search);
   var code = (params.get('e') || '').trim();
   var home = !code;
   var kiosk = params.get('kiosk') === '1' || (home && window.matchMedia('(min-width: 800px)').matches);
@@ -34,6 +39,9 @@ window.CheckIn = { start: function () {
   var staff = null;           // signed-in staff, in memory only: { token, name } (admin) or { code } (event staff)
   var sig = null;             // the signature pad on the form: { canvas, ink }
   var adminHtml = null;       // the admin tools page, once loaded
+  // Who's checking in on the form: 'contact' (the email-or-phone box), 'pick'
+  // (their matches to tap), 'chosen' (one tapped), or 'full' (name typed in).
+  var who = { stage: 'contact', contact: '', matches: [], chosen: null, needsZip: false };
 
   ['gate', 'survey', 'thanks'].forEach(function (id) { document.getElementById(id).hidden = true; });
   root.hidden = false;
@@ -134,6 +142,8 @@ window.CheckIn = { start: function () {
 
   function formHtml() {
     var saved = kiosk || preview ? {} : remembered();
+    if (saved.firstName && who.stage === 'contact') who.stage = 'full';
+    var resolved = who.stage === 'chosen' || who.stage === 'full';
     var waivers = event.waivers.map(function (w) {
       var controls = w.type === 'Optional'
         ? '<label class="choice-row"><input type="radio" name="w-' + esc(w.id) + '" value="agree"> I agree</label>' +
@@ -143,17 +153,8 @@ window.CheckIn = { start: function () {
         '<div class="waiver-text">' + esc(w.text) + '</div>' + controls + '</section>';
     }).join('');
     return '<form id="ci-form" novalidate>' +
-      '<section class="card">' +
-        '<h2>' + (kiosk ? 'Sign in' : 'Check in') + '</h2>' +
-        (saved.firstName ? '<p class="muted">Welcome back! Your details are filled in. <button type="button" class="link-btn inline" id="ci-forget">Not you?</button></p>' : '') +
-        '<div class="row2">' +
-          field('ci-first', 'First name', 'given-name', saved.firstName) +
-          field('ci-last', 'Last name', 'family-name', saved.lastName) +
-        '</div>' +
-        field('ci-email', 'Email', 'email', saved.email, 'email') +
-        field('ci-phone', 'Phone', 'tel', saved.phone, 'tel') +
-        '<p class="muted small">Email or phone, at least one, so we can recognize you next time.</p>' +
-      '</section>' +
+      '<section class="card" id="ci-who">' + whoHtml(saved) + '</section>' +
+      '<div id="ci-rest"' + (resolved ? '' : ' hidden') + '>' +
       waivers +
       (event.waivers.length ? '<section class="card" id="ci-sig-card"><div class="ig"><label>Sign here with your finger</label>' +
         '<div class="sig-box"><canvas id="ci-sig" class="sig-pad" aria-label="Signature box"></canvas>' +
@@ -161,17 +162,115 @@ window.CheckIn = { start: function () {
         '<button type="button" class="link-btn sig-clear" id="ci-sig-clear">Clear</button></div>' +
         '<p class="muted small">Your signature applies to the waivers above.</p></div></section>' : '') +
       '<button class="btn btn-accent" type="submit" id="ci-submit"' + (preview ? ' disabled' : '') + '>Check in</button>' +
+      '</div>' +
       '<p class="err" id="ci-err" role="alert"></p>' +
       '</form>';
   }
 
+  // The form's first card: who's checking in, by stage (see `who`).
+  function whoHtml(saved) {
+    var title = '<h2>' + (kiosk ? 'Sign in' : 'Check in') + '</h2>';
+    var zip = function () {
+      return field('ci-zip', 'ZIP code', 'postal-code', '', 'text') +
+        '<p class="muted small">For this workshop\'s registration.</p>';
+    };
+    if (who.stage === 'contact') {
+      // At a workshop, only an email gets the after survey, the way into the Bale Class (your words, Dec 24).
+      return title + field('ci-contact', 'Email or phone', 'email', who.contact, 'contact') +
+        (event.workshop ? '<p class="muted small ci-email-note">Email required for the HABO Bale Gardener web app.</p>' : '') +
+        '<button class="btn btn-primary" type="button" id="ci-lookup">Next</button>';
+    }
+    if (who.stage === 'pick') {
+      return title + '<p class="muted">Is this you? Tap your name.</p><div class="who-list">' +
+        who.matches.map(function (m, i) {
+          return '<button type="button" class="btn btn-secondary who-btn" data-i="' + i + '">' + esc(m.label) + '</button>';
+        }).join('') + '</div>' +
+        '<button type="button" class="link-btn" id="ci-none">Not me: I\'ll type my name</button>' +
+        '<button type="button" class="link-btn" id="ci-change">Use a different email or phone</button>';
+    }
+    if (who.stage === 'chosen') {
+      return title + '<div class="who-chosen"><span>Checking in as ' + esc(who.chosen.label) + '</span>' +
+        '<button type="button" class="link-btn inline" id="ci-change">Not you?</button></div>' + (who.needsZip ? zip() : '');
+    }
+    saved = saved || {};
+    var typed = who.contact, email = saved.email || (/@/.test(typed) ? typed : ''), phone = saved.phone || (/@/.test(typed) ? '' : typed);
+    return title +
+      (saved.firstName ? '<p class="muted">Welcome back! Your details are filled in. <button type="button" class="link-btn inline" id="ci-forget">Not you?</button></p>' : '') +
+      '<div class="row2">' +
+        field('ci-first', 'First name', 'given-name', saved.firstName) +
+        field('ci-last', 'Last name', 'family-name', saved.lastName) +
+      '</div>' +
+      field('ci-email', 'Email', 'email', email, 'email') +
+      field('ci-phone', 'Phone', 'tel', phone, 'tel') +
+      '<p class="muted small">Email or phone, at least one, so we can recognize you next time.' + (event.workshop ? ' Email required for the HABO Bale Gardener web app.' : '') + '</p>' +
+      (event.workshop ? zip() : '');
+  }
+
+  // Listens on the first card's buttons, after it's drawn or redrawn.
+  function bindWho() {
+    var on = function (id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    on('ci-lookup', lookup);
+    var contact = document.getElementById('ci-contact');
+    if (contact) contact.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); lookup(); } });
+    Array.prototype.forEach.call(root.querySelectorAll('.who-btn'), function (b) {
+      b.addEventListener('click', function () {
+        var m = who.matches[Number(b.dataset.i)];
+        who.stage = 'chosen';
+        who.chosen = m;
+        who.needsZip = !!event.workshop && !m.registered;
+        redrawWho();
+      });
+    });
+    on('ci-none', function () { who.stage = 'full'; redrawWho(); });
+    on('ci-change', function () { who.stage = 'contact'; who.chosen = null; redrawWho(); });
+    on('ci-forget', function () { remember(null); who = freshWho(); renderForm(); });
+  }
+
+  function freshWho() { return { stage: 'contact', contact: '', matches: [], chosen: null, needsZip: false }; }
+
+  // Redraws the first card for the next stage, and shows the rest of the form once we know who it is.
+  function redrawWho() {
+    document.getElementById('ci-who').innerHTML = whoHtml(null);
+    document.getElementById('ci-err').textContent = '';
+    bindWho();
+    var rest = document.getElementById('ci-rest');
+    rest.hidden = !(who.stage === 'chosen' || who.stage === 'full');
+    if (!rest.hidden && !sig) setupSignature();
+    var first = document.querySelector('#ci-who input');
+    if (first && !first.value) first.focus({ preventScroll: true });
+    updateStep();
+  }
+
+  // The email or phone typed: who it might be, at this event.
+  function lookup() {
+    var input = document.getElementById('ci-contact');
+    var err = document.getElementById('ci-err');
+    var typed = input.value.trim();
+    err.textContent = '';
+    if (!typed) { err.textContent = 'Please enter your email or phone number.'; return; }
+    who.contact = typed;
+    if (preview) { who.stage = 'full'; redrawWho(); return; }
+    App.working('Looking you up…', App.api('checkinLookup', { code: event.code, contact: typed }))
+      .then(function (res) {
+        if (res.matches.length) { who.stage = 'pick'; who.matches = res.matches; }
+        else who.stage = 'full';
+        redrawWho();
+      })
+      .catch(function (error) { err.textContent = error.message; });
+  }
+
+  // A box on the form. 'contact' takes an email or a phone number, so it's plain text with the email keyboard.
   function field(id, label, autocomplete, value, type) {
+    var contact = type === 'contact';
     return '<div class="ig"><label for="' + id + '">' + esc(label) + '</label>' +
-      '<input id="' + id + '" type="' + (type || 'text') + '" autocomplete="' + (kiosk ? 'off' : autocomplete) + '" value="' + esc(value || '') + '"' +
-      (type === 'tel' ? ' inputmode="tel"' : '') + (kiosk ? ' enterkeyhint="next"' : '') + '></div>';
+      '<input id="' + id + '" type="' + (contact ? 'text' : type || 'text') + '" autocomplete="' + (kiosk ? 'off' : autocomplete) + '" value="' + esc(value || '') + '"' +
+      (type === 'tel' ? ' inputmode="tel"' : contact ? ' inputmode="email" autocapitalize="off" spellcheck="false"' : id === 'ci-zip' ? ' inputmode="numeric" maxlength="10"' : '') +
+      (kiosk ? ' enterkeyhint="' + (contact ? 'go' : 'next') + '"' : '') + '></div>';
   }
 
   function renderForm() {
+    who = freshWho();
+    sig = null;
     if (kiosk) {
       var hosts = event.kioskHosts && event.kioskHosts.length ? '<div class="kiosk-hosts" id="ci-hosts"></div>' : '';
       var cards = event.banner && event.banner.cards.length ? '<section class="card kiosk-banner" id="ci-banner"></section>' : '';
@@ -209,8 +308,7 @@ window.CheckIn = { start: function () {
       setupSignature();
     }
     document.getElementById('ci-form').addEventListener('submit', submit);
-    var forget = document.getElementById('ci-forget');
-    if (forget) forget.addEventListener('click', function () { remember(null); renderForm(); });
+    bindWho();
   }
 
   function drawQr() {
@@ -226,6 +324,7 @@ window.CheckIn = { start: function () {
 
   var qrLib = null;
   function loadQrLib() {
+    if (!qrLib && typeof qrcode === 'function') qrLib = Promise.resolve();   // already on the page (the dev link's)
     if (!qrLib) {
       qrLib = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
@@ -243,7 +342,8 @@ window.CheckIn = { start: function () {
   function setupSignature() {
     var canvas = document.getElementById('ci-sig');
     sig = null;
-    if (!canvas) return;
+    // A box out of sight can't be measured: it's set up when it shows (redrawWho, toggleManual).
+    if (!canvas || !canvas.clientWidth) return;
     var ratio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
     var w = canvas.clientWidth, h = canvas.clientHeight;
     canvas.width = Math.round(w * ratio);
@@ -304,7 +404,8 @@ window.CheckIn = { start: function () {
     updateStep();
     if (panel.hidden) return;
     if (!sig) setupSignature();   // the signature box can only be measured once it's showing
-    document.getElementById('ci-first').focus({ preventScroll: true });
+    var first = document.querySelector('#ci-who input');
+    if (first) first.focus({ preventScroll: true });
   }
 
   // The bar at the foot of the right side: while Check in is out of sight, it names the next thing
@@ -326,9 +427,11 @@ window.CheckIn = { start: function () {
     if (!watchSteps.bound) { window.addEventListener('resize', updateStep); watchSteps.bound = true; }
     // The keyboard (Dec 12, |S9-P29): its return key goes to the next empty box, not Check in; once the name
     // and an email or phone are in, it closes the keyboard and brings the next step into view.
-    var boxes = ['ci-first', 'ci-last', 'ci-email', 'ci-phone'];
-    var named = function () { var v = function (id) { return document.getElementById(id).value.trim(); }; return v('ci-first') && v('ci-last') && (v('ci-email') || v('ci-phone')); };
-    var hints = function () { var k = named() ? 'done' : 'next'; boxes.forEach(function (id) { document.getElementById(id).enterKeyHint = k; }); };
+    // The boxes come and go with the email-or-phone stages (S12-P3), so each is looked up when it's needed.
+    var boxes = ['ci-first', 'ci-last', 'ci-email', 'ci-phone', 'ci-zip'];
+    var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    var named = function () { return identityStep().done; };
+    var hints = function () { var k = named() ? 'done' : 'next'; boxes.forEach(function (id) { var el = document.getElementById(id); if (el) el.enterKeyHint = k; }); };
     form.addEventListener('input', hints);
     form.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || boxes.indexOf(e.target.id) === -1) return;
@@ -339,7 +442,7 @@ window.CheckIn = { start: function () {
         return;
       }
       var at = boxes.indexOf(e.target.id), order = boxes.slice(at + 1).concat(boxes.slice(0, at));
-      var next = order.map(function (id) { return document.getElementById(id); }).filter(function (el) { return !el.value.trim() && !(el.id === 'ci-phone' && document.getElementById('ci-email').value.trim()); })[0];
+      var next = order.map(function (id) { return document.getElementById(id); }).filter(function (el) { return el && !el.value.trim() && !(el.id === 'ci-phone' && v('ci-email')); })[0];
       if (next) next.focus();
     });
     // When the keyboard closes, the iPad can leave the page itself pushed up: put it back.
@@ -358,11 +461,8 @@ window.CheckIn = { start: function () {
     var view = box.getBoundingClientRect();
     var off = function (yes) { bar.classList.toggle('is-off', yes); bar.setAttribute('aria-hidden', String(yes)); document.getElementById('ci-step-btn').tabIndex = yes ? -1 : 0; };
     if (panel.hidden || submitBtn.getBoundingClientRect().bottom <= view.bottom + 1) { off(true); return; }
-    // First, the name and an email or phone (|C1361): until then, the bar asks for them.
-    var val = function (id) { var e = document.getElementById(id); return e && e.value.trim() ? e : null; };
-    var named = val('ci-first') && val('ci-last') && (val('ci-email') || val('ci-phone'));
-    var firstEmpty = ['ci-first', 'ci-last', 'ci-email'].map(function (id) { return document.getElementById(id); }).filter(function (e) { return e && !e.value.trim(); })[0];
-    var steps = [{ el: firstEmpty || document.getElementById('ci-first'), done: !!named, say: 'Enter your name and email OR phone number' }];
+    // First, who it is (|C1361): until then, the bar asks for it.
+    var steps = [identityStep()];
     steps = steps.concat(event.waivers.map(function (w) {
       var card = panel.querySelector('.waiver[data-w="' + w.id.replace(/"/g, '') + '"]');
       return { el: card && (card.querySelector('.choice-row') || card), done: !!panel.querySelector('input[name="w-' + w.id + '"]:checked'),
@@ -377,6 +477,20 @@ window.CheckIn = { start: function () {
     updateStep.target = to;
     document.getElementById('ci-step-btn').textContent = arrow + (next ? next.say : 'Check in');
     off(false);
+  }
+
+  // The first step on the form, whichever stage it's at: its box, whether it's done, and what the bar says.
+  function identityStep() {
+    var get = function (id) { return document.getElementById(id); };
+    var filled = function (id) { var el = get(id); return !!(el && el.value.trim()); };
+    var zipOk = !get('ci-zip') || /^\d{5}(-\d{4})?$/.test(get('ci-zip').value.trim());
+    if (who.stage === 'contact') return { el: get('ci-contact'), done: false, say: 'Enter your email OR phone number' };
+    if (who.stage === 'pick') return { el: root.querySelector('.who-btn'), done: false, say: 'Tap your name' };
+    if (who.stage === 'chosen') return { el: get('ci-zip') || get('ci-who'), done: zipOk, say: 'Enter your ZIP code' };
+    var named = filled('ci-first') && filled('ci-last') && (filled('ci-email') || filled('ci-phone'));
+    var firstEmpty = ['ci-first', 'ci-last', 'ci-email', 'ci-zip'].map(get).filter(function (el) { return el && !el.value.trim(); })[0];
+    return { el: firstEmpty || get('ci-first'), done: named && zipOk,
+      say: 'Enter your name and email OR phone number' + (get('ci-zip') ? ', and ZIP' : '') };
   }
 
   /* ── iPad: rotating hosts and banner cards ── */
@@ -396,7 +510,7 @@ window.CheckIn = { start: function () {
         return '<span class="' + (k === i ? 'on' : '') + '"></span>';
       }).join('') + '</div>' : '';
       box.innerHTML = '<div class="rot-slide">' + draw(items[i]) + '</div>' + dots;
-      if (timer === 'banner') fitCard(box);
+      if (timer === 'banner') { registerQr(box, items[i]); fitCard(box); }
       var video = items[i].layout === 'video' && items[i].video;
       if (items.length > 1) {
         timers[timer] = setTimeout(next, video ? (video.kind === 'drive' ? video.seconds : 15 * 60) * 1000 : event.banner.seconds * 1000);
@@ -404,6 +518,23 @@ window.CheckIn = { start: function () {
       if (video && video.kind === 'youtube') onVideoEnd(box, items.length > 1 ? next : null);
     };
     paint();
+  }
+
+  // A workshop's own card (S12-P3): its registration link as a QR code, at the foot of its words.
+  function registerQr(box, card) {
+    if (!card.register) return;
+    var body = box.querySelector('.bv-body');
+    if (!body) return;
+    var spot = document.createElement('div');
+    spot.className = 'bn-reg-qr';
+    body.appendChild(spot);
+    loadQrLib().then(function () {
+      var qr = qrcode(0, 'M');
+      qr.addData(card.register);
+      qr.make();
+      spot.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+      fitCard(box);
+    }).catch(function () { spot.remove(); });
   }
 
   // A card whose words don't fit its box has them made smaller until they do, down to 70% at most
@@ -469,18 +600,25 @@ window.CheckIn = { start: function () {
       if (picked) decisions[w.id] = picked.value;
       else if (!missing) missing = w;
     });
-    var input = {
-      code: event.code,
-      firstName: value('ci-first'),
-      lastName: value('ci-last'),
-      email: value('ci-email'),
-      phone: value('ci-phone'),
-      decisions: decisions,
-      method: kiosk ? 'kiosk' : 'phone'
-    };
+    var input = { code: event.code, decisions: decisions, method: kiosk ? 'kiosk' : 'phone' };
     err.textContent = '';
-    if (!input.firstName || !input.lastName) { err.textContent = 'Please enter your first and last name.'; return; }
-    if (!input.email && !input.phone) { err.textContent = 'Please enter an email or phone number.'; return; }
+    if (who.stage === 'contact' || who.stage === 'pick') { err.textContent = 'Please enter your email or phone, then tap Next.'; return; }
+    if (who.stage === 'chosen') {
+      // Someone tapped as "Pat S.": their reference, with the email or phone it was found by.
+      input.ref = who.chosen.ref;
+      input.contact = who.contact;
+    } else {
+      input.firstName = value('ci-first');
+      input.lastName = value('ci-last');
+      input.email = value('ci-email');
+      input.phone = value('ci-phone');
+      if (!input.firstName || !input.lastName) { err.textContent = 'Please enter your first and last name.'; return; }
+      if (!input.email && !input.phone) { err.textContent = 'Please enter an email or phone number.'; return; }
+    }
+    if (document.getElementById('ci-zip')) {
+      input.zip = value('ci-zip');
+      if (!/^\d{5}(-\d{4})?$/.test(input.zip)) { err.textContent = 'Please enter your 5-digit ZIP code.'; return; }
+    }
     if (missing) {
       err.textContent = missing.type === 'Optional'
         ? 'Please choose yes or no for "' + missing.title + '".'
@@ -491,19 +629,12 @@ window.CheckIn = { start: function () {
     if (event.waivers.length && !(sig && sig.ink > 40)) { err.textContent = 'Please sign in the signature box.'; return; }
     if (event.waivers.length) input.signature = sig.canvas.toDataURL('image/png');
 
-    var button = e.target.querySelector('button[type=submit]');
-    button.disabled = true;
-    button.textContent = 'Checking in…';
-    App.api('checkIn', input)
+    App.working('Checking you in…', App.api('checkIn', input))
       .then(function (res) {
-        if (!kiosk) remember({ firstName: input.firstName, lastName: input.lastName, email: input.email, phone: input.phone });
+        if (!kiosk && input.firstName) remember({ firstName: input.firstName, lastName: input.lastName, email: input.email, phone: input.phone });
         done(res);
       })
-      .catch(function (error) {
-        err.textContent = error.message;
-        button.disabled = false;
-        button.textContent = 'Check in';
-      });
+      .catch(function (error) { err.textContent = error.message; });
   }
 
   function done(res) {
@@ -525,8 +656,14 @@ window.CheckIn = { start: function () {
             '<div class="muted">' + esc(h.role + (h.title ? ' · ' + h.title : '')) + '</div></div></div>';
         }).join('') + '</section>'
       : '';
+    // At a workshop: the after survey comes by email (|M1881, |Q1140), the next morning, or sooner with testing timing: "soon" (your words, Dec 24).
+    var next = res.workshop
+      ? '<p class="done-next muted">' + (res.emailed
+        ? 'We\'ll email you a short survey about today soon. Sending it opens the HABO Bale Gardener web app for you.'
+        : 'We send a short survey about today by email. Please give an email at the table so we can send it.') + '</p>'
+      : '';
     show('done', '<section class="card done"><div class="done-mark" aria-hidden="true">✓</div>' +
-      '<h2>' + esc(greeting) + '</h2><p>' + esc(detail) + '</p>' + today + total +
+      '<h2>' + esc(greeting) + '</h2><p>' + esc(detail) + '</p>' + today + total + next +
       (kiosk ? '<p class="muted">This screen resets in <span id="ci-count">' + KIOSK_DONE_SECONDS + '</span> seconds.</p>' +
         '<button class="btn btn-primary" type="button" id="ci-next">Next person</button>' : '') +
       '</section>' + hosts, false);
@@ -547,46 +684,135 @@ window.CheckIn = { start: function () {
   function eventOpen() { return !!event && event.status === 'open'; }
   function staffAuth() { return staff && staff.token ? { token: staff.token } : { staffCode: staff && staff.code }; }
 
+  // Round 4 (|Q1204): a PIN is typed on its own number pad, everywhere one is asked for: no keyboard, no saved-password box.
+  // On a computer, its number keys work too.
+  function pinPadHtml(id) {
+    return '<div class="pin-dots" id="' + id + '-dots" aria-live="polite"></div>' +
+      '<div class="pin-pad" id="' + id + '-pad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', '⌫'].map(function (k) {
+        return '<button type="button" class="pin-key' + (/\d/.test(k) ? '' : ' pin-key-fn') + '" data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Delete"' : '') + '>' + k + '</button>';
+      }).join('') + '</div>';
+  }
+  // entry: { typed }. changed(): after each key. Returns a function that stops the computer's keys.
+  function wirePinPad(id, entry, changed, enter) {
+    var draw = function () {
+      var dots = document.getElementById(id + '-dots');
+      if (!dots) return;
+      dots.textContent = entry.typed ? entry.typed.replace(/./g, '●') : '';
+      dots.setAttribute('aria-label', entry.typed.length + (entry.typed.length === 1 ? ' number' : ' numbers') + ' typed');
+    };
+    var press = function (key) {
+      if (key === 'Clear') entry.typed = '';
+      else if (key === '⌫') entry.typed = entry.typed.slice(0, -1);
+      else if (/^\d$/.test(key) && entry.typed.length < 8) entry.typed += key;
+      draw();
+      if (changed) changed();
+    };
+    Array.prototype.forEach.call(root.querySelectorAll('#' + id + '-pad [data-key]'), function (k) {
+      k.addEventListener('click', function () { press(k.dataset.key); });
+    });
+    var onKey = function (e) {
+      if (!document.getElementById(id + '-pad') || document.getElementById(id + '-pad').offsetParent === null) return;
+      if (/^\d$/.test(e.key)) { e.preventDefault(); press(e.key); }
+      else if (e.key === 'Backspace') { e.preventDefault(); press('⌫'); }
+      else if (e.key === 'Enter' && enter) { e.preventDefault(); enter(); }
+    };
+    document.addEventListener('keydown', onKey);
+    draw();
+    return { draw: draw, stop: function () { document.removeEventListener('keydown', onKey); } };
+  }
+  var codePad = null;
+
   function openStaffCode() {
     var open = eventOpen();
     show('staff-code', (event ? eventHeader() : '') +
-      '<form class="card" id="st-code-form" novalidate><h2>Staff</h2>' +
-      '<p class="muted">' + (open ? "Enter your admin PIN or this event's staff code." : 'Enter your admin PIN.') + '</p>' +
-      '<div class="ig"><label for="st-code">' + (open ? 'PIN or staff code' : 'Admin PIN') + '</label>' +
-      '<input id="st-code" type="password" inputmode="numeric" autocomplete="off"></div>' +
-      '<button class="btn btn-primary" type="submit">Open</button>' +
+      '<div class="card" id="st-code-form"><h2>Staff</h2>' +
+      '<p class="muted">' + (open ? 'Enter your PIN.' : 'Enter your admin PIN.') + '</p>' +
+      '<p class="st-pin-step">' + (open ? 'Your PIN' : 'Admin PIN') + '</p>' + pinPadHtml('st-code') +
+      '<button class="btn btn-primary" type="button" id="st-code-open">Open</button>' +
       '<button class="btn btn-secondary" type="button" id="st-back">Back to check-in</button>' +
-      '<p class="err" id="st-err" role="alert"></p></form>', false);
-    document.getElementById('st-back').addEventListener('click', signOut);
-    document.getElementById('st-code').focus();
-    document.getElementById('st-code-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var entered = document.getElementById('st-code').value.trim();
-      var button = e.target.querySelector('button[type=submit]');
-      if (!entered) return;
+      '<p class="err" id="st-err" role="alert"></p></div>', false);
+    var codeEntry = { typed: '' };
+    if (codePad) codePad.stop();
+    var submit = function () { document.getElementById('st-code-open').click(); };
+    codePad = wirePinPad('st-code', codeEntry, function () { document.getElementById('st-err').textContent = ''; }, submit);
+    document.getElementById('st-back').addEventListener('click', function () { if (codePad) codePad.stop(); signOut(); });
+    document.getElementById('st-code-open').addEventListener('click', function (e) {
+      var entered = codeEntry.typed;
+      var button = e.currentTarget;
+      if (!entered) { document.getElementById('st-err').textContent = 'Type your PIN on the pad.'; return; }
       button.disabled = true;
       App.api('staffSignIn', { code: event ? event.code : '', pin: entered, kiosk: kiosk })
         .then(function (res) {
-          if (res.role === 'admin') {
-            staff = { token: res.token, name: res.name };
-            if (res.headcount) renderStaffMenu(); else openAdmin();
-          } else {
-            staff = { code: entered };
-            renderStaff(res.headcount);
-          }
+          if (codePad) { codePad.stop(); codePad = null; }
+          // |Q1209: the PIN from their email works once: they pick their own first.
+          if (res.mustChange) return openOwnPin(entered, res);
+          staffSignedIn(res, entered);
         })
         .catch(function (error) {
+          codeEntry.typed = '';
+          if (codePad) codePad.draw();
           document.getElementById('st-err').textContent = error.message;
           button.disabled = false;
         });
     });
   }
 
+  // Signed in: an admin to the menu (during an event) or the admin tools; anyone else to the event's Staff screen.
+  function staffSignedIn(res, pin) {
+    if (res.role === 'admin') {
+      staff = { token: res.token, name: res.name };
+      if (res.headcount) renderStaffMenu(); else openAdmin();
+    } else {
+      // Someone with a role at the event, by their own PIN (with their name and role).
+      staff = { code: pin, who: res.name || '', title: res.title || '' };
+      renderStaff(res.headcount);
+    }
+  }
+
+  // |Q1209: signed in with the one-time PIN from their email, they pick their own on the pad, twice, and are then signed
+  // in with it. An admin's is 6 to 8 numbers.
+  var ownPad = null;
+  function openOwnPin(oneTime, res) {
+    var size = res.admin ? '6 to 8' : '4 to 8';
+    show('staff-own', (event ? eventHeader() : '') +
+      '<div class="card" id="st-own-form"><h2>Pick your own PIN</h2>' +
+      '<p class="muted">Hi ' + esc(String(res.name || '').split(' ')[0]) + '. The PIN from your email works once. Pick your own now: ' + size + ' numbers you\'ll remember. ' +
+      'It\'s the one you\'ll use from now on, for every event you\'re at.</p>' +
+      '<p class="st-pin-step" id="st-own-step">Your new PIN: ' + size + ' numbers</p>' + pinPadHtml('st-own') +
+      '<button class="btn btn-primary" type="button" id="st-own-next">Next</button>' +
+      '<button class="btn btn-secondary" type="button" id="st-own-back">Back to check-in</button>' +
+      '<p class="err" id="st-own-err" role="alert"></p></div>', false);
+    var entry = { first: '', typed: '' };
+    var draw = function () {
+      var again = !!entry.first;
+      document.getElementById('st-own-step').textContent = again ? 'The same again' : 'Your new PIN: ' + size + ' numbers';
+      document.getElementById('st-own-next').textContent = again ? 'Save my PIN' : 'Next';
+      if (ownPad) ownPad.draw();
+    };
+    var next = function () {
+      var err = document.getElementById('st-own-err');
+      err.textContent = '';
+      var ok = res.admin ? /^[0-9]{6,8}$/ : /^[0-9]{4,8}$/;
+      if (!ok.test(entry.typed)) { err.textContent = 'A PIN is ' + size + ' numbers.'; return; }
+      if (!entry.first) { entry.first = entry.typed; entry.typed = ''; draw(); return; }
+      if (entry.typed !== entry.first) { entry.first = ''; entry.typed = ''; draw(); err.textContent = 'The two didn\'t match. Start again: your new PIN.'; return; }
+      var chosen = entry.first;
+      App.working('Saving your PIN…', App.api('staffOwnPin', { code: event ? event.code : '', pin: oneTime, newPin: chosen, kiosk: kiosk }))
+        .then(function (signed) { if (ownPad) { ownPad.stop(); ownPad = null; } staffSignedIn(signed, chosen); })
+        .catch(function (error) { entry.first = ''; entry.typed = ''; draw(); err.textContent = error.message; });
+    };
+    if (ownPad) ownPad.stop();
+    ownPad = wirePinPad('st-own', entry, function () { document.getElementById('st-own-err').textContent = ''; }, next);
+    document.getElementById('st-own-next').addEventListener('click', next);
+    document.getElementById('st-own-back').addEventListener('click', function () { if (ownPad) { ownPad.stop(); ownPad = null; } signOut(); });
+    draw();
+  }
+
   // For an admin during an event: the head count or the admin tools.
   function renderStaffMenu() {
     show('staff-menu', eventHeader() +
       '<section class="card"><h2>Staff</h2><p class="muted">Signed in as ' + esc(staff.name) + '.</p></section>' +
-      '<button class="btn btn-primary" type="button" id="st-menu-count">Head count</button>' +
+      '<button class="btn btn-primary" type="button" id="st-menu-count">' + (event && event.workshop ? 'The roll' : 'Head count') + '</button>' +
       '<button class="btn btn-secondary" type="button" id="st-menu-admin">Admin tools: events, people, waivers, cards</button>' +
       '<button class="btn btn-secondary" type="button" id="st-menu-out">Sign out</button>' +
       '<p class="err" id="st-err" role="alert"></p>', false);
@@ -612,37 +838,109 @@ window.CheckIn = { start: function () {
       ? '<p class="muted">Last head count: ' + esc(last.counted) + ' counted by ' + esc(last.staffName) + ' at ' + esc(last.time) +
         ' (check-ins then: ' + esc(last.system) + ')</p>'
       : '';
+    // A workshop's roll (|C1467): everyone who checked in, ticked; its staff untick anyone who isn't there.
     var list = data.people.length
       ? data.people.map(function (p) {
+          if (data.workshop) {
+            return '<label class="st-row st-roll"><span><input type="checkbox" data-present="' + esc(p.id) + '"' + (p.present ? ' checked' : '') + '> ' +
+              esc(p.name) + (p.present ? '' : ' <b class="st-absent">Not here</b>') + '</span><span class="muted">' + esc(p.time) + ' · ' + esc(p.method) + '</span></label>';
+          }
           return '<div class="st-row"><span>' + esc(p.name) + '</span><span class="muted">' + esc(p.time) + ' · ' + esc(p.method) + '</span></div>';
         }).join('')
       : '<p class="muted">No one has checked in yet.</p>';
+    var who = staff && !staff.token && staff.who ? '<p class="muted st-who">Signed in as ' + esc(staff.who) + (staff.title ? ', ' + esc(staff.title) : '') + '.</p>' : '';
     show('staff', '<section class="card staff">' +
       '<div class="st-head"><h2>' + esc(data.eventName) + '</h2><button type="button" class="btn btn-secondary st-small" id="st-done">' +
         (staff && staff.token ? 'Back' : 'Done') + '</button></div>' +
-      '<div class="st-count"><span class="st-num">' + esc(data.count) + '</span> checked in</div>' + lastLine +
+      who + '<div class="st-count"><span class="st-num">' + esc(data.count) + '</span> checked in' +
+        (data.workshop && data.absent ? ' · ' + esc(data.absent) + ' not here' : '') + '</div>' + lastLine +
       (saved ? '<p class="st-saved">Head count saved: ' + esc(saved.counted) + ' counted, ' + esc(saved.system) + ' checked in' +
         (saved.counted === saved.system ? ' ✓' : ' (difference ' + esc(saved.counted - saved.system) + ')') + '.</p>' : '') +
       '</section>' +
-      '<form class="card" id="st-record" novalidate><h3>Record a head count</h3>' +
-      '<div class="row2"><div class="ig"><label for="st-name">Your name</label><input id="st-name" autocomplete="off"></div>' +
-      '<div class="ig"><label for="st-counted">People counted</label><input id="st-counted" type="number" inputmode="numeric" min="0"></div></div>' +
-      '<div class="ig"><label for="st-note">Note (optional)</label><input id="st-note" autocomplete="off"></div>' +
-      '<button class="btn btn-primary" type="submit">Save head count</button>' +
-      '<p class="err" id="st-err" role="alert"></p></form>' +
-      '<section class="card"><h3>Checked in</h3>' + list + '</section>', false);
+      // Round 3 (|Q1195): a workshop's roll is its count, so it has no head count to record; other events keep theirs.
+      (data.workshop ? '' :
+        '<form class="card" id="st-record" novalidate><h3>Record a head count</h3>' +
+        '<div class="row2"><div class="ig"><label for="st-name">Your name</label><input id="st-name" autocomplete="off"></div>' +
+        '<div class="ig"><label for="st-counted">People counted</label><input id="st-counted" type="number" inputmode="numeric" min="0"></div></div>' +
+        '<div class="ig"><label for="st-note">Note (optional)</label><input id="st-note" autocomplete="off"></div>' +
+        '<button class="btn btn-primary" type="submit">Save head count</button>' +
+        '<p class="err" id="st-err" role="alert"></p></form>') +
+      '<section class="card"><h3>' + (data.workshop ? 'The roll' : 'Checked in') + '</h3>' +
+        (data.workshop ? '<p class="muted small">Everyone who checked in is ticked. Untick anyone who isn\'t here: they get no thank-you, no survey, no HABO Bale Gardener and no hours.</p>' +
+          '<p class="err" id="st-err" role="alert"></p>' : '') +
+        list + '</section>' +
+      // Round 3 (|Q1193 (a)): a workshop staff member can change their own PIN here.
+      (staff && !staff.token && staff.who ?
+        '<section class="card"><h3>Your PIN</h3><p class="muted small">Pick one you\'ll remember: 4 to 8 numbers. It\'s the same for every event you\'re at.</p>' +
+        '<button class="btn btn-secondary" type="button" id="st-pin-open">Change my PIN</button>' +
+        // Round 4 (|C1610): its own number pad, so no keyboard and no saved-password box opens.
+        '<div id="st-pin-form" hidden>' +
+        '<p class="st-pin-step" id="st-pin-step">New PIN: 4 to 8 numbers</p>' + pinPadHtml('st-pin') +
+        '<button class="btn btn-primary" type="button" id="st-pin-next">Next</button>' +
+        '<p class="err" id="st-pin-err" role="alert"></p></div>' +
+        '<p class="st-saved" id="st-pin-done" hidden>Your PIN is changed. Use it next time you sign in.</p></section>' : ''), false);
+    Array.prototype.forEach.call(root.querySelectorAll('[data-present]'), function (box) {
+      box.addEventListener('change', function () {
+        var y = window.scrollY;
+        App.working(box.checked ? 'Marking them here…' : 'Marking them not here…',
+          App.api('staffSetPresent', Object.assign({ code: event.code, checkinId: box.dataset.present, present: box.checked }, staffAuth())))
+          .then(function (fresh) { renderStaff(fresh); window.scrollTo(0, y); })
+          .catch(function (error) { box.checked = !box.checked; staffError(error); });
+      });
+    });
     document.getElementById('st-done').addEventListener('click', staff && staff.token ? renderStaffMenu : signOut);
-    document.getElementById('st-record').addEventListener('submit', recordCount);
-    if (staff && staff.name) document.getElementById('st-name').value = staff.name;
+    var rec = document.getElementById('st-record');
+    if (rec) rec.addEventListener('submit', recordCount);
+    if (rec && staff && (staff.name || staff.who)) document.getElementById('st-name').value = staff.name || staff.who;
+    var pinOpen = document.getElementById('st-pin-open');
+    if (pinOpen) {
+      pinOpen.addEventListener('click', function () {
+        pinOpen.hidden = true;
+        document.getElementById('st-pin-form').hidden = false;
+        pinEntry.first = ''; pinEntry.typed = '';
+        drawPin();
+      });
+      if (pinPad) pinPad.stop();
+      pinPad = wirePinPad('st-pin', pinEntry, function () { document.getElementById('st-pin-err').textContent = ''; }, changePin);
+      document.getElementById('st-pin-next').addEventListener('click', changePin);
+    }
     timers.staff = setInterval(refreshStaff, STAFF_REFRESH_MS);
   }
 
+  // Round 3 (|Q1193 (a)): a workshop staff member's own new PIN. Nothing is emailed: they chose it.
+  // Round 4 (|C1610): typed on its own pad, then the same again.
+  var pinEntry = { first: '', typed: '' }, pinPad = null;
+  function drawPin() {
+    var again = !!pinEntry.first;
+    document.getElementById('st-pin-step').textContent = again ? 'The same again' : 'New PIN: 4 to 8 numbers';
+    if (pinPad) pinPad.draw();
+    document.getElementById('st-pin-next').textContent = again ? 'Save my PIN' : 'Next';
+  }
+  function changePin() {
+    var err = document.getElementById('st-pin-err');
+    err.textContent = '';
+    if (!/^[0-9]{4,8}$/.test(pinEntry.typed)) { err.textContent = 'A PIN is 4 to 8 numbers.'; return; }
+    if (!pinEntry.first) { pinEntry.first = pinEntry.typed; pinEntry.typed = ''; drawPin(); return; }
+    if (pinEntry.typed !== pinEntry.first) { pinEntry.first = ''; pinEntry.typed = ''; drawPin(); err.textContent = 'The two didn\'t match. Start again: your new PIN.'; return; }
+    var pin = pinEntry.first;
+    App.working('Changing your PIN…', App.api('staffChangePin', { code: event.code, staffCode: staff.code, newPin: pin, kiosk: kiosk }))
+      .then(function () {
+        staff.code = pin;
+        pinEntry.first = ''; pinEntry.typed = '';
+        if (pinPad) { pinPad.stop(); pinPad = null; }
+        document.getElementById('st-pin-form').hidden = true;
+        document.getElementById('st-pin-done').hidden = false;
+      })
+      .catch(function (error) { pinEntry.first = ''; pinEntry.typed = ''; drawPin(); err.textContent = error.message; });
+  }
+
   function refreshStaff() {
-    // Don't redraw while someone is typing a head count.
-    var form = document.getElementById('st-record');
+    // Don't redraw while someone is typing a head count, or a new PIN.
+    var form = document.getElementById('st-record'), pinForm = document.getElementById('st-pin-form');
     var typed = form && Array.prototype.some.call(form.querySelectorAll('input'), function (i) {
       return i.value && !(i.id === 'st-name' && staff && i.value === staff.name);
     });
+    if (pinForm && !pinForm.hidden) typed = true;
     if (typed || !staff) return;
     App.api('staffHeadcount', Object.assign({ code: event.code }, staffAuth()))
       .then(function (data) {
@@ -736,6 +1034,8 @@ window.CheckIn = { start: function () {
   }
 
   function endStaff() {
+    if (codePad) { codePad.stop(); codePad = null; }
+    if (pinPad) { pinPad.stop(); pinPad = null; }
     if (staff && staff.token) App.api('staffSignOut', { token: staff.token }).catch(function () {});
     staff = null;
     window.StaffAdmin = null;
