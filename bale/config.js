@@ -4,5 +4,5 @@
 // own link (its dev link, while it's tried), the page calls the backend
 // directly and this isn't used.
 window.BALE_CONFIG = {
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycby8TtoEy3Q12RahrCB8WCpWIrD7IlrtaxMKveoG0ZIBK62cwv__A4zSKc1V8RJyrZw/exec'
 };
