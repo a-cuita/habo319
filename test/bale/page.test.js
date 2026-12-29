@@ -515,6 +515,20 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForTimeout(900);
   const back = await pg.evaluate(() => { const h = document.querySelector('#log-table tr.bg-month-row').getBoundingClientRect(), top = document.getElementById('me-bar').getBoundingClientRect(); return { h: h.top, bar: top.bottom, hidden: document.getElementById('month-bar').hidden }; });
   check('a tap on the bar goes back up to that month\'s heading', back.h >= back.bar - 2 && back.h < back.bar + 40 && back.hidden, back);
+  // |S12-U17 (Dec 29): ↑ Top on a long log, once it's scrolled a screen down; a tap goes back to the top.
+  const tt0 = await pg.evaluate(() => { window.scrollTo(0, 0); return null; });
+  await pg.waitForTimeout(200);
+  const tTop = await pg.evaluate(() => document.getElementById('to-top').hidden);
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 2 * innerHeight) + 'px'; window.scrollTo(0, Math.round(innerHeight * 1.5)); });
+  await pg.waitForTimeout(300);
+  const tDown = await pg.evaluate(() => { const b = document.getElementById('to-top'), r = b.getBoundingClientRect(); return { shown: !b.hidden, text: b.textContent, right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) }; });
+  check('|S12-U17: at the top of the log, no ↑ Top; scrolled a screen and a half down, "↑ Top" shows at the bottom right', tTop === true && tDown.shown && tDown.text === '↑ Top' && tDown.right >= 8 && tDown.bottom >= 8, [tTop, tDown]);
+  if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6c2-to-top.png') });
+  await pg.tap('#to-top');
+  await pg.waitForTimeout(1200);
+  const tBack = await pg.evaluate(() => ({ y: Math.round(window.scrollY), hidden: document.getElementById('to-top').hidden }));
+  await pg.evaluate(() => { document.body.style.minHeight = ''; });
+  check('…a tap goes back to the top of the log, and the button goes', tBack.y <= 2 && tBack.hidden, tBack);
   await pg.tap('#log-table tbody tr[data-id] >> nth=0');
   await pg.waitForSelector('#rec:not([hidden])');
   if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6d-locked.png') });

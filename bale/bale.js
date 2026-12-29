@@ -865,7 +865,11 @@
       return [$('me-bar'), $('view-band')].reduce(function (y, el) { if (!el || el.hidden) return y; var r = el.getBoundingClientRect(); return r.top <= 1 ? Math.max(y, r.bottom) : y; }, 0);
     };
     var heads = [], top = 0;
+    // |S12-U17 (Dec 29): ↑ Top, once you've scrolled a screen or more down the log; a tap goes back to its top.
+    var toTop = $('to-top');
+    var showTop = function () { if (toTop) toTop.hidden = $('v-log').hidden || window.scrollY < window.innerHeight * 0.9; };
     var update = function () {
+      showTop();
       if ($('v-log').hidden) { bar.hidden = true; return; }
       top = under();
       bar.style.top = top + 'px';
@@ -886,6 +890,7 @@
       bar._wired = true;
       window.addEventListener('scroll', update, { passive: true });
       window.addEventListener('resize', update);
+      if (toTop) toTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
       bar.querySelector('button').addEventListener('click', function () {
         if (!bar._to) return;
         window.scrollTo({ top: window.scrollY + bar._to.getBoundingClientRect().top - under() - 4, behavior: 'smooth' });
@@ -1014,6 +1019,7 @@
   function show(id) {
     panel(false);
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
+    if ($('to-top')) $('to-top').hidden = true;   // until the log is scrolled a screen down again
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
     if ($('bale-dialog').open && id !== 'v-bale') $('bale-dialog').close();
     closeCalendar();
