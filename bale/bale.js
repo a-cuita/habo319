@@ -1070,7 +1070,7 @@
           return w ? w + ' lbs' + (what ? ' ' + what : '') : what;
         }).filter(Boolean).join('\n');
       };
-      list.addEventListener('input', function (e) { e.target.classList.remove('is-bad'); sync(); });
+      list.addEventListener('input', function (e) { e.target.classList.remove('is-bad'); if (/weight/.test($('rec-err').textContent)) $('rec-err').textContent = ''; sync(); });
       list.addEventListener('click', function (e) {
         var x = e.target.closest('.bg-item-x');
         if (!x) return;

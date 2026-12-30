@@ -913,7 +913,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await itemAt(2).locator('.bg-item-what').fill('coffee grounds');
   await pg.tap('#rec [data-more]');
   await pg.tap('#rec .bg-item >> nth=3 >> .bg-item-x');
-  check('✕ takes a row out', await pg.locator('#rec .bg-item').count() === 3, await pg.locator('#rec .bg-item').count());
+  check('✕ takes a row out, and the message goes once the row says what', await pg.locator('#rec .bg-item').count() === 3 && await pg.textContent('#rec-err') === '', [await pg.locator('#rec .bg-item').count(), await pg.textContent('#rec-err')]);
   await shot(pg, '19c-pile-record');
   await pg.tap('#rec-save');
   await pg.waitForFunction(() => document.getElementById('rec').hidden && document.querySelectorAll('#log-table tbody tr[data-id]').length === 1);
