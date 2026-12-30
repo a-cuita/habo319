@@ -1024,34 +1024,10 @@
     if (!TOUCH && first && !id) field(first).focus();
   }
 
-  /* ── A bale's ⓘ (|M2186): its lines in a pop-up, under the ⓘ ── */
-
-  var tipPinned = false;
-  function baleTip(btn, pin) {
-    var tip = $('bale-tip');
-    if (!tip) {
-      tip = document.createElement('div');
-      tip.id = 'bale-tip'; tip.className = 'bg-bale-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
-      document.body.appendChild(tip);
-    }
-    Array.prototype.forEach.call(document.querySelectorAll('.bg-cell-info[aria-expanded="true"]'), function (x) { x.setAttribute('aria-expanded', 'false'); });
-    if (!btn) { tip.hidden = true; tipPinned = false; return; }
-    tip.innerHTML = (state.cellTips || {})[btn.getAttribute('data-info')] || '';
-    tip.hidden = false;
-    tipPinned = !!pin;
-    btn.setAttribute('aria-expanded', 'true');
-    var r = btn.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
-    var top = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
-    tip.style.left = left + 'px';
-    tip.style.top = Math.max(8, top) + 'px';
-  }
-
   /* ── Views ── */
 
   function show(id) {
     panel(false);
-    baleTip(null);
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
     if ($('to-top')) $('to-top').hidden = true;   // until the log is scrolled a screen down again
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
@@ -1136,24 +1112,16 @@
     $('diagram').style.gridTemplateColumns = columns(widest(bs));
     $('add-form').hidden = true;
     $('add-open').hidden = false;
-    // Four or more bales in a row, each at its narrowest (|M2186): a bale shows its picture and name, with an ⓘ for the
-    // rest, in a pop-up on a tap, or as you point at it on a computer, the way the board's previews are.
-    var crowded = widest(bs) > 3;
-    state.cellTips = {};
-    $('diagram').classList.toggle('is-crowded', crowded);
     $('diagram').innerHTML = bs.map(function (b) {
       var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0], t = todayOf(b);
       // Today, under each bale (|M2186): its step from its plan, and ✓ Logged once the log has today's row for it.
-      var lines = '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
+      return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b), plantingsOf(b)) +
+        '<strong>' + esc(b.name) + '</strong>' +
+        '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
         '<span class="bg-cell-line bg-cell-today">' + esc(t.line) + '</span>' +
         (t.logged ? '<span class="bg-cell-logged">✓ Logged</span>' : '') +
-        (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '');
-      var cell = '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + (crowded ? '' : place(b)) + '>' + art(stage(b), plantingsOf(b)) +
-        '<strong>' + esc(b.name) + '</strong>' + (crowded ? (t.logged ? '<span class="bg-cell-logged" title="Logged today">✓</span>' : '') : lines) + '</button>';
-      if (!crowded) return cell;
-      state.cellTips[b.id] = '<strong>' + esc(b.name) + '</strong>' + lines;
-      return '<div class="bg-cell-wrap"' + place(b) + '>' + cell +
-        '<button type="button" class="bg-cell-info" data-info="' + esc(b.id) + '" aria-label="' + esc(b.name) + ': its plan, today and its last temperature" aria-expanded="false">ⓘ</button></div>';
+        (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '') +
+        '</button>';
     }).join('');
     $('garden-chart').innerHTML = tempChart(g, bs, 'No temperatures yet. Add them in the log to see each bale\'s over time.');
     askWeather();
@@ -1557,10 +1525,6 @@
   function wire() {
     state.grids = [{ id: 'log', grid: makeGrid($('log-table')) }, { id: 'gh', grid: makeGrid($('gh-table')) }, { id: 'plan', grid: makeGrid($('plan-table')) }];
     window.addEventListener('hashchange', route);
-    // On a computer, pointing at a bale's ⓘ shows its pop-up, as the board's previews do; a click keeps it open.
-    document.addEventListener('mouseover', function (e) { var i = !TOUCH && e.target.closest && e.target.closest('[data-info]'); if (i && !tipPinned) baleTip(i, false); });
-    document.addEventListener('mouseout', function (e) { var i = !TOUCH && e.target.closest && e.target.closest('[data-info]'); if (i && !tipPinned && !(e.relatedTarget && i.contains(e.relatedTarget))) baleTip(null); });
-    window.addEventListener('scroll', function () { if ($('bale-tip') && !$('bale-tip').hidden) baleTip(null); }, { passive: true });
     window.addEventListener('beforeunload', function (e) {
       if (state.grids.some(function (g) { return g.grid.unsaved(); })) { e.preventDefault(); e.returnValue = ''; }
     });
@@ -1675,10 +1639,6 @@
     });
 
     document.addEventListener('click', function (e) {
-      // A bale's ⓘ (|M2186): a tap opens its pop-up, or shuts it; a tap anywhere else shuts it.
-      var info = e.target.closest('[data-info]');
-      if (info) { var open = info.getAttribute('aria-expanded') === 'true' && tipPinned; return baleTip(open ? null : info, true); }
-      if ($('bale-tip') && !$('bale-tip').hidden && !e.target.closest('#bale-tip')) baleTip(null);
       var cell = e.target.closest('[data-bale]');
       if (cell) return go('#/bale/' + cell.getAttribute('data-bale'));
       var to = e.target.closest('[data-go]');

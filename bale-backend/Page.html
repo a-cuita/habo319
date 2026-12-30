@@ -250,17 +250,6 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 .bg-cell-line { font-size: 0.76rem; color: var(--text-dim); line-height: 1.25; overflow-wrap: anywhere; }
 .bg-cell-temp { font-size: 0.76rem; font-weight: 700; color: #b45309; }
 .bg-cell-logged { font-size: 0.76rem; font-weight: 800; color: var(--accent); }
-.bg-cell-wrap { position: relative; display: flex; min-width: 0; }
-.bg-cell-wrap > .bg-cell { flex: 1; min-width: 0; }
-.bg-cell-info { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: #fff;
-  color: var(--accent); font: inherit; font-size: 1rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-.bg-cell-info[aria-expanded="true"] { background: var(--accent); color: #fff; }
-.bg-bale-tip { position: fixed; z-index: 45; max-width: 240px; padding: 9px 12px; border-radius: 10px; background: #1f2937; color: #fff; font-size: 0.84rem; line-height: 1.35;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 2px; }
-.bg-bale-tip[hidden] { display: none; }
-.bg-bale-tip .bg-cell-line { color: #e5e7eb; font-size: 0.82rem; }
-.bg-bale-tip .bg-cell-logged { color: #86efac; }
-.bg-bale-tip .bg-cell-temp { color: #fdba74; }
 
 /* Today, and the days of conditioning */
 .bg-today { list-style: none; }
@@ -2010,34 +1999,10 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (!TOUCH && first && !id) field(first).focus();
   }
 
-  /* ── A bale's ⓘ (|M2186): its lines in a pop-up, under the ⓘ ── */
-
-  var tipPinned = false;
-  function baleTip(btn, pin) {
-    var tip = $('bale-tip');
-    if (!tip) {
-      tip = document.createElement('div');
-      tip.id = 'bale-tip'; tip.className = 'bg-bale-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
-      document.body.appendChild(tip);
-    }
-    Array.prototype.forEach.call(document.querySelectorAll('.bg-cell-info[aria-expanded="true"]'), function (x) { x.setAttribute('aria-expanded', 'false'); });
-    if (!btn) { tip.hidden = true; tipPinned = false; return; }
-    tip.innerHTML = (state.cellTips || {})[btn.getAttribute('data-info')] || '';
-    tip.hidden = false;
-    tipPinned = !!pin;
-    btn.setAttribute('aria-expanded', 'true');
-    var r = btn.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
-    var top = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
-    tip.style.left = left + 'px';
-    tip.style.top = Math.max(8, top) + 'px';
-  }
-
   /* ── Views ── */
 
   function show(id) {
     panel(false);
-    baleTip(null);
     VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
     if ($('to-top')) $('to-top').hidden = true;   // until the log is scrolled a screen down again
     document.body.classList.toggle('is-wide', WIDE.indexOf(id) !== -1);
@@ -2122,24 +2087,16 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('diagram').style.gridTemplateColumns = columns(widest(bs));
     $('add-form').hidden = true;
     $('add-open').hidden = false;
-    // Four or more bales in a row, each at its narrowest (|M2186): a bale shows its picture and name, with an ⓘ for the
-    // rest, in a pop-up on a tap, or as you point at it on a computer, the way the board's previews are.
-    var crowded = widest(bs) > 3;
-    state.cellTips = {};
-    $('diagram').classList.toggle('is-crowded', crowded);
     $('diagram').innerHTML = bs.map(function (b) {
       var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0], t = todayOf(b);
       // Today, under each bale (|M2186): its step from its plan, and ✓ Logged once the log has today's row for it.
-      var lines = '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
+      return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b), plantingsOf(b)) +
+        '<strong>' + esc(b.name) + '</strong>' +
+        '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
         '<span class="bg-cell-line bg-cell-today">' + esc(t.line) + '</span>' +
         (t.logged ? '<span class="bg-cell-logged">✓ Logged</span>' : '') +
-        (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '');
-      var cell = '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + (crowded ? '' : place(b)) + '>' + art(stage(b), plantingsOf(b)) +
-        '<strong>' + esc(b.name) + '</strong>' + (crowded ? (t.logged ? '<span class="bg-cell-logged" title="Logged today">✓</span>' : '') : lines) + '</button>';
-      if (!crowded) return cell;
-      state.cellTips[b.id] = '<strong>' + esc(b.name) + '</strong>' + lines;
-      return '<div class="bg-cell-wrap"' + place(b) + '>' + cell +
-        '<button type="button" class="bg-cell-info" data-info="' + esc(b.id) + '" aria-label="' + esc(b.name) + ': its plan, today and its last temperature" aria-expanded="false">ⓘ</button></div>';
+        (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '') +
+        '</button>';
     }).join('');
     $('garden-chart').innerHTML = tempChart(g, bs, 'No temperatures yet. Add them in the log to see each bale\'s over time.');
     askWeather();
@@ -2543,10 +2500,6 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function wire() {
     state.grids = [{ id: 'log', grid: makeGrid($('log-table')) }, { id: 'gh', grid: makeGrid($('gh-table')) }, { id: 'plan', grid: makeGrid($('plan-table')) }];
     window.addEventListener('hashchange', route);
-    // On a computer, pointing at a bale's ⓘ shows its pop-up, as the board's previews do; a click keeps it open.
-    document.addEventListener('mouseover', function (e) { var i = !TOUCH && e.target.closest && e.target.closest('[data-info]'); if (i && !tipPinned) baleTip(i, false); });
-    document.addEventListener('mouseout', function (e) { var i = !TOUCH && e.target.closest && e.target.closest('[data-info]'); if (i && !tipPinned && !(e.relatedTarget && i.contains(e.relatedTarget))) baleTip(null); });
-    window.addEventListener('scroll', function () { if ($('bale-tip') && !$('bale-tip').hidden) baleTip(null); }, { passive: true });
     window.addEventListener('beforeunload', function (e) {
       if (state.grids.some(function (g) { return g.grid.unsaved(); })) { e.preventDefault(); e.returnValue = ''; }
     });
@@ -2661,10 +2614,6 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     });
 
     document.addEventListener('click', function (e) {
-      // A bale's ⓘ (|M2186): a tap opens its pop-up, or shuts it; a tap anywhere else shuts it.
-      var info = e.target.closest('[data-info]');
-      if (info) { var open = info.getAttribute('aria-expanded') === 'true' && tipPinned; return baleTip(open ? null : info, true); }
-      if ($('bale-tip') && !$('bale-tip').hidden && !e.target.closest('#bale-tip')) baleTip(null);
       var cell = e.target.closest('[data-bale]');
       if (cell) return go('#/bale/' + cell.getAttribute('data-bale'));
       var to = e.target.closest('[data-go]');

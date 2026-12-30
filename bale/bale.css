@@ -33,17 +33,6 @@
 .bg-cell-line { font-size: 0.76rem; color: var(--text-dim); line-height: 1.25; overflow-wrap: anywhere; }
 .bg-cell-temp { font-size: 0.76rem; font-weight: 700; color: #b45309; }
 .bg-cell-logged { font-size: 0.76rem; font-weight: 800; color: var(--accent); }
-.bg-cell-wrap { position: relative; display: flex; min-width: 0; }
-.bg-cell-wrap > .bg-cell { flex: 1; min-width: 0; }
-.bg-cell-info { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: #fff;
-  color: var(--accent); font: inherit; font-size: 1rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-.bg-cell-info[aria-expanded="true"] { background: var(--accent); color: #fff; }
-.bg-bale-tip { position: fixed; z-index: 45; max-width: 240px; padding: 9px 12px; border-radius: 10px; background: #1f2937; color: #fff; font-size: 0.84rem; line-height: 1.35;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 2px; }
-.bg-bale-tip[hidden] { display: none; }
-.bg-bale-tip .bg-cell-line { color: #e5e7eb; font-size: 0.82rem; }
-.bg-bale-tip .bg-cell-logged { color: #86efac; }
-.bg-bale-tip .bg-cell-temp { color: #fdba74; }
 
 /* Today, and the days of conditioning */
 .bg-today { list-style: none; }
