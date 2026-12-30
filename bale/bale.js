@@ -870,11 +870,13 @@
     var showTop = function () { if (toTop) toTop.hidden = $('v-log').hidden || window.scrollY < window.innerHeight * 0.9; };
     var update = function () {
       showTop();
-      if ($('v-log').hidden) { bar.hidden = true; return; }
+      // The log's screen, or the Greenhouse log's (|C1819), whichever is open.
+      var screen = !$('v-log').hidden ? 'v-log' : $('v-greenhouse') && !$('v-greenhouse').hidden ? 'v-greenhouse' : '';
+      if (!screen) { bar.hidden = true; return; }
       top = under();
       bar.style.top = top + 'px';
       var hit = null;
-      heads = Array.prototype.slice.call(document.querySelectorAll('#v-log tr.bg-month-row'));
+      heads = Array.prototype.slice.call(document.querySelectorAll('#' + screen + ' tr.bg-month-row'));
       heads.forEach(function (h) {
         var r = h.getBoundingClientRect(), table = h.closest('table'), last = table.tBodies[0].lastElementChild;
         var end = null;
@@ -884,7 +886,7 @@
       bar.hidden = !hit;
       if (!hit) return;
       bar._to = hit;
-      bar.querySelector('button').textContent = (hit.closest('#gh-table') ? 'Greenhouse · ' : '') + hit.textContent + ' ↑';
+      bar.querySelector('button').textContent = hit.textContent + ' ↑';
     };
     if (!bar._wired) {
       bar._wired = true;
@@ -1372,6 +1374,7 @@
       remove: function (id) { return writing('Removing…', 'greenhouseRemove', { id: id }); }
     });
     show('v-greenhouse');
+    monthBar();
   }
 
   // Plans: the templates, and your own.

@@ -522,6 +522,14 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('and the Greenhouse log\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr[data-id]'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
     return w.scrollWidth - w.clientWidth <= 1 && c[1].textContent === '45' && pre(c[1], '::before') === '"· Low "' && pre(c[2], '::before') === '"· High "' && pre(c[1], '::after') === '"°F"'; }),
     await pg.evaluate(() => document.querySelector('#gh-table tbody tr[data-id]').innerText));
+  // |C1819: the month bar on the Greenhouse log too.
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 1200) + 'px'; const h = document.querySelector('#gh-table tr.bg-month-row'), top = document.getElementById('me-bar').getBoundingClientRect().height;   // the bar, once it's stuck at the top
+    window.scrollTo({ top: window.scrollY + h.getBoundingClientRect().bottom - top + 6, behavior: 'instant' }); });
+  await pg.waitForTimeout(500);
+  const ghBar = await pg.evaluate(() => { const b = document.getElementById('month-bar'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, text: b.textContent }; });
+  check('the Greenhouse log has the month bar too, scrolled past its month\'s heading (|C1819)', ghBar.shown && ghBar.text === 'December 2026 ↑', ghBar);
+  if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6e-gh-month-bar.png') });
+  await pg.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
   await pg.tap('#v-greenhouse [data-back]');
   await menu(pg, 'go-log', true);
   await pg.waitForSelector('#v-log:not([hidden])');

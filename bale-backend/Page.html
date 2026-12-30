@@ -640,6 +640,9 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
   <div class="bg-working" id="working" hidden><span></span></div>
   <dialog class="bg-working-box" id="working-box" aria-live="polite"><div class="bg-working-line"><span class="bg-spin" aria-hidden="true"></span><span class="bg-working-text">Working, please wait…</span></div><p class="bg-working-saying" hidden></p></dialog>
 
+  <!-- The month bar (|C1667), for the log and the Greenhouse log both (|C1819): the month you're scrolling through, under the top bar. -->
+  <div class="bg-month-bar" id="month-bar" hidden><button type="button" aria-label="Back to this month's first record"></button></div>
+
   <!-- While it loads. -->
   <section id="v-loading" class="card center"><p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading your garden…</p></section>
 
@@ -842,7 +845,6 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <p class="muted small">One row for each bale on each day. Add a record opens a form; tap a record to open it, and unlock it to change it.</p>
       <div class="bg-chips" id="log-filter" role="group" aria-label="Show the rows of"></div>
       <button class="btn btn-primary bg-add" type="button" id="log-add">Add a record</button>
-      <div class="bg-month-bar" id="month-bar" hidden><button type="button" aria-label="Back to this month's first record"></button></div>
       <button class="bg-to-top" type="button" id="to-top" hidden aria-label="Back to the top of the log">↑ Top</button>
       <div class="bg-sheet-wrap">
         <table class="bg-sheet bg-sheet-log" id="log-table">
@@ -1844,11 +1846,13 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var showTop = function () { if (toTop) toTop.hidden = $('v-log').hidden || window.scrollY < window.innerHeight * 0.9; };
     var update = function () {
       showTop();
-      if ($('v-log').hidden) { bar.hidden = true; return; }
+      // The log's screen, or the Greenhouse log's (|C1819), whichever is open.
+      var screen = !$('v-log').hidden ? 'v-log' : $('v-greenhouse') && !$('v-greenhouse').hidden ? 'v-greenhouse' : '';
+      if (!screen) { bar.hidden = true; return; }
       top = under();
       bar.style.top = top + 'px';
       var hit = null;
-      heads = Array.prototype.slice.call(document.querySelectorAll('#v-log tr.bg-month-row'));
+      heads = Array.prototype.slice.call(document.querySelectorAll('#' + screen + ' tr.bg-month-row'));
       heads.forEach(function (h) {
         var r = h.getBoundingClientRect(), table = h.closest('table'), last = table.tBodies[0].lastElementChild;
         var end = null;
@@ -1858,7 +1862,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       bar.hidden = !hit;
       if (!hit) return;
       bar._to = hit;
-      bar.querySelector('button').textContent = (hit.closest('#gh-table') ? 'Greenhouse · ' : '') + hit.textContent + ' ↑';
+      bar.querySelector('button').textContent = hit.textContent + ' ↑';
     };
     if (!bar._wired) {
       bar._wired = true;
@@ -2346,6 +2350,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       remove: function (id) { return writing('Removing…', 'greenhouseRemove', { id: id }); }
     });
     show('v-greenhouse');
+    monthBar();
   }
 
   // Plans: the templates, and your own.
