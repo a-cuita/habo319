@@ -831,6 +831,47 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('the follow-up survey: no page errors', errs.length === 0, errs);
   await ctx.close();
 
+  // |M2186: six bales in a row. Each at its narrowest: its picture and name, and an ⓘ for the rest, in a pop-up.
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.evaluate(() => { location.hash = '#/setup/new'; });
+  await pg.waitForSelector('#v-setup:not([hidden])');
+  await pg.fill('#g-name', 'Long row');
+  await pg.fill('#g-rows', '1');
+  await pg.fill('#g-cols', '6');
+  await pg.tap('#setup-save');
+  await pg.waitForFunction(() => !document.getElementById('v-garden').hidden && document.getElementById('garden-name').textContent === 'Long row' && document.querySelectorAll('#diagram .bg-cell').length === 6);
+  const row6 = await pg.evaluate(() => ({ lines: document.querySelectorAll('#diagram .bg-cell .bg-cell-line').length, infos: document.querySelectorAll('#diagram .bg-cell-info').length,
+    crowded: document.getElementById('diagram').classList.contains('is-crowded'), first: document.querySelector('#diagram .bg-cell').textContent }));
+  check('six in a row: each bale shows its picture and name, with an ⓘ, and no lines under it (|M2186)', row6.crowded && row6.lines === 0 && row6.infos === 6 && row6.first === 'Bale 1', row6);
+  await shot(pg, '3b-six-in-a-row');
+  await pg.tap('#diagram .bg-cell-info >> nth=0');
+  await pg.waitForTimeout(150);
+  const tip6 = await pg.evaluate(() => { const t = document.getElementById('bale-tip'), r = t.getBoundingClientRect(), i = document.querySelector('#diagram .bg-cell-info').getBoundingClientRect();
+    return { shown: !t.hidden, text: t.innerText.replace(/\s+/g, ' '), under: r.top >= i.bottom, inside: r.left >= 0 && r.right <= innerWidth, bale: !document.getElementById('v-garden').hidden }; });
+  check('…a tap on its ⓘ shows its lines in a pop-up under it: its name, its plan, today; the bale doesn\'t open', tip6.shown && /^Bale 1 No plan yet Choose its plan to see its steps\.$/.test(tip6.text.trim()) && tip6.under && tip6.inside && tip6.bale, tip6);
+  await shot(pg, '3c-six-tip');
+  await pg.tap('#garden-name');
+  await pg.waitForTimeout(100);
+  check('…a tap anywhere else puts it away', await pg.evaluate(() => document.getElementById('bale-tip').hidden), '');
+  await pg.tap('#diagram .bg-cell >> nth=1');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  check('…and a tap on the bale itself still opens it', (await pg.textContent('#bale-name')) === 'Bale 2', await pg.textContent('#bale-name'));
+  check('six in a row: no page errors', errs.length === 0, errs);
+  await ctx.close();
+  ({ pg, errs, ctx } = await open(b, { preview: true, width: 1280, height: 800 }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.evaluate(() => { location.hash = '#/garden'; });
+  if ((await pg.textContent('#garden-name')) !== 'Long row') await pg.selectOption('#garden-pick', { label: 'Long row' });
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  await pg.hover('#diagram .bg-cell-info >> nth=2');
+  await pg.waitForTimeout(150);
+  const hov = await pg.evaluate(() => ({ shown: !document.getElementById('bale-tip').hidden, text: document.getElementById('bale-tip').innerText }));
+  await pg.mouse.move(5, 5);
+  await pg.waitForTimeout(150);
+  check('on a computer, pointing at an ⓘ shows the pop-up, as the board\'s previews do, and moving away puts it away', hov.shown && /^Bale 3/.test(hov.text) && await pg.evaluate(() => document.getElementById('bale-tip').hidden), hov);
+  await ctx.close();
+
   await b.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
