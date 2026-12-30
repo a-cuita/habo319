@@ -643,6 +643,9 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
   <!-- The month bar (|C1667), for the log and the Greenhouse log both (|C1819): the month you're scrolling through, under the top bar. -->
   <div class="bg-month-bar" id="month-bar" hidden><button type="button" aria-label="Back to this month's first record"></button></div>
 
+  <!-- ↑ Top (|S12-U17), for the log and the Greenhouse log both (|C1826), once you've scrolled a screen down. -->
+  <button class="bg-to-top" type="button" id="to-top" hidden aria-label="Back to the top">↑ Top</button>
+
   <!-- While it loads. -->
   <section id="v-loading" class="card center"><p class="muted bg-loading"><span class="bg-spin" aria-hidden="true"></span>Loading your garden…</p></section>
 
@@ -845,7 +848,6 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <p class="muted small">One row for each bale on each day. Add a record opens a form; tap a record to open it, and unlock it to change it.</p>
       <div class="bg-chips" id="log-filter" role="group" aria-label="Show the rows of"></div>
       <button class="btn btn-primary bg-add" type="button" id="log-add">Add a record</button>
-      <button class="bg-to-top" type="button" id="to-top" hidden aria-label="Back to the top of the log">↑ Top</button>
       <div class="bg-sheet-wrap">
         <table class="bg-sheet bg-sheet-log" id="log-table">
           <thead><tr><th class="c-date">Date</th><th class="c-time">Time</th><th class="c-bale">Bale</th><th class="c-temp">Temp °F</th><th class="c-treat">Treatment</th><th class="c-notes">Notes</th><th class="c-st"><span class="sr">Edit</span></th></tr></thead>
@@ -1843,7 +1845,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var heads = [], top = 0;
     // |S12-U17 (Dec 29): ↑ Top, once you've scrolled a screen or more down the log; a tap goes back to its top.
     var toTop = $('to-top');
-    var showTop = function () { if (toTop) toTop.hidden = $('v-log').hidden || window.scrollY < window.innerHeight * 0.9; };
+    // On the log and the Greenhouse log both (|C1826).
+    var showTop = function () { if (toTop) toTop.hidden = ($('v-log').hidden && (!$('v-greenhouse') || $('v-greenhouse').hidden)) || window.scrollY < window.innerHeight * 0.9; };
     var update = function () {
       showTop();
       // The log's screen, or the Greenhouse log's (|C1819), whichever is open.

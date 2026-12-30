@@ -529,6 +529,14 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const ghBar = await pg.evaluate(() => { const b = document.getElementById('month-bar'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, text: b.textContent }; });
   check('the Greenhouse log has the month bar too, scrolled past its month\'s heading (|C1819)', ghBar.shown && ghBar.text === 'December 2026 ↑', ghBar);
   if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6e-gh-month-bar.png') });
+  // |C1826: ↑ Top on the Greenhouse log too.
+  await pg.evaluate(() => window.scrollTo({ top: innerHeight * 1.5, behavior: 'instant' }));
+  await pg.waitForTimeout(300);
+  const ghTop = await pg.evaluate(() => { const b = document.getElementById('to-top'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, text: b.textContent }; });
+  await pg.tap('#to-top');
+  await pg.waitForTimeout(1200);
+  const ghBack = await pg.evaluate(() => ({ y: Math.round(window.scrollY), hidden: document.getElementById('to-top').hidden }));
+  check('the Greenhouse log has ↑ Top too, a screen down, and a tap goes back to its top (|C1826)', ghTop.shown && ghTop.text === '↑ Top' && ghBack.y <= 2 && ghBack.hidden, [ghTop, ghBack]);
   await pg.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
   await pg.tap('#v-greenhouse [data-back]');
   await menu(pg, 'go-log', true);

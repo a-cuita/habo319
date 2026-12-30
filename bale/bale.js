@@ -867,7 +867,8 @@
     var heads = [], top = 0;
     // |S12-U17 (Dec 29): ↑ Top, once you've scrolled a screen or more down the log; a tap goes back to its top.
     var toTop = $('to-top');
-    var showTop = function () { if (toTop) toTop.hidden = $('v-log').hidden || window.scrollY < window.innerHeight * 0.9; };
+    // On the log and the Greenhouse log both (|C1826).
+    var showTop = function () { if (toTop) toTop.hidden = ($('v-log').hidden && (!$('v-greenhouse') || $('v-greenhouse').hidden)) || window.scrollY < window.innerHeight * 0.9; };
     var update = function () {
       showTop();
       // The log's screen, or the Greenhouse log's (|C1819), whichever is open.
