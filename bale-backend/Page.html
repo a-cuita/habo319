@@ -598,6 +598,16 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
     </button>
     <div class="bg-me-panel" id="me-panel" hidden>
+      <!-- The garden's screens (|S12-U17, |M2140): here in the menu, off the garden's page. -->
+      <section class="card bg-me-garden" id="me-garden" hidden>
+        <h2>The garden</h2>
+        <button class="btn btn-primary" type="button" id="go-log">The log</button>
+        <button class="btn btn-secondary" type="button" id="go-greenhouse" hidden>Greenhouse log</button>
+        <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
+        <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
+        <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
+        <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
+      </section>
       <section class="card" id="me-view">
         <p class="bg-me-name" id="me-name"></p>
         <dl class="bg-facts"><dt>Email</dt><dd id="me-email"></dd><dt>This phone</dt><dd>Signed in</dd></dl>
@@ -730,13 +740,6 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <h2>Temperatures</h2>
       <div id="garden-chart"></div>
     </div>
-    <div class="bg-actions">
-      <button class="btn btn-primary" type="button" id="go-log">The log</button>
-      <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
-      <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
-      <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
-      <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
-    </div>
     <p class="muted small center" id="credit"></p>
   </section>
 
@@ -848,8 +851,13 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
         </table>
       </div>
     </div>
+  </section>
+
+  <!-- The greenhouse's days (|S12-U17, |M2140): a screen of its own, from the menu, so one bale's log is only that bale. -->
+  <section id="v-greenhouse" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
     <div class="card" id="gh-card">
-      <h2>Greenhouse</h2>
+      <h2>Greenhouse log</h2>
       <p class="muted small">The greenhouse's low and high each day, off its thermostat. Add a day opens a form; tap a day to open it, and unlock it to change it.</p>
       <button class="btn btn-primary bg-add" type="button" id="gh-add">Add a day</button>
       <div class="bg-sheet-wrap">
@@ -983,8 +991,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   var GARDEN_KEY = 'habo-bale-garden';
   var TOKEN_KEY = 'habo-bale-token';   // this phone's sign-in (S12-P3): its secret, kept only here
   var COLORS = ['#b45309', '#2563eb', '#2c8a3d', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
-  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-nogarden', 'v-garden', 'v-bale', 'v-log', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
-  var WIDE = ['v-log', 'v-plan'];   // the tables get the width of a computer's screen
+  var VIEWS = ['v-loading', 'v-soon', 'v-signin', 'v-setup', 'v-nogarden', 'v-garden', 'v-bale', 'v-log', 'v-greenhouse', 'v-plans', 'v-plan', 'v-all', 'v-hours', 'v-survey'];
+  var WIDE = ['v-log', 'v-greenhouse', 'v-plan'];   // the tables get the width of a computer's screen
   // A phone or tablet: dates by calendar and temperatures by wheel, not typed (|S12-U1 round 4, 13 (a)).
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
@@ -1900,11 +1908,18 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('rec-err').textContent = '';
     $('rec-fields').innerHTML = o.cols.map(function (c) {
       var v = vals[c.key], f = 'rec-' + c.key, html;
+      // A box whose answer is fixed here isn't shown: one bale's log, whose records are that bale's (|S12-U17, 2).
+      if (c.fixed) return '<input type="hidden" id="' + f + '" value="' + esc(v || '') + '">';
       if (c.options) {
         html = '<select id="' + f + '" class="bg-select"><option value="">' + esc(c.blank || '') + '</option>' + c.options().map(function (x) {
           return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
       } else if (c.key === 'notes') {
         html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>';
+      } else if (c.clock) {
+        // The phone's own time picker, as Date opens a calendar (|S12-U17, 1): a new record starts at the time now; one
+        // saved keeps its own, or none. Either can be changed or cleared.
+        if (!id && !v) v = nowTime();
+        html = '<input type="time" id="' + f + '" value="' + esc(c.show(v)) + '">';
       } else {
         var touchOnly = TOUCH && (c.wheel || c.calendar);
         html = '<input id="' + f + '" value="' + esc(c.show(v)) + '" autocomplete="off" spellcheck="' + (c.spell ? 'true' : 'false') + '"' + (c.mode ? ' inputmode="' + c.mode + '"' : '') +
@@ -1992,15 +2007,24 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     window.scrollTo(0, 0);
   }
 
+  // The garden's screens in the menu (|S12-U17, |M2140), once there's a garden (the one looked at, too); the Greenhouse log
+  // for one in a greenhouse.
+  function menuGarden() {
+    $('me-garden').hidden = !gardens().length;
+    $('go-greenhouse').hidden = !(gardens().length && garden().greenhouse);
+  }
+
   function route() {
     if (!state.data) return;
     state.grids.forEach(function (g) { g.grid.flush(); });
     var h = location.hash.replace(/^#\/?/, '').split('/');
+    menuGarden();
     // No garden yet (|Q1191 (a)): a page to come back to, with Set up my garden for when the bales are home.
     if (h[0] === 'setup') return drawSetup(h[1] === 'new' || !gardens().length);
     if (!gardens().length) return drawNoGarden();
     if (h[0] === 'bale' && bale(h[1])) return drawBale(h[1]);
     if (h[0] === 'log') return drawLog(h[1] && bale(h[1]) ? h[1] : '');
+    if (h[0] === 'greenhouse' && garden().greenhouse) return drawGreenhouse();
     if (h[0] === 'plans') return drawPlans();
     if (h[0] === 'plan' && planById(h[1])) return drawPlan(h[1]);
     if (h[0] === 'all') return drawAll();
@@ -2240,19 +2264,20 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('log-filter').innerHTML = '<button type="button" class="bg-chip" data-go="#/log" aria-pressed="' + !only + '">All bales</button>' + bs.map(function (b) {
       return '<button type="button" class="bg-chip" data-go="#/log/' + esc(b.id) + '" aria-pressed="' + (b.id === only) + '"><span style="background:' + colorOf(b) + '"></span>' + esc(b.name) + '</button>';
     }).join('');
-    $('log-add').hidden = $('gh-add').hidden = !!state.viewing;
+    $('log-add').hidden = !!state.viewing;
     $('log-add').onclick = function () { grid('log').add(); };
-    $('gh-add').onclick = function () { grid('gh').add(); };
     // After a save, the log is drawn again where you were on it.
     var redraw = function () { var y = window.scrollY; drawLog(state.logBale); window.scrollTo(0, y); };
     var blank = grid('log').load({
       readOnly: !!state.viewing,
-      form: true, formTitle: 'a log record', redraw: redraw,
+      // In one bale's log, a record is that bale's: its form has no Bale box (|S12-U17, 2).
+      form: true, formTitle: only ? 'a log record for ' + ids[only].name : 'a log record', redraw: redraw,
       drop: function (id) { state.data.log = state.data.log.filter(function (r) { return r.id !== id; }); },
       cols: [
         { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
-        { key: 'time', label: 'Time', cls: 'c-time', parse: parseClock, show: fmtClock24 },
-        { key: 'bale', label: 'Bale', cls: 'c-bale', carry: !!only, blank: 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
+        // The phone's own time picker in the form, a new record starting at the time now (|S12-U17, 1).
+        { key: 'time', label: 'Time', cls: 'c-time', clock: true, parse: parseClock, show: fmtClock24 },
+        { key: 'bale', label: 'Bale', cls: 'c-bale', carry: !!only, fixed: !!only, blank: 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
           // Shown by its name, the one you know it by, never its id (|C1660).
           parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: function (v) { return v && ids[v] ? ids[v].name : ''; } },
         { key: 'temp', label: 'Temp °F', cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp },
@@ -2283,39 +2308,44 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       merge: function (d) { state.data.log = mergeRows(state.data.log, d.log); },
       remove: function (id) { return writing('Removing…', 'logRemove', { id: id }); }
     });
-    // The greenhouse's days (15 (a)), for a garden in one.
-    $('gh-card').hidden = !g.greenhouse;
-    if (g.greenhouse) {
-      var temp = function (key, label) { return { key: key, label: label, cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp }; };
-      grid('gh').load({
-        readOnly: !!state.viewing,
-        form: true, formTitle: 'a greenhouse day', redraw: redraw,
-        drop: function (id) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.id !== id; }); },
-        cols: [{ key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
-          temp('lo', 'Low °F'), temp('hi', 'High °F'),
-          { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }],
-        rows: (state.data.greenhouse || []).filter(function (r) { return r.garden === g.id; }).sort(byWhen).map(function (r) {
-          return { id: r.id, vals: { date: r.date, lo: r.lo, hi: r.hi, notes: r.notes } };
-        }),
-        blank: function (prev) { return { date: prev && prev.date ? addDays(prev.date, 1) : today(), lo: '', hi: '', notes: '' }; },
-        empty: function (v) { return v.lo === '' && v.hi === '' && !v.notes; },
-        check: function (v) {
-          if (!v.date) return { err: 'Each row needs a date.', col: 'date' };
-          if (v.lo !== '' && v.hi !== '' && v.lo > v.hi) return { err: 'The low is above the high.', col: 'lo' };
-          return null;
-        },
-        wheelTitle: function () { return 'Greenhouse'; },
-        wheelStart: function () { return ''; },
-        saveMany: function (rows) { return api('greenhouseSaveMany', { garden: g.id, rows: rows }); },
-        merge: function (d) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.garden !== g.id; }).concat(d.greenhouse); },
-        remove: function (id) { return writing('Removing…', 'greenhouseRemove', { id: id }); }
-      });
-    }
     show('v-log');
     monthBar();
     if (!blank) return;
     blank.scrollIntoView({ block: 'nearest' });
     if (!TOUCH) blank.querySelector(only ? '[data-col="time"]' : '[data-col="bale"]').focus();
+  }
+
+  // The greenhouse's days (15 (a)), for a garden in one: a screen of its own, from the menu (|S12-U17, |M2140).
+  function drawGreenhouse() {
+    var g = garden();
+    $('gh-add').hidden = !!state.viewing;
+    $('gh-add').onclick = function () { grid('gh').add(); };
+    var redraw = function () { var y = window.scrollY; drawGreenhouse(); window.scrollTo(0, y); };
+    var temp = function (key, label) { return { key: key, label: label, cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp }; };
+    grid('gh').load({
+      readOnly: !!state.viewing,
+      form: true, formTitle: 'a greenhouse day', redraw: redraw,
+      drop: function (id) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.id !== id; }); },
+      cols: [{ key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
+        temp('lo', 'Low °F'), temp('hi', 'High °F'),
+        { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }],
+      rows: (state.data.greenhouse || []).filter(function (r) { return r.garden === g.id; }).sort(byWhen).map(function (r) {
+        return { id: r.id, vals: { date: r.date, lo: r.lo, hi: r.hi, notes: r.notes } };
+      }),
+      blank: function (prev) { return { date: prev && prev.date ? addDays(prev.date, 1) : today(), lo: '', hi: '', notes: '' }; },
+      empty: function (v) { return v.lo === '' && v.hi === '' && !v.notes; },
+      check: function (v) {
+        if (!v.date) return { err: 'Each row needs a date.', col: 'date' };
+        if (v.lo !== '' && v.hi !== '' && v.lo > v.hi) return { err: 'The low is above the high.', col: 'lo' };
+        return null;
+      },
+      wheelTitle: function () { return 'Greenhouse'; },
+      wheelStart: function () { return ''; },
+      saveMany: function (rows) { return api('greenhouseSaveMany', { garden: g.id, rows: rows }); },
+      merge: function (d) { state.data.greenhouse = (state.data.greenhouse || []).filter(function (r) { return r.garden !== g.id; }).concat(d.greenhouse); },
+      remove: function (id) { return writing('Removing…', 'greenhouseRemove', { id: id }); }
+    });
+    show('v-greenhouse');
   }
 
   // Plans: the templates, and your own.
@@ -2473,6 +2503,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     });
     document.querySelectorAll('[data-back]').forEach(function (btn) { btn.addEventListener('click', function () { go('#/garden'); }); });
     $('go-log').onclick = function () { go('#/log'); };
+    $('go-greenhouse').onclick = function () { go('#/greenhouse'); };
     $('go-plans').onclick = function () { go('#/plans'); };
     $('go-all').onclick = function () { go('#/all'); };
     $('go-settings').onclick = function () { go('#/setup'); };
@@ -2763,8 +2794,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     { el: 'diagram', box: 'card', title: 'The bales', text: 'Each bale, as it stands in the garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
     { el: 'today-list', box: 'card', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
     { el: 'garden-chart', box: 'card', title: 'Temperatures', text: 'Every bale\'s temperatures as they\'re recorded, with the day\'s weather.' },
-    { el: 'go-log', box: 'self', title: 'The log', text: 'Water, feed and temperatures for all the bales at once.' },
-    { el: 'me-toggle', box: 'self', title: 'You', text: 'Your details, the tour again, and Sign out on this device.' }
+    { el: 'me-toggle', box: 'self', title: 'The menu', text: 'Tap your name for the garden\'s log, its greenhouse log, its plans, everything recorded and its settings; and for your details, the tour again, and Sign out on this device.' }
   ];
   // Setting up, a box at a time (|Q1191 (a)).
   var SETUP_SPOTS = [
@@ -2837,6 +2867,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       document.body.classList.add('is-viewing');
       $('view-band-text').textContent = 'Looking at ' + d.viewing.whose + ' garden, ' + d.viewing.name + ': look only.';
       $('view-band').hidden = false;
+      menuGarden();
       drawGarden();
       then(true);
     }, function (err) { done(); notice(err.message); then(false); });

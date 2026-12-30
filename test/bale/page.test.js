@@ -96,6 +96,8 @@ const SAYS = ['Every piece counts.', 'Leave it better than you found it.'];
 g.__other('LITTERSHEETTESTID0000000000', { Settings: [['Setting', 'Value'], ['Sayings while a collection starts', SAYS.join('\n')]] });
 const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
 const visible = (pg, id) => pg.locator('#' + id).isVisible();
+// The garden's screens are in the menu under your name (|S12-U17, |M2140): it opens, then the button.
+const menu = async (pg, id, touch) => { if (!(await visible(pg, 'me-panel'))) await (touch ? pg.tap('#me-toggle') : pg.click('#me-toggle')); await (touch ? pg.tap('#' + id) : pg.click('#' + id)); };
 const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
 const row = (pg, table, n) => pg.locator('#' + table + ' tbody tr').nth(n);
 const cell = (pg, table, n, key) => row(pg, table, n).locator('[data-col="' + key + '"]');
@@ -220,7 +222,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
 
   // Plans, as in round 3: a copy of a template, changed.
   await pg.click('#v-bale [data-back]');
-  await pg.click('#go-plans');
+  await menu(pg, 'go-plans');
   await pg.click('#plans-templates li >> nth=1 >> [data-go]');
   await pg.waitForSelector('#v-plan:not([hidden])');
   await pg.fill('#c-name', 'Water soak, then organic');
@@ -235,7 +237,13 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // The log (11, 12, 14): the bale by dropdown, the date by calendar or typed, each row saved in the background.
   await pg.click('#v-plan [data-go="#/plans"]');
   await pg.click('#v-plans [data-back]');
-  await pg.click('#go-log');
+  // |S12-U17: the garden's page has no row of buttons now; they're in the menu, with the Greenhouse log for a garden in one.
+  check('the garden page has no row of buttons; the menu has The log, Greenhouse log, Plans, Everything recorded, Garden settings and Add another garden (|M2140)',
+    await pg.locator('#v-garden button#go-log, #v-garden .bg-actions').count() === 0 &&
+    (await pg.click('#me-toggle'), (await pg.locator('#me-garden button:visible').allTextContents()).join('|')) === 'The log|Greenhouse log|Plans|Everything recorded|Garden settings|Add another garden',
+    await pg.locator('#me-garden button:visible').allTextContents());
+  await shot(pg, '0-menu');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   check('the log shows every bale\'s rows, with a button for each bale', (await pg.locator('#log-filter .bg-chip').allTextContents()).join('|') === 'All bales|Castings|Bale 2|Bale 5|Bale 3|Bale 4' &&
     (await pg.getAttribute('#log-filter .bg-chip >> nth=0', 'aria-pressed')) === 'true', await pg.locator('#log-filter .bg-chip').allTextContents());
@@ -254,7 +262,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await shot(pg, '2a-calendar');
   await pg.click('#calendar [data-day="2026-12-15"]');
   check('a day picked on the calendar goes in the box, and the calendar closes', (await pg.inputValue('#rec-date')) === 'Dec 15' && !(await visible(pg, 'calendar')), await pg.inputValue('#rec-date'));
-  await pg.fill('#rec-time', '9');
+  check('Time is the phone\'s own time picker, a new record starting at the time now (|S12-U17)', (await pg.getAttribute('#rec-time', 'type')) === 'time' &&
+    (await pg.inputValue('#rec-time')) === await pg.evaluate(() => { const d = new Date(), p = n => (n < 10 ? '0' : '') + n; return p(d.getHours()) + ':' + p(d.getMinutes()); }), await pg.inputValue('#rec-time'));
+  await pg.fill('#rec-time', '09:00');
   await pg.selectOption('#rec-bale', id('Castings'));
   await pg.fill('#rec-temp', '118');
   check('the plan\'s step for that bale and day is offered in Treatment', (await pg.getAttribute('#rec-treatment', 'placeholder')) === 'Plan: No fertilizer; water to saturation' && await visible(pg, 'rec-use'), await pg.getAttribute('#rec-treatment', 'placeholder'));
@@ -336,8 +346,12 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
   check('Remove, in its form: the record leaves the log (|C1420)', data().log.length === 6 && await pg.locator('#log-table tbody tr[data-id]').count() === 6, data().log.length);
 
-  // The greenhouse's days (15 (a)), under the log, the same way (|Q1222 (a)).
-  check('the greenhouse\'s table is there, for a garden in one, with Add a day', await visible(pg, 'gh-card') && await visible(pg, 'gh-add') && await pg.locator('#gh-table input').count() === 0, '');
+  // The greenhouse's days (15 (a)), the same way (|Q1222 (a)), on a screen of their own, from the menu (|S12-U17, |M2140).
+  check('the log has no greenhouse in it now', await pg.locator('#v-log #gh-card').count() === 0, '');
+  await pg.click('#v-log [data-back]');
+  await menu(pg, 'go-greenhouse');
+  await pg.waitForSelector('#v-greenhouse:not([hidden])');
+  check('Greenhouse log, in the menu: its own screen, with Add a day', (await pg.textContent('#gh-card h2')) === 'Greenhouse log' && await visible(pg, 'gh-card') && await visible(pg, 'gh-add') && await pg.locator('#gh-table input').count() === 0, '');
   await pg.click('#gh-add');
   await pg.waitForSelector('#rec:not([hidden])');
   check('Add a day opens its form: Date (today), Low °F, High °F and Notes', (await pg.textContent('#rec-title')) === 'Add a greenhouse day' && (await pg.inputValue('#rec-date')) === 'Dec 20' &&
@@ -357,7 +371,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
 
   // A bale's page opens the log at that bale (14).
-  await pg.click('#v-log [data-back]');
+  await pg.click('#v-greenhouse [data-back]');
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.click('#bale-log');
   await pg.waitForSelector('#v-log:not([hidden])');
@@ -366,7 +380,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.getAttribute('#log-filter .bg-chip >> nth=1', 'aria-pressed')) === 'true', [await pg.textContent('#log-title'), rowsShown]);
   await pg.click('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
-  check('its Add a record has Castings already', (await pg.inputValue('#rec-bale')) === id('Castings'), '');
+  check('its Add a record is Castings\'s, with no Bale box: Date, Time, Temp °F, Treatment and Notes (|S12-U17)', (await pg.inputValue('#rec-bale')) === id('Castings') &&
+    (await pg.getAttribute('#rec-bale', 'type')) === 'hidden' && (await pg.textContent('#rec-title')) === 'Add a log record for Castings' &&
+    (await pg.locator('#rec-fields label').allTextContents()).join('|') === 'Date|Time|Temp °F|Treatment|Notes', [await pg.textContent('#rec-title'), await pg.locator('#rec-fields label').allTextContents()]);
   await pg.click('#rec-close');
   check('Close shuts the form, saving nothing', !(await visible(pg, 'rec')) && data().log.length === 6, '');
   await pg.click('#log-filter .bg-chip >> nth=0');
@@ -412,7 +428,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const day2 = await pg.textContent('#cond-days li >> nth=1');
   check('day 2, done as planned: the plan once, with its time, temperature and notes', day2.includes('✓ As planned') && day2.includes('No fertilizer · Water to saturation') && day2.includes('9:00 AM · 119°F · steaming') && !day2.includes('Record'), day2);
   const day5 = await pg.textContent('#cond-days li >> nth=4');
-  check('day 5, done differently: the plan and the record, both', day5.includes('Plan3 cups') && day5.includes('Record124°F · ½ cup'), day5);
+  check('day 5, done differently: the plan and the record, both; its time the one its form started at, the time then (|S12-U17)', day5.includes('Plan3 cups') && day5.includes('Record12:00 PM · 124°F · ½ cup'), day5);
   check('its graph: Castings over the greenhouse and outside', await pg.locator('#bale-chart .bg-band').count() >= 2 && (await pg.textContent('#bale-chart .bg-key')).startsWith('Castings'), await pg.textContent('#bale-chart .bg-key'));
   check('its sprout in its garden cartoon too', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
   await shot(pg, '4-bale');
@@ -427,7 +443,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
 
   // Everything recorded (|C1424).
   await pg.click('#v-bale [data-back]');
-  await pg.click('#go-all');
+  await menu(pg, 'go-all');
   await pg.waitForSelector('#v-all:not([hidden])');
   const all = await pg.locator('#all-list li').allTextContents();
   check('everything: the log\'s rows, the greenhouse\'s days and the planting, newest first', all.length === 9 && all.filter(t => /^Greenhouse/.test(t)).length === 2 && /Log/.test(all[0]), all);
@@ -444,7 +460,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // At a computer's width: the log gets the screen, and is typed into with the keyboard alone.
   ({ pg, errs, ctx } = await open(b, { preview: true, width: 1280, height: 800 }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  await pg.click('#go-log');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   const sizes = await pg.evaluate(() => { const w = document.querySelector('#log-table').closest('.bg-sheet-wrap'); return [document.body.getBoundingClientRect().width, w.scrollWidth, w.clientWidth]; });
   check('the log gets the screen\'s width, with no scrolling sideways', sizes[0] > 1000 && sizes[1] <= sizes[2], sizes);
@@ -467,7 +483,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // On a phone, by touch: a calendar for the date, and a wheel for the temperature (13 (a)).
   ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  await pg.tap('#go-log');
+  await menu(pg, 'go-log', true);
   await pg.waitForSelector('#v-log:not([hidden])');
   await pg.tap('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
@@ -500,11 +516,19 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const cardLook = await pg.evaluate(() => { const t = document.querySelector('#log-table tbody tr[data-id]'), cs = getComputedStyle(t); return { radius: parseFloat(cs.borderTopLeftRadius), shadow: cs.boxShadow !== 'none', edit: !!t.querySelector('[data-edit]') }; });
   check('each card looks pressable, rounded with a soft shadow, and has no Edit (|C1668)', cardLook.radius >= 10 && cardLook.shadow && !cardLook.edit, cardLook);
   check('each shows its bale by name, never its id (|C1660)', /Castings/.test(cards.text) && !/\bB[0-9a-f]{6,}/.test(cards.text), cards.text.slice(0, 300));
-  check('and the Greenhouse\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr[data-id]'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
+  // The Greenhouse log on its own screen (|S12-U17), from the menu, and back to the log.
+  await menu(pg, 'go-greenhouse', true);
+  await pg.waitForSelector('#v-greenhouse:not([hidden])');
+  check('and the Greenhouse log\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr[data-id]'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
     return w.scrollWidth - w.clientWidth <= 1 && c[1].textContent === '45' && pre(c[1], '::before') === '"· Low "' && pre(c[2], '::before') === '"· High "' && pre(c[1], '::after') === '"°F"'; }),
     await pg.evaluate(() => document.querySelector('#gh-table tbody tr[data-id]').innerText));
+  await pg.tap('#v-greenhouse [data-back]');
+  await menu(pg, 'go-log', true);
+  await pg.waitForSelector('#v-log:not([hidden])');
   if (SHOTS) { await pg.evaluate(() => document.getElementById('v-log').scrollIntoView()); await pg.screenshot({ path: path.join(SHOTS, '6b-log-phone.png') }); }
   // |C1667: the month bar, while a month's records scroll by under the top bar; a tap goes back to the month's heading.
+  // The log is shorter now the greenhouse has its own screen (|S12-U17): room below it, to scroll.
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 1200) + 'px'; });
   await pg.evaluate(() => { const h = document.querySelector('#log-table tr.bg-month-row'); window.scrollTo(0, window.scrollY + h.getBoundingClientRect().top + 160); });
   await pg.waitForTimeout(300);
   const mb = await pg.evaluate(() => { const b = document.getElementById('month-bar'), r = b.getBoundingClientRect(), top = document.getElementById('me-bar').getBoundingClientRect();
@@ -533,8 +557,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec:not([hidden])');
   if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6d-locked.png') });
   check('a tap anywhere on a record opens it, locked (|C1668)', (await pg.textContent('#rec-title')) === 'A log record' && (await pg.textContent('#rec-lock')) === '🔒locked', await pg.textContent('#rec-title'));
-  const ph = await pg.evaluate(() => getComputedStyle(document.getElementById('rec-time'), '::placeholder').webkitTextFillColor + ' / value=' + JSON.stringify(document.getElementById('rec-time').value));
-  check('locked, an empty field shows no hint: the time\'s "Optional, e.g. 09:30" is hidden', /^rgba\(0, 0, 0, 0\) \/ value=""$/.test(ph), ph);
+  const kept = await pg.evaluate(() => { const t = document.getElementById('rec-time'), id = document.querySelector('#log-table tbody tr[data-id]').dataset.id; return { shown: t.value, type: t.type, id }; });
+  const savedTime = (data().log.find(x => x.id === kept.id) || {}).time || '';
+  check('a saved record keeps its own time, or none, not the time now (|S12-U17)', kept.type === 'time' && kept.shown === savedTime.slice(0, 5), [kept, savedTime]);
   await pg.tap('#rec-close');
   check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
@@ -612,8 +637,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.textContent('#spot-title')) === 'The bales', [await pg.textContent('#view-band'), await pg.textContent('#spot-title')]);
   await shot(pg, '9b-look');
   const spots1 = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 4; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
-  check('its parts lit in turn: the bales, Today, Temperatures, The log, You', spots1.join(' | ') === 'The bales | Today | Temperatures | The log | You', spots1);
+  for (let i = 0; i < 3; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
+  check('its parts lit in turn: the bales, Today, Temperatures, and the menu, where the log and the rest are now (|S12-U17)', spots1.join(' | ') === 'The bales | Today | Temperatures | The menu', spots1);
   await pg.click('#spot-next');
   await pg.waitForSelector('#tour[open]');
   check('Done: back to Pat\'s own (no band), and Your turn: Set up my garden, or Not yet', !(await visible(pg, 'view-band')) && (await pg.textContent('#tour-title')) === 'Your turn' &&
@@ -628,7 +653,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('View other gardens: the admin\'s again, look only', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && await visible(pg, 'view-band'), '');
   await pg.waitForTimeout(300);
   await shot(pg, '9e-view-band');
-  await pg.click('#go-log');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   check('…its log opens to read, with nothing to type into', (await pg.$$('#v-log table input, #v-log table select')).length === 0 && (await pg.$$('#v-log table tbody tr')).length > 0, [(await pg.$$('#v-log table input, #v-log table select')).length, (await pg.$$('#v-log table tbody tr')).length, await pg.evaluate(() => [...document.querySelectorAll('#v-log table input')].slice(0,3).map(e => e.outerHTML.slice(0,120)))]);
   await pg.evaluate(() => { location.hash = '#/garden'; });
@@ -770,8 +795,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     await pg.evaluate(() => { const h = document.getElementById('spot-hole').getBoundingClientRect(), d = document.getElementById('diagram').getBoundingClientRect(); return h.top <= d.top && h.bottom >= d.bottom; }), await pg.textContent('#spot-title'));
   await shot(pg, '9b-spot');
   const spots = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 4; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
-  check('then Today, Temperatures, The log, and You (your bar)', spots.join(' | ') === 'The bales | Today | Temperatures | The log | You' && (await pg.textContent('#spot-next')) === 'Done', spots);
+  for (let i = 0; i < 3; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
+  check('then Today, Temperatures, and The menu (your bar), where the log and the rest are now (|S12-U17)', spots.join(' | ') === 'The bales | Today | Temperatures | The menu' && (await pg.textContent('#spot-next')) === 'Done', spots);
   await pg.click('#spot-next');
   check('Done closes it', !(await visible(pg, 'spot')), '');
   check('the tour: no page errors', errs.length === 0, errs);

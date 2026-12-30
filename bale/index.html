@@ -22,6 +22,16 @@
       <span class="bg-me-who" id="me-public"></span><span class="bg-me-caret" id="me-caret" aria-hidden="true">▾</span>
     </button>
     <div class="bg-me-panel" id="me-panel" hidden>
+      <!-- The garden's screens (|S12-U17, |M2140): here in the menu, off the garden's page. -->
+      <section class="card bg-me-garden" id="me-garden" hidden>
+        <h2>The garden</h2>
+        <button class="btn btn-primary" type="button" id="go-log">The log</button>
+        <button class="btn btn-secondary" type="button" id="go-greenhouse" hidden>Greenhouse log</button>
+        <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
+        <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
+        <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
+        <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
+      </section>
       <section class="card" id="me-view">
         <p class="bg-me-name" id="me-name"></p>
         <dl class="bg-facts"><dt>Email</dt><dd id="me-email"></dd><dt>This phone</dt><dd>Signed in</dd></dl>
@@ -154,13 +164,6 @@
       <h2>Temperatures</h2>
       <div id="garden-chart"></div>
     </div>
-    <div class="bg-actions">
-      <button class="btn btn-primary" type="button" id="go-log">The log</button>
-      <button class="btn btn-secondary" type="button" id="go-plans">Plans</button>
-      <button class="btn btn-secondary" type="button" id="go-all">Everything recorded</button>
-      <button class="btn btn-secondary" type="button" id="go-settings">Garden settings</button>
-      <button class="link-btn" type="button" id="go-new-garden">Add another garden</button>
-    </div>
     <p class="muted small center" id="credit"></p>
   </section>
 
@@ -272,8 +275,13 @@
         </table>
       </div>
     </div>
+  </section>
+
+  <!-- The greenhouse's days (|S12-U17, |M2140): a screen of its own, from the menu, so one bale's log is only that bale. -->
+  <section id="v-greenhouse" hidden>
+    <button class="link-btn bg-back" type="button" data-back>‹ The garden</button>
     <div class="card" id="gh-card">
-      <h2>Greenhouse</h2>
+      <h2>Greenhouse log</h2>
       <p class="muted small">The greenhouse's low and high each day, off its thermostat. Add a day opens a form; tap a day to open it, and unlock it to change it.</p>
       <button class="btn btn-primary bg-add" type="button" id="gh-add">Add a day</button>
       <div class="bg-sheet-wrap">
