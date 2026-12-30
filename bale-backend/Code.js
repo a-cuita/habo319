@@ -378,10 +378,11 @@ function upgrade_(newLog) {
   });
 }
 
-// The compost template (S12-P19), made once on a Sheet that doesn't have it.
+// The compost template (S12-P19), made once on a Sheet that doesn't have it. Its Kind is Pile template and its
+// Owner Everyone, so the app before compost, on the same Sheet, neither lists it nor gives it to an admin who signs in.
 function compost_() {
   if (find_('plans', 'Plan ID', COMPOST.id)) return;
-  put_('plans', { 'Plan ID': COMPOST.id, Name: COMPOST.name, Kind: 'Template', 'Copied from': '', Created: now_(), Updated: now_(), Removed: '', For: 'Piles' });
+  put_('plans', { 'Plan ID': COMPOST.id, Name: COMPOST.name, Kind: 'Pile template', 'Copied from': '', Created: now_(), Updated: now_(), Removed: '', Owner: 'Everyone', For: 'Piles' });
   // Its steps, unless they're there already (the Plans tab deleted by hand, and made again).
   if (rows_('planSteps').some(function (r) { return r['Plan ID'] === COMPOST.id; })) return;
   COMPOST.steps.forEach(function (st) {
@@ -546,7 +547,7 @@ function load_() {
     }),
     plans: rows_('plans').filter(live).filter(ownsPlan_).map(function (r) {
       var id = String(r['Plan ID']);
-      return { id: id, name: String(r.Name), kind: r.Kind === 'Template' ? 'Template' : 'Mine', from: String(r['Copied from'] || ''), for: String(r.For) === 'Piles' ? 'Piles' : 'Bales',
+      return { id: id, name: String(r.Name), kind: template_(r) ? 'Template' : 'Mine', from: String(r['Copied from'] || ''), for: String(r.For) === 'Piles' ? 'Piles' : 'Bales',
         steps: steps.filter(function (s) { return s.plan === id; }).sort(function (a, b) { return a.day - b.day; }) };
     }),
     settings: { credit: String(settings['Book credit'] || ''),

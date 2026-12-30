@@ -593,8 +593,14 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 .bg-survey-card { border: 2px solid var(--accent); }
 .bg-survey-card .btn { margin-top: 6px; }
 .bg-survey a.btn, .bg-survey-card a.btn { text-decoration: none; }
-/* A word under a box's name, in plain type (S12-P19): What went in, one line for each. */
-label .bg-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-dim); }
+/* What went in (S12-P19): a row for each thing, its weight beside it, and ✕ to take a row out. */
+.bg-items { display: flex; flex-direction: column; gap: 6px; }
+.bg-item-head, .bg-item { display: grid; grid-template-columns: minmax(0, 1fr) 96px 36px; gap: 6px; align-items: center; }
+.bg-item-head span { font-size: 0.75rem; color: var(--text-dim); }
+.bg-item input { width: 100%; min-width: 0; }
+.bg-item-x { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-dim); font: inherit; cursor: pointer; }
+.bg-item-more { margin-top: 6px; }
+.bg-rec.is-locked .bg-item-x, .bg-rec.is-locked .bg-item-more { display: none; }
 </style>
 </head>
 <body>
@@ -1308,7 +1314,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function recordLine(rs, withTreatment) {
     return rs.map(function (r) {
       return [fmtClock(r.time), r.temp !== '' ? r.temp + '°F' : '', withTreatment === false ? '' : r.treatment, r.turned ? 'Turned' : '',
-        r.wentIn ? 'In: ' + inLines(r.wentIn).join(', ') : '', r.notes].filter(Boolean).join(' · ');
+        r.wentIn ? 'In: ' + itemsText(r.wentIn) : '', r.notes].filter(Boolean).join(' · ');
     }).join('; ');
   }
   function inLines(v) { return String(v || '').split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -1335,6 +1341,17 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     return order.map(function (k) { return by[k]; });
   }
   function fmtLbs(n) { return (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '') + ' lbs'; }
+  // What went in, as a record reads it: each thing, then its weight where there is one: "vegetable scraps (7.5 lbs), leaves".
+  function itemsText(v) {
+    return inLines(v).map(function (line) { var it = inItem(line); return it.lbs === null ? it.what : it.what + ' (' + fmtLbs(it.lbs) + ')'; }).join(', ');
+  }
+  // A row of What went in, in the record's form: what it is, its weight, and ✕.
+  function itemRow(it) {
+    var w = it.lbs === null || it.lbs === undefined ? '' : String(Math.round(it.lbs * 10) / 10);
+    return '<div class="bg-item"><input class="bg-item-what" maxlength="80" autocomplete="off" spellcheck="true" aria-label="What went in" placeholder="e.g. vegetable scraps" value="' + esc(it.what) + '">' +
+      '<input class="bg-item-lbs" type="number" min="0" step="any" inputmode="decimal" aria-label="Its weight, in pounds" value="' + esc(w) + '">' +
+      '<button type="button" class="bg-item-x" aria-label="Take this row out">✕</button></div>';
+  }
   function lastTemp(b) { var r = b ? logOf(b).filter(function (x) { return x.temp !== ''; }).slice(-1)[0] : null; return r ? r.temp : ''; }
 
   /* ── The bale art ── */
@@ -2032,9 +2049,14 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
           return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
       } else if (c.key === 'notes') {
         html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>';
-      } else if (c.area) {
-        // Lines of their own (S12-P19): what went into a pile, one line for each.
-        html = '<textarea id="' + f + '" maxlength="1000" spellcheck="true"' + (c.place ? ' placeholder="' + esc(c.place) + '"' : '') + '>' + esc((c.edit || c.show)(v)) + '</textarea>';
+      } else if (c.items) {
+        // What went into a pile (S12-P19): a row for each thing, what it is, and its weight beside it if it was weighed.
+        // The rows are kept in a hidden box, a line for each, as the Sheet has them.
+        var its = inLines(v).map(inItem);
+        html = '<input type="hidden" id="' + f + '" value="' + esc(v || '') + '"><div class="bg-items" data-items="' + c.key + '">' +
+          '<div class="bg-item-head" aria-hidden="true"><span>What</span><span>Weight (lbs)</span><span></span></div>' +
+          (its.length ? its : [{ what: '', lbs: null }]).map(itemRow).join('') + '</div>' +
+          '<button type="button" class="link-btn bg-item-more" data-more="' + c.key + '">+ Add another</button>';
       } else if (c.clock) {
         // The phone's own time picker, as Date opens a calendar (|S12-U17, 1): a new record starts at the time now; one
         // saved keeps its own, or none. Either can be changed or cleared.
@@ -2046,8 +2068,32 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
           (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 09:30"' : '') + '>';
       }
       return '<div class="ig"' + (c.only ? ' data-only="' + c.key + '"' : '') + '>' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
-        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + (c.hint ? ' <span class="bg-hint">' + esc(c.hint) + '</span>' : '') + '</label>') + html + '</div>';
+        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + '</label>') + html + '</div>';
     }).join('');
+    // A row of What went in: its rows read back into the hidden box, a line for each ("7.5 lbs vegetable scraps").
+    o.cols.forEach(function (c) {
+      if (!c.items) return;
+      var list = rec.querySelector('[data-items="' + c.key + '"]'), box = field(c);
+      var sync = function () {
+        box.value = [].map.call(list.querySelectorAll('.bg-item'), function (row) {
+          var what = row.querySelector('.bg-item-what').value.trim(), w = row.querySelector('.bg-item-lbs').value.trim();
+          return w ? w + ' lbs' + (what ? ' ' + what : '') : what;
+        }).filter(Boolean).join('\n');
+      };
+      list.addEventListener('input', function (e) { e.target.classList.remove('is-bad'); sync(); });
+      list.addEventListener('click', function (e) {
+        var x = e.target.closest('.bg-item-x');
+        if (!x) return;
+        var row = x.closest('.bg-item');
+        if (list.querySelectorAll('.bg-item').length > 1) row.parentNode.removeChild(row);
+        else { row.querySelector('.bg-item-what').value = ''; row.querySelector('.bg-item-lbs').value = ''; }
+        sync();
+      });
+      rec.querySelector('[data-more="' + c.key + '"]').onclick = function () {
+        list.insertAdjacentHTML('beforeend', itemRow({ what: '', lbs: null }));
+        list.lastElementChild.querySelector('.bg-item-what').focus();
+      };
+    });
     // A box for some records only (S12-P19): a pile's Turned and What went in show once its record is a pile's.
     var only = function () {
       var now = read().vals;
@@ -2058,7 +2104,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       if (c.options) { el.addEventListener('change', function () { plan(); only(); }); return; }
       el.addEventListener('input', function () { el.classList.remove('is-bad'); if (c.key === 'treatment') plan(); });
       // As you leave it, a box reads as the table writes it: 12/15 becomes Dec 15.
-      el.addEventListener('blur', function () { var p = c.parse(el.value); el.classList.toggle('is-bad', !!p.err); if (!p.err && c.key !== 'notes' && !c.area) el.value = c.show(p.v); if (c.key === 'date') plan(); });
+      if (c.items) return;
+      el.addEventListener('blur', function () { var p = c.parse(el.value); el.classList.toggle('is-bad', !!p.err); if (!p.err && c.key !== 'notes') el.value = c.show(p.v); if (c.key === 'date') plan(); });
       if (c.calendar) el.addEventListener('click', function () {
         openCalendar(el, c.parse(el.value).v || today(), function (d) { el.value = c.show(d); el.classList.remove('is-bad'); plan(); });
       });
@@ -2083,6 +2130,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var lock = function (on) {
       rec.classList.toggle('is-locked', on);
       o.cols.forEach(function (c) { field(c).disabled = on; });
+      rec.querySelectorAll('[data-items] input, [data-items] button, [data-more]').forEach(function (el) { el.disabled = on; });
       var bar = $('rec-lock');
       bar.hidden = !id;
       bar.classList.toggle('is-open', !on);
@@ -2443,8 +2491,11 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (piles) cols.push(
         { key: 'turned', label: 'Turned', cls: 'c-turned', only: pileOnly, nofocus: true, blank: 'No', options: function () { return [{ id: 'Yes', name: 'Yes, turned' }]; },
           parse: function (v) { return { v: v === 'Yes' ? 'Yes' : '' }; }, show: function (v) { return v === 'Yes' ? 'Turned' : ''; } },
-        { key: 'wentIn', label: 'What went in', cls: 'c-in', only: pileOnly, area: true, spell: true, hint: 'One line for each', place: 'e.g.\nvegetable scraps\n2 lbs coffee grounds',
-          parse: plain, show: function (v) { return inLines(v).join('; '); }, edit: String });
+        { key: 'wentIn', label: 'What went in', cls: 'c-in', only: pileOnly, items: true,
+          parse: function (v) {
+            var s = String(v || '').trim();
+            return inLines(s).some(function (x) { return /^[\d.]+ lbs$/.test(x); }) ? { err: 'What went in: say what each weight is.' } : { v: s };
+          }, show: itemsText });
     cols.push({ key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String });
     $('log-table').tHead.innerHTML = '<tr>' + cols.map(function (c) { return '<th class="' + c.cls + '">' + esc(c.label) + '</th>'; }).join('') + '<th class="c-st"><span class="sr">Edit</span></th></tr>';
     var blank = grid('log').load({

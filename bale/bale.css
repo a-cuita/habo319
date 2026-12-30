@@ -376,5 +376,11 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 .bg-survey-card { border: 2px solid var(--accent); }
 .bg-survey-card .btn { margin-top: 6px; }
 .bg-survey a.btn, .bg-survey-card a.btn { text-decoration: none; }
-/* A word under a box's name, in plain type (S12-P19): What went in, one line for each. */
-label .bg-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-dim); }
+/* What went in (S12-P19): a row for each thing, its weight beside it, and ✕ to take a row out. */
+.bg-items { display: flex; flex-direction: column; gap: 6px; }
+.bg-item-head, .bg-item { display: grid; grid-template-columns: minmax(0, 1fr) 96px 36px; gap: 6px; align-items: center; }
+.bg-item-head span { font-size: 0.75rem; color: var(--text-dim); }
+.bg-item input { width: 100%; min-width: 0; }
+.bg-item-x { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-dim); font: inherit; cursor: pointer; }
+.bg-item-more { margin-top: 6px; }
+.bg-rec.is-locked .bg-item-x, .bg-rec.is-locked .bg-item-more { display: none; }

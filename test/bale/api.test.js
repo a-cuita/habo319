@@ -219,6 +219,9 @@ r = g.__run('baleAdd', { garden: G, row: 4 });
 check('a bale added after them is still counted among the bales: Bale 7', r.data.data.bales.find(b => b.id === r.data.id).name === 'Bale 7', r.data.data.bales.find(b => b.id === r.data.id).name);
 const compost = r.data.data.plans.find(p => p.id === 'T-compost');
 check('the compost template is for piles, and the book\'s two for bales', compost.for === 'Piles' && compost.kind === 'Template' && r.data.data.plans.find(p => p.id === 'T-organic').for === 'Bales', compost);
+const cRow = tab('Plans').data.find(x => x[0] === 'T-compost');
+check('the Sheet keeps it as a Pile template, Everyone\'s, so the app before compost doesn\'t list it', cRow[col('Plans', 'Kind')] === 'Pile template' && cRow[col('Plans', 'Owner')] === 'Everyone' && cRow[col('Plans', 'For')] === 'Piles', cRow);
+refused('compost\'s template isn\'t changed here either', g.__run('planStepSave', { plan: 'T-compost', step: { day: 2, treatment: 'x' } }), 'Make your own copy');
 check('its steps: build it on day 1, turn it on days 4, 7, 10, 14 and 18, check it on day 21', compost.steps.map(s => s.day).join() === '1,4,7,10,14,18,21' && /^Build it/.test(compost.steps[0].treatment) &&
   /wrung-out sponge/.test(compost.steps[0].water) && compost.steps.filter(s => s.treatment === 'Turn it').length === 5 && /^Check it/.test(compost.steps[6].treatment), compost.steps);
 r = g.__run('baleSave', { bale: { id: P1, name: 'Kitchen bin', plan: 'T-compost', start: '2026-12-15', pileKind: 'Tumbler', size: '3 x 3 x 3 ft', fertilizerName: '' } });

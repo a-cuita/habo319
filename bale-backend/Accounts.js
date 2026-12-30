@@ -148,7 +148,7 @@ function signedIn_(account, how) {
 function claim_() {
   var id = me_.id, took = false;
   rows_('gardens').forEach(function (g) { if (!String(g.Owner || '').trim()) { put_('gardens', { Owner: id }, g._row); took = true; } });
-  rows_('plans').forEach(function (p) { if (p.Kind !== 'Template' && !String(p.Owner || '').trim()) { put_('plans', { Owner: id }, p._row); took = true; } });
+  rows_('plans').forEach(function (p) { if (!template_(p) && !String(p.Owner || '').trim()) { put_('plans', { Owner: id }, p._row); took = true; } });
   if (took) setMe_(me_.account);
 }
 
@@ -205,7 +205,10 @@ function myBales_() {
 
 function ownsGarden_(id) { return !!myGardens_()[String(id)]; }
 function ownsBale_(id) { return !!myBales_()[String(id)]; }
-function ownsPlan_(p) { return p.Kind === 'Template' || String(p.Owner) === me_.id; }
+// A template is everyone's: the book's two, and compost's, kept as a Pile template (S12-P19) so the app before
+// compost (version 2, on the same Sheet) doesn't list it.
+function template_(p) { return p.Kind === 'Template' || p.Kind === 'Pile template'; }
+function ownsPlan_(p) { return template_(p) || String(p.Owner) === me_.id; }
 
 // A row of a tab, by what it belongs to: a garden, a bale, or a plan.
 function ownsRow_(key, r) {
@@ -213,7 +216,7 @@ function ownsRow_(key, r) {
   if (r['Garden ID'] !== undefined) return ownsGarden_(r['Garden ID']);
   if (r['Plan ID'] !== undefined) {
     var p = find_('plans', 'Plan ID', r['Plan ID']);
-    return !!p && p.Kind !== 'Template' && ownsPlan_(p);
+    return !!p && !template_(p) && ownsPlan_(p);
   }
   return false;
 }
