@@ -153,12 +153,17 @@
         <select id="garden-pick" class="bg-pick" aria-label="Garden" hidden></select>
       </div>
       <div class="bg-diagram" id="diagram"></div>
-      <p class="muted small bg-legend">Tap a bale to open it.</p>
-      <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+      <p class="muted small bg-legend" id="garden-legend">Tap a bale to open it.</p>
+      <div class="bg-add-btns">
+        <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+        <button class="btn btn-secondary" type="button" id="add-pile-open">Add a compost pile</button>
+      </div>
       <form id="add-form" class="bg-inline" novalidate hidden>
+        <div class="ig" id="add-kind-wrap" hidden><label for="add-kind">Kind of pile</label>
+          <select id="add-kind" class="bg-select"><option>Open pile</option><option>Bin</option><option>Tumbler</option></select></div>
         <div class="ig"><label for="add-row">Where</label><select id="add-row" class="bg-select"></select></div>
         <p class="err" id="add-err"></p>
-        <button class="btn btn-primary" type="submit">Add the bale</button>
+        <button class="btn btn-primary" type="submit" id="add-go">Add the bale</button>
         <button class="btn btn-secondary" type="button" id="add-cancel">Cancel</button>
       </form>
     </div>
@@ -181,7 +186,7 @@
       <button class="btn btn-secondary bg-edit" type="button" id="bale-edit">Edit</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="bale-plant-card">
       <h2>Plantings</h2>
       <p class="muted small">Turn the bale to the face you planted in, then tap where.</p>
       <div class="bg-faces" id="faces" role="group" aria-label="Face of the bale">
@@ -204,6 +209,13 @@
       <ul class="bg-list" id="bale-plantings"></ul>
     </div>
 
+    <!-- A compost pile's (S12-P19): what's gone into it, all told, from its records in the log. -->
+    <div class="card" id="pile-in-card" hidden>
+      <h2>What's gone in</h2>
+      <ul class="bg-list" id="pile-in"></ul>
+      <p class="small" id="pile-in-total"></p>
+    </div>
+
     <div class="card">
       <h2>Temperature</h2>
       <div id="bale-chart"></div>
@@ -224,15 +236,20 @@
       </div>
       <form id="bale-form" novalidate>
         <div class="ig"><label for="b-name">Name</label><input id="b-name" maxlength="60" autocomplete="off"></div>
+        <div class="ig" id="b-pkind-wrap" hidden><label for="b-pkind">Kind of pile</label>
+          <select id="b-pkind" class="bg-select"><option>Open pile</option><option>Bin</option><option>Tumbler</option></select></div>
+        <div class="ig" id="b-size-wrap" hidden><label for="b-size">Size</label><input id="b-size" maxlength="60" placeholder="e.g. 3 x 3 x 3 ft" autocomplete="off"></div>
         <div class="ig"><label for="b-plan">Plan</label><select id="b-plan" class="bg-select"></select></div>
         <p class="muted small">A plan is its steps by day. <button class="link-btn bg-inline-link" type="button" data-go="#/plans">See the plans</button></p>
         <div class="ig"><label for="b-start">Start date</label><input id="b-start" type="date"></div>
-        <p class="muted small">Its plan's day 1, this bale's own.</p>
-        <div class="ig"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
-        <div class="ig"><label for="b-finished">Finished for the season</label><input id="b-finished" type="date"></div>
-        <p class="muted small">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <p class="muted small" id="b-start-note">Its plan's day 1, this bale's own.</p>
+        <div class="ig" id="b-fname-wrap"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
+        <div class="ig"><label for="b-finished" id="b-finished-label">Finished for the season</label><input id="b-finished" type="date"></div>
+        <p class="muted small" id="b-finished-note">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <div id="b-details-wrap">
         <h3 class="bg-sub">Details</h3>
         <div id="b-details"></div>
+        </div>
         <p class="err" id="b-err"></p>
         <button class="btn btn-primary" type="submit">Save</button>
       </form>

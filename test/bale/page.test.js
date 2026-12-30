@@ -149,7 +149,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // Bale 1: its page, in its new order, and This bale in a pop-up from Edit (4, 5).
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.waitForSelector('#v-bale:not([hidden])');
-  const order = await pg.locator('#v-bale > .card h2').allTextContents();
+  const order = await pg.locator('#v-bale > .card:not([hidden]) h2').allTextContents();
   check('the bale page: its title card, the diagram, the temperature, then plan and record', order.join('|') === 'Bale 1|Plantings|Temperature|Plan and record', order);
   check('no Notes card on the bale page (3)', await pg.locator('#note-form').count() === 0 && !order.includes('Notes'), order);
   check('This bale is closed until Edit', !(await pg.locator('#bale-dialog').evaluate(d => d.open)), '');
@@ -846,6 +846,100 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('six in a row: each bale keeps all its lines, and the row scrolls left to right, not the page (|C1837)', row6.full && row6.scrolls && row6.page && row6.infos === 0, row6);
   await shot(pg, '3b-six-in-a-row');
   check('six in a row: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
+  // Compost piles (S12-P19), in a garden with its bales (|Q1249 (a)), on a phone by touch.
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.selectOption('#garden-pick', data().gardens.find(x => x.name === 'Long row').id);
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  await pg.tap('#add-pile-open');
+  const addPile = await pg.evaluate(() => ({ kind: !document.getElementById('add-kind-wrap').hidden, where: document.getElementById('add-row').value, go: document.getElementById('add-go').textContent }));
+  check('Add a compost pile: its kind to choose, in a new row unless you say, and Add the pile', addPile.kind && addPile.where === 'new' && addPile.go === 'Add the pile', addPile);
+  await pg.selectOption('#add-kind', 'Bin');
+  await pg.tap('#add-go');
+  await pg.waitForFunction(() => document.querySelectorAll('#diagram .bg-cell').length === 7);
+  const pileCell = await pg.evaluate(() => { const c = document.querySelector('#diagram .bg-cell.is-pile');
+    return c && { name: c.querySelector('strong').textContent, art: c.querySelector('svg').getAttribute('aria-label'), plan: c.querySelector('.bg-cell-line').textContent, row: c.style.gridRow,
+      sub: document.getElementById('garden-sub').textContent, legend: document.getElementById('garden-legend').textContent }; });
+  check('the pile is in the garden, in a row of its own: Pile 1, drawn as a bin, on the compost template', pileCell && pileCell.name === 'Pile 1' && pileCell.art === 'new compost bin' && pileCell.plan === 'Bin · Hot compost, about three weeks' && pileCell.row === '2', pileCell);
+  check('the garden counts its bales and its pile', pileCell && /6 bales · 1 compost pile/.test(pileCell.sub) && pileCell.legend === 'Tap a bale or a pile to open it.', pileCell);
+  await shot(pg, '19a-garden-with-a-pile');
+  // A bale's plans are still the bales' own.
+  await pg.tap('#diagram .bg-cell >> nth=0');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-edit');
+  await pg.waitForSelector('#bale-dialog[open]');
+  const balePlans = await pg.locator('#b-plan option').allTextContents();
+  check('a bale\'s plans leave out compost\'s', !balePlans.some(t => /compost/i.test(t)) && balePlans.some(t => /traditional/.test(t)), balePlans);
+  await pg.tap('#bale-dialog-close');
+  await pg.tap('#v-bale [data-back]');
+  await pg.tap('#diagram .bg-cell.is-pile');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const pilePage = await pg.evaluate(() => ({ cards: [...document.querySelectorAll('#v-bale > .card:not([hidden]) h2')].map(h => h.textContent), nothing: document.getElementById('pile-in').textContent }));
+  check('the pile\'s page: no plantings; what\'s gone in, then its temperature, plan and record', pilePage.cards.join('|') === 'Pile 1|What\'s gone in|Temperature|Plan and record' && /Nothing yet/.test(pilePage.nothing), pilePage);
+  await pg.tap('#bale-edit');
+  await pg.waitForSelector('#bale-dialog[open]');
+  const pileForm = await pg.evaluate(() => ({ title: document.getElementById('bale-dialog-title').textContent, fert: document.getElementById('b-fname-wrap').hidden, details: document.getElementById('b-details-wrap').hidden,
+    addDetail: document.getElementById('field-open').hidden, kind: document.getElementById('b-pkind').value, size: !document.getElementById('b-size-wrap').hidden,
+    plans: [...document.querySelectorAll('#b-plan option')].map(o => o.textContent), plan: document.getElementById('b-plan').value }));
+  check('This pile: its kind and size, no fertilizer or bale details, and only plans for piles', pileForm.title === 'This pile' && pileForm.fert && pileForm.details && pileForm.addDetail && pileForm.kind === 'Bin' && pileForm.size &&
+    pileForm.plans.join('|') === 'None yet|Hot compost, about three weeks (template)' && pileForm.plan === 'T-compost', pileForm);
+  await pg.fill('#b-size', '3 x 3 x 3 ft');
+  await pg.fill('#b-start', '2026-12-15');
+  await shot(pg, '19b-this-pile');
+  await pg.tap('#bale-form button[type=submit]');
+  await pg.waitForFunction(() => /3 x 3 x 3 ft/.test(document.getElementById('bale-sub').textContent));
+  check('the pile\'s line: its kind, size, plan and day', await pg.textContent('#bale-sub') === 'Bin · 3 x 3 x 3 ft · Hot compost, about three weeks · Day 6 of 21', await pg.textContent('#bale-sub'));
+  // Its log: what went in, a line for each, with a weight where there is one, and a turn.
+  await pg.tap('#bale-log');
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  const pileRec = await pg.evaluate(() => ({ turned: !document.querySelector('[data-only="turned"]').hidden, wentIn: !document.querySelector('[data-only="wentIn"]').hidden,
+    label: document.querySelector('label[for="rec-wentIn"]').textContent, place: document.getElementById('rec-wentIn').placeholder }));
+  check('a pile\'s record: Turned, and What went in, one line for each', pileRec.turned && pileRec.wentIn && pileRec.label === 'What went in One line for each' && /2 lbs coffee grounds/.test(pileRec.place), pileRec);
+  check('nothing in the form asks for a weight (|M2196)', !/weigh/i.test(await pg.textContent('#rec')), '');
+  await pg.fill('#rec-wentIn', '7.5 lbs vegetable scraps\nleaves\n2 lbs coffee grounds');
+  await pg.selectOption('#rec-turned', 'Yes');
+  await shot(pg, '19c-pile-record');
+  await pg.tap('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden && document.querySelectorAll('#log-table tbody tr[data-id]').length === 1);
+  const pileRow = await pg.textContent('#log-table tbody tr[data-id]');
+  check('the record shows it was turned, and what went in', /Turned/.test(pileRow) && /vegetable scraps; leaves; 2 lbs coffee grounds/.test(pileRow), pileRow);
+  const pileKept = data().log.find(r => r.bale === id('Pile 1'));
+  check('and the Sheet keeps it so', pileKept && pileKept.turned === true && pileKept.wentIn === '7.5 lbs vegetable scraps\nleaves\n2 lbs coffee grounds', pileKept);
+  // The whole garden's log: the pile's boxes show for a pile's record only.
+  await pg.tap('#log-filter .bg-chip >> nth=0');
+  await pg.waitForFunction(() => document.getElementById('log-title').textContent === 'The log');
+  await pg.tap('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  await pg.selectOption('#rec-bale', id('Bale 1'));
+  const forBale = await pg.evaluate(() => !document.querySelector('[data-only="wentIn"]').hidden);
+  await pg.selectOption('#rec-bale', id('Pile 1'));
+  const forPile = await pg.evaluate(() => !document.querySelector('[data-only="wentIn"]').hidden);
+  check('in the garden\'s log, What went in shows for a pile, not a bale; and Bale or pile', !forBale && forPile && /Bale or pile/.test(await pg.textContent('label[for="rec-bale"]')), [forBale, forPile]);
+  await pg.tap('#rec-close');
+  // More of its days, from the Sheet: its heat, another turn, and more scraps.
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: id('Pile 1'), date: '2026-12-16', temp: 120 }, { key: 2, bale: id('Pile 1'), date: '2026-12-18', temp: 141, turned: true, wentIn: '5 lbs Vegetable scraps' },
+    { key: 3, bale: id('Pile 1'), date: '2026-12-19', temp: 150, treatment: '½ cup' }] });
+  await pg.evaluate(() => { location.hash = '#/'; });
+  await pg.reload();
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.tap('#diagram .bg-cell.is-pile');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const totals = await pg.evaluate(() => ({ items: [...document.querySelectorAll('#pile-in li')].map(li => li.textContent), total: document.getElementById('pile-in-total').textContent,
+    turned: document.querySelectorAll('#bale-chart .bg-turned').length, fed: document.querySelectorAll('#bale-chart .bg-fed').length, key: document.querySelector('#bale-chart .bg-key').textContent,
+    art: document.querySelector('#bale-art svg').getAttribute('aria-label') }));
+  check('what\'s gone in, all told: each kind, how often, and the weights there are', totals.items.join('|') === 'Vegetable scraps2 times · 12.5 lbs|Leaves1 time|Coffee grounds1 time · 2 lbs' && totals.total === 'Weighed, all told: 14.5 lbs.', totals);
+  check('the graph marks each turn, the way Fed is marked, and a pile is never marked Fed', totals.turned === 2 && totals.fed === 0 && /Turned/.test(totals.key) && !/Fed/.test(totals.key), totals);
+  check('a pile on its plan is drawn cooking, with its steam', totals.art === 'cooking compost bin' && await pg.locator('#bale-art .bg-steam').count() === 1, totals.art);
+  await shot(pg, '19d-pile-page');
+  // The plans: compost's template, for piles.
+  await menu(pg, 'go-plans', true);
+  await pg.waitForSelector('#v-plans:not([hidden])');
+  check('the plans list compost\'s template, for compost piles', /Hot compost, about three weeks\s*For compost piles · 7 steps · Pile 1/.test(await pg.textContent('#plans-templates')), await pg.textContent('#plans-templates'));
+  check('compost: no page errors', errs.length === 0, errs);
   await ctx.close();
 
   await b.close();

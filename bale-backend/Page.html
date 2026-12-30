@@ -317,6 +317,9 @@ body.kiosk .event-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-bo
 /* Round 2: bales added over time, faces to plant in, details */
 .bg-select { width: 100%; padding: 12px 14px; border: 1px solid var(--border-hi); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; background: var(--surface); color: var(--text); min-height: 50px; }
 #add-open { margin-top: 10px; }
+/* Add a bale, and Add a compost pile beside it (S12-P19). */
+.bg-add-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.bg-add-btns .btn { flex: 1 1 160px; width: auto; margin-top: 0; }
 .bg-faces { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .bg-faces .choice { width: auto; margin: 0; padding: 8px 12px; font-size: 0.88rem; }
 .bg-top.is-end { max-width: 200px; margin-left: auto; margin-right: auto; }
@@ -349,6 +352,8 @@ body.is-wide { max-width: 1100px; }
 .bg-sheet .c-temp { width: 76px; }
 .bg-sheet .c-treat { width: 30%; }
 .bg-sheet .c-water { width: 30%; }
+.bg-sheet .c-turned { width: 80px; }
+.bg-sheet .c-in { width: 20%; white-space: pre-line; }
 .bg-sheet .c-day { width: 64px; }
 .bg-sheet .c-st { width: 104px; }
 .bg-sheet td.c-st { padding: 2px 6px; }
@@ -436,6 +441,11 @@ body.is-wide { max-width: 1100px; }
   .bg-sheet-log.is-form td.c-temp::before { content: '· '; color: var(--text-dim); }
   .bg-sheet-log.is-form td.c-temp::after, .bg-sheet-gh.is-form td.c-temp::after { content: '°F'; }
   .bg-sheet-log.is-form td.c-treat { order: 7; flex-basis: 100%; }
+  /* A pile's (S12-P19): Turned on the first line, what went in under what it got. */
+  .bg-sheet-log.is-form td.c-turned { order: 4; font-weight: 700; color: #7a5230; }
+  .bg-sheet-log.is-form td.c-turned::before { content: '· '; color: var(--text-dim); font-weight: 400; }
+  .bg-sheet-log.is-form td.c-in { order: 7; flex-basis: 100%; }
+  .bg-sheet-log.is-form td.c-in::before { content: 'In: '; color: var(--text-dim); }
   .bg-sheet-gh.is-form td:nth-child(2) { order: 3; }
   .bg-sheet-gh.is-form td:nth-child(3) { order: 4; }
   .bg-sheet-gh.is-form td:nth-child(2)::before { content: '· Low '; color: var(--text-dim); }
@@ -544,7 +554,7 @@ body.is-wide { max-width: 1100px; }
 .bg-view-band { position: sticky; top: 64px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px;
   background: #fef9c3; color: #713f12; border: 1px solid #fde68a; border-radius: var(--radius-sm); font-weight: 700; font-size: 0.92rem; }
 .bg-view-band .btn { flex: none; width: auto; min-height: 0; padding: 6px 12px; font-size: 0.85rem; }
-body.is-viewing #add-open, body.is-viewing #add-form, body.is-viewing #go-plans, body.is-viewing #go-settings, body.is-viewing #go-new-garden,
+body.is-viewing #add-open, body.is-viewing #add-pile-open, body.is-viewing #add-form, body.is-viewing #go-plans, body.is-viewing #go-settings, body.is-viewing #go-new-garden,
 body.is-viewing #garden-pick, body.is-viewing #bale-edit, body.is-viewing #plant-form, body.is-viewing #field-open, body.is-viewing #fc-open,
 body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: none !important; }
 .bg-tour-alt { margin-top: 10px; }
@@ -583,6 +593,8 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 .bg-survey-card { border: 2px solid var(--accent); }
 .bg-survey-card .btn { margin-top: 6px; }
 .bg-survey a.btn, .bg-survey-card a.btn { text-decoration: none; }
+/* A word under a box's name, in plain type (S12-P19): What went in, one line for each. */
+label .bg-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-dim); }
 </style>
 </head>
 <body>
@@ -730,12 +742,17 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
         <select id="garden-pick" class="bg-pick" aria-label="Garden" hidden></select>
       </div>
       <div class="bg-diagram" id="diagram"></div>
-      <p class="muted small bg-legend">Tap a bale to open it.</p>
-      <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+      <p class="muted small bg-legend" id="garden-legend">Tap a bale to open it.</p>
+      <div class="bg-add-btns">
+        <button class="btn btn-secondary" type="button" id="add-open">Add a bale</button>
+        <button class="btn btn-secondary" type="button" id="add-pile-open">Add a compost pile</button>
+      </div>
       <form id="add-form" class="bg-inline" novalidate hidden>
+        <div class="ig" id="add-kind-wrap" hidden><label for="add-kind">Kind of pile</label>
+          <select id="add-kind" class="bg-select"><option>Open pile</option><option>Bin</option><option>Tumbler</option></select></div>
         <div class="ig"><label for="add-row">Where</label><select id="add-row" class="bg-select"></select></div>
         <p class="err" id="add-err"></p>
-        <button class="btn btn-primary" type="submit">Add the bale</button>
+        <button class="btn btn-primary" type="submit" id="add-go">Add the bale</button>
         <button class="btn btn-secondary" type="button" id="add-cancel">Cancel</button>
       </form>
     </div>
@@ -758,7 +775,7 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <button class="btn btn-secondary bg-edit" type="button" id="bale-edit">Edit</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="bale-plant-card">
       <h2>Plantings</h2>
       <p class="muted small">Turn the bale to the face you planted in, then tap where.</p>
       <div class="bg-faces" id="faces" role="group" aria-label="Face of the bale">
@@ -781,6 +798,13 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       <ul class="bg-list" id="bale-plantings"></ul>
     </div>
 
+    <!-- A compost pile's (S12-P19): what's gone into it, all told, from its records in the log. -->
+    <div class="card" id="pile-in-card" hidden>
+      <h2>What's gone in</h2>
+      <ul class="bg-list" id="pile-in"></ul>
+      <p class="small" id="pile-in-total"></p>
+    </div>
+
     <div class="card">
       <h2>Temperature</h2>
       <div id="bale-chart"></div>
@@ -801,15 +825,20 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
       </div>
       <form id="bale-form" novalidate>
         <div class="ig"><label for="b-name">Name</label><input id="b-name" maxlength="60" autocomplete="off"></div>
+        <div class="ig" id="b-pkind-wrap" hidden><label for="b-pkind">Kind of pile</label>
+          <select id="b-pkind" class="bg-select"><option>Open pile</option><option>Bin</option><option>Tumbler</option></select></div>
+        <div class="ig" id="b-size-wrap" hidden><label for="b-size">Size</label><input id="b-size" maxlength="60" placeholder="e.g. 3 x 3 x 3 ft" autocomplete="off"></div>
         <div class="ig"><label for="b-plan">Plan</label><select id="b-plan" class="bg-select"></select></div>
         <p class="muted small">A plan is its steps by day. <button class="link-btn bg-inline-link" type="button" data-go="#/plans">See the plans</button></p>
         <div class="ig"><label for="b-start">Start date</label><input id="b-start" type="date"></div>
-        <p class="muted small">Its plan's day 1, this bale's own.</p>
-        <div class="ig"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
-        <div class="ig"><label for="b-finished">Finished for the season</label><input id="b-finished" type="date"></div>
-        <p class="muted small">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <p class="muted small" id="b-start-note">Its plan's day 1, this bale's own.</p>
+        <div class="ig" id="b-fname-wrap"><label for="b-fname">Fertilizer's name</label><input id="b-fname" maxlength="80" placeholder="e.g. earthworm castings" autocomplete="off"></div>
+        <div class="ig"><label for="b-finished" id="b-finished-label">Finished for the season</label><input id="b-finished" type="date"></div>
+        <p class="muted small" id="b-finished-note">A finished bale is drawn spent. Leave it blank while the bale is in use.</p>
+        <div id="b-details-wrap">
         <h3 class="bg-sub">Details</h3>
         <div id="b-details"></div>
+        </div>
         <p class="err" id="b-err"></p>
         <button class="btn btn-primary" type="submit">Save</button>
       </form>
@@ -1186,6 +1215,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function columns(n) { return 'repeat(' + n + ', minmax(' + (n > 3 ? '96px' : '0') + ', 1fr))'; }
   function place(b) { return ' style="grid-row:' + b.row + ';grid-column:' + b.col + '"'; }
   function bale(id) { return state.data.bales.filter(function (b) { return b.id === id; })[0] || null; }
+  // A compost pile (S12-P19), kept as a bale is, in a garden with its bales.
+  function isPile(b) { return !!b && b.kind === 'Pile'; }
+  function pilesIn(bs) { return bs.filter(isPile).length; }
   function gardenOf(b) { return gardens().filter(function (g) { return g.id === b.garden; })[0] || null; }
   // A bale's color, the same on every graph: by its place in its garden.
   function colorOf(b) { var i = bales(gardenOf(b)).map(function (x) { return x.id; }).indexOf(b.id); return COLORS[Math.max(0, i) % COLORS.length]; }
@@ -1220,6 +1252,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function same(a, b) { var n = function (s) { return String(s || '').toLowerCase().replace(/[\s;,.]+/g, ' ').trim(); }; return n(a) === n(b); }
   function planLabel(b) {
     var p = planOf(b);
+    if (isPile(b)) return [b.pileKind, b.size, p ? p.name : 'No plan yet'].filter(Boolean).join(' · ');
     return (p ? p.name : 'No plan yet') + (b.fertilizerName ? ' · ' + b.fertilizerName : '');
   }
   function detailText(f, v) {
@@ -1235,7 +1268,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     }).filter(Boolean).join(' · ');
   }
   function dayLabel(b) {
-    if (stage(b) === 'spent') return 'Finished ' + fmtDay(b.finished);
+    if (stage(b) === 'spent') return (isPile(b) ? 'Ready ' : 'Finished ') + fmtDay(b.finished);
     var s = startOf(b);
     if (!s) return 'No start date';
     var d = current(b);
@@ -1251,7 +1284,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var d = current(b), sts = d >= 1 ? stepsOn(b, d) : [], pd = plantDay(b);
     var logged = state.data.log.some(function (r) { return r.bale === b.id && r.date === today(); });
     var t;
-    if (stage(b) === 'spent') t = { line: 'Finished for the season.' };
+    if (stage(b) === 'spent') t = { line: isPile(b) ? 'Finished: ready to use.' : 'Finished for the season.' };
     else if (!planOf(b)) t = { line: 'Choose its plan to see its steps.' };
     else if (!startOf(b)) t = { line: 'Set its start date to see its steps.' };
     else if (d < 1) t = { line: 'Its plan starts ' + fmtDay(startOf(b), true) + '.' };
@@ -1271,11 +1304,37 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     return a < c ? -1 : a > c ? 1 : (x.added < y.added ? -1 : x.added > y.added ? 1 : 0);
   }
   function logOf(b) { return state.data.log.filter(function (r) { return r.bale === b.id; }).sort(byWhen); }
+  // A pile's record (S12-P19) also says it was turned, and what went in.
   function recordLine(rs, withTreatment) {
     return rs.map(function (r) {
-      return [fmtClock(r.time), r.temp !== '' ? r.temp + '°F' : '', withTreatment === false ? '' : r.treatment, r.notes].filter(Boolean).join(' · ');
+      return [fmtClock(r.time), r.temp !== '' ? r.temp + '°F' : '', withTreatment === false ? '' : r.treatment, r.turned ? 'Turned' : '',
+        r.wentIn ? 'In: ' + inLines(r.wentIn).join(', ') : '', r.notes].filter(Boolean).join(' · ');
     }).join('; ');
   }
+  function inLines(v) { return String(v || '').split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  // A line of what went in, read for its weight where it has one (|M2188): "7.5 lbs vegetable scraps", "2 kg leaves".
+  var WEIGHT = /^(\d+(?:\.\d+)?|\.\d+)\s*(lbs?|pounds?|kgs?|kilograms?|kilos?|oz|ounces?|g|grams?)\.?\s+(?:of\s+)?(.+)$/i;
+  function inItem(line) {
+    var m = WEIGHT.exec(line);
+    if (!m) return { what: line, lbs: null };
+    var n = Number(m[1]), u = m[2].toLowerCase();
+    var lbs = /^k/.test(u) ? n * 2.20462 : /^(oz|ounce)/.test(u) ? n / 16 : /^g/.test(u) ? n / 453.592 : n;
+    return { what: m[3].trim(), lbs: lbs };
+  }
+  // What's gone into a pile, all told: each kind, how often, and its weight where it was weighed.
+  function wentInto(b) {
+    var by = {}, order = [];
+    logOf(b).forEach(function (r) {
+      inLines(r.wentIn).forEach(function (line) {
+        var it = inItem(line), k = it.what.toLowerCase();
+        if (!by[k]) { by[k] = { what: it.what.charAt(0).toUpperCase() + it.what.slice(1), times: 0, lbs: 0, weighed: 0 }; order.push(k); }
+        by[k].times++;
+        if (it.lbs !== null) { by[k].lbs += it.lbs; by[k].weighed++; }
+      });
+    });
+    return order.map(function (k) { return by[k]; });
+  }
+  function fmtLbs(n) { return (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '') + ' lbs'; }
   function lastTemp(b) { var r = b ? logOf(b).filter(function (x) { return x.temp !== ''; }).slice(-1)[0] : null; return r ? r.temp : ''; }
 
   /* ── The bale art ── */
@@ -1304,6 +1363,53 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     if (p.face === 'Back side') return lerp(A2, B2, 1 - a);   // out of sight: peeking over the back edge
     return lerp(A2, A, a);                                    // the left end, out of sight: peeking past its edge
   }
+  // A compost pile's cartoon (S12-P19): an open pile, a bin of slats, or a tumbler on its stand, in the bale's
+  // frame; steam while it's cooking, and dark and crumbly once it's finished.
+  var PILE_BITS = [[150, 280], [200, 250], [260, 200], [320, 240], [380, 280], [240, 290], [300, 175], [190, 300], [340, 295], [420, 300], [110, 300], [270, 255], [220, 212], [355, 214]];
+  var PILE_WORD = { fresh: 'new', cooking: 'cooking', spent: 'finished' };
+  function pileBits(st, pts) {
+    var colors = ['#5cae4f', '#e08a2e', '#f3ead8', '#a8742f', '#7cc46a'];
+    return pts.map(function (q, i) {
+      if (st === 'spent') return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="' + (4 + i % 3) + '" fill="#2e1e12" fill-opacity="0.55"/>';
+      return '<ellipse cx="' + q[0] + '" cy="' + q[1] + '" rx="' + (9 + i % 4 * 2) + '" ry="5" transform="rotate(' + ((i * 47) % 180 - 90) + ' ' + q[0] + ' ' + q[1] + ')" fill="' + colors[i % colors.length] + '" stroke="#3b2414" stroke-width="1.5"/>';
+    }).join('');
+  }
+  function steam(xs, y) {
+    return '<g class="bg-steam" stroke="#9aa3ad" stroke-width="6" fill="none" stroke-linecap="round" stroke-opacity="0.75">' + xs.map(function (x, i) {
+      var top = y - 58 - (i % 2) * 12;
+      return '<path d="M' + x + ',' + y + ' C' + (x - 15) + ',' + (y - 20) + ' ' + (x + 15) + ',' + (y - 36) + ' ' + x + ',' + top + '"/>';
+    }).join('') + '</g>';
+  }
+  function pileArt(b) {
+    var st = stage(b), kind = b.pileKind || 'Open pile';
+    var body = { fresh: '#b98a4e', cooking: '#7a5230', spent: '#4a3220' }[st], out = '';
+    var shadow = '<ellipse cx="260" cy="322" rx="220" ry="16" fill="#000" fill-opacity="0.12"/>';
+    if (kind === 'Bin') {
+      out = shadow + '<path d="M95,150 C140,100 250,70 330,80 C420,88 470,100 488,112 L430,150 Z" fill="' + body + '" stroke="#3b2414" stroke-width="4" stroke-linejoin="round"/>' +
+        pileBits(st, [[200, 118], [260, 100], [330, 108], [400, 118], [150, 138]]) +
+        '<rect x="90" y="150" width="340" height="168" fill="' + body + '"/>' +
+        [152, 196, 240, 284].map(function (y) { return '<rect x="90" y="' + y + '" width="340" height="36" rx="4" fill="#c99556" stroke="#6b4520" stroke-width="3"/>'; }).join('') +
+        '<polygon points="430,150 490,110 490,278 430,318" fill="#a8773f" stroke="#6b4520" stroke-width="3" stroke-linejoin="round"/>' +
+        [194, 238, 282].map(function (y) { return '<line x1="430" y1="' + y + '" x2="490" y2="' + (y - 40) + '" stroke="#6b4520" stroke-width="3"/>'; }).join('') +
+        (st === 'cooking' ? steam([220, 290, 360], 82) : '');
+    } else if (kind === 'Tumbler') {
+      out = shadow + '<g stroke="#555" stroke-width="10" stroke-linecap="round"><line x1="110" y1="185" x2="78" y2="318"/><line x1="110" y1="185" x2="142" y2="318"/>' +
+        '<line x1="410" y1="185" x2="378" y2="318"/><line x1="410" y1="185" x2="442" y2="318"/></g>' +
+        '<rect x="110" y="118" width="300" height="134" rx="52" fill="#2f5d46" stroke="#173326" stroke-width="5"/>' +
+        '<line x1="180" y1="122" x2="180" y2="248" stroke="#4f8a6a" stroke-width="4"/><line x1="340" y1="122" x2="340" y2="248" stroke="#4f8a6a" stroke-width="4"/>' +
+        '<rect x="214" y="136" width="92" height="66" rx="10" fill="' + body + '" stroke="#173326" stroke-width="4"/>' +
+        pileBits(st, [[236, 160], [262, 182], [288, 156]]) +
+        '<rect x="246" y="206" width="28" height="10" rx="4" fill="#9aa3ad" stroke="#173326" stroke-width="2"/>' +
+        '<circle cx="110" cy="185" r="11" fill="#9aa3ad" stroke="#333" stroke-width="3"/><circle cx="410" cy="185" r="11" fill="#9aa3ad" stroke="#333" stroke-width="3"/>' +
+        '<path d="M410,185 L452,158 L466,170" stroke="#333" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+        (st === 'cooking' ? steam([238, 282], 132) : '');
+    } else {
+      out = shadow + '<path d="M50,318 C90,250 150,150 250,128 C330,112 400,190 470,318 Z" fill="' + body + '" stroke="#3b2414" stroke-width="5" stroke-linejoin="round"/>' +
+        pileBits(st, PILE_BITS) + (st === 'cooking' ? steam([210, 260, 310], 118) : '');
+    }
+    return '<svg class="bg-art bg-pile-art" viewBox="0 0 520 360" role="img" aria-label="' + PILE_WORD[st] + ' compost ' + esc(kind.toLowerCase()) + '">' + out + '</svg>';
+  }
+  function artOf(b) { return isPile(b) ? pileArt(b) : art(stage(b), plantingsOf(b)); }
   function art(st, plantings) {
     var sprouts = (plantings || []).map(function (p) { return sproutAt(st, p); }).sort(function (u, v) { return u[1] - v[1]; });
     return '<svg class="bg-art" viewBox="0 0 520 360" role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + '"><use href="#bale-' + st + '"></use>' +
@@ -1388,11 +1494,17 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         var cx = +x(dayMs(d)) + (i - (o.bales.length - 1) / 2) * 4, cy = H - B;
         out += '<path class="bg-fed" d="M' + (cx - 4).toFixed(1) + ',' + cy + ' L' + cx.toFixed(1) + ',' + (cy - 7) + ' L' + (cx + 4).toFixed(1) + ',' + cy + ' Z" fill="' + b.color + '" stroke="#fff" stroke-width="0.8"/>';
       });
+      // Turned (S12-P19): a pile's turns, a diamond along the bottom, the way Fed is marked.
+      (b.turned || []).forEach(function (d) {
+        var cx = +x(dayMs(d)) + (i - (o.bales.length - 1) / 2) * 4, cy = H - B;
+        out += '<path class="bg-turned" d="M' + cx.toFixed(1) + ',' + (cy - 9) + ' L' + (cx + 4.5).toFixed(1) + ',' + (cy - 4.5) + ' L' + cx.toFixed(1) + ',' + cy + ' L' + (cx - 4.5).toFixed(1) + ',' + (cy - 4.5) + ' Z" fill="' + b.color + '" stroke="#fff" stroke-width="0.8"/>';
+      });
     });
     out += '</svg><div class="bg-fc-tip" role="status" hidden></div></div><ul class="bg-key">' + o.bales.map(function (b) { return '<li><span style="background:' + b.color + '"></span>' + esc(b.name) + '</li>'; }).join('') +
       bands.slice().reverse().map(function (bd) { return '<li><span style="background:' + bd.color + ';opacity:0.5"></span>' + esc(bd.name) + ', low to high</li>'; }).join('') +
       (fc.length ? '<li class="bg-key-fc"><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="url(#' + fid + ')"/></svg>Forecast, low to high</li>' : '') +
-      (o.bales.some(function (b) { return (b.fed || []).length; }) ? '<li><span class="bg-key-fed">▲</span>Fed</li>' : '') + '</ul>';
+      (o.bales.some(function (b) { return (b.fed || []).length; }) ? '<li><span class="bg-key-fed">▲</span>Fed</li>' : '') +
+      (o.bales.some(function (b) { return (b.turned || []).length; }) ? '<li><span class="bg-key-fed">◆</span>Turned</li>' : '') + '</ul>';
     return out;
   }
   // The graph for a garden's bales (all, or one): with the greenhouse, if it's in one, and outside.
@@ -1401,7 +1513,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       var rows = logOf(b);
       return { name: b.name, color: colorOf(b),
         points: rows.filter(function (r) { return r.temp !== ''; }).map(function (r) { return { day: r.date, t: ms(r.date + 'T' + (r.time || '12:00')), v: r.temp }; }),
-        fed: rows.filter(function (r) { return FED.test(r.treatment); }).map(function (r) { return r.date; }) };
+        fed: isPile(b) ? [] : rows.filter(function (r) { return FED.test(r.treatment); }).map(function (r) { return r.date; }),
+        turned: isPile(b) ? rows.filter(function (r) { return r.turned; }).map(function (r) { return r.date; }) : [] };
     }).filter(function (s) { return s.points.length; });
     var days = [];
     series.forEach(function (s) { s.points.forEach(function (q) { days.push(q.day); }); });
@@ -1919,6 +2032,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
           return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
       } else if (c.key === 'notes') {
         html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>';
+      } else if (c.area) {
+        // Lines of their own (S12-P19): what went into a pile, one line for each.
+        html = '<textarea id="' + f + '" maxlength="1000" spellcheck="true"' + (c.place ? ' placeholder="' + esc(c.place) + '"' : '') + '>' + esc((c.edit || c.show)(v)) + '</textarea>';
       } else if (c.clock) {
         // The phone's own time picker, as Date opens a calendar (|S12-U17, 1): a new record starts at the time now; one
         // saved keeps its own, or none. Either can be changed or cleared.
@@ -1929,15 +2045,20 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         html = '<input id="' + f + '" value="' + esc(c.show(v)) + '" autocomplete="off" spellcheck="' + (c.spell ? 'true' : 'false') + '"' + (c.mode ? ' inputmode="' + c.mode + '"' : '') +
           (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 09:30"' : '') + '>';
       }
-      return '<div class="ig">' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
-        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + '</label>') + html + '</div>';
+      return '<div class="ig"' + (c.only ? ' data-only="' + c.key + '"' : '') + '>' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
+        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + (c.hint ? ' <span class="bg-hint">' + esc(c.hint) + '</span>' : '') + '</label>') + html + '</div>';
     }).join('');
+    // A box for some records only (S12-P19): a pile's Turned and What went in show once its record is a pile's.
+    var only = function () {
+      var now = read().vals;
+      o.cols.forEach(function (c) { if (c.only) document.querySelector('#rec-fields [data-only="' + c.key + '"]').hidden = !c.only(now); });
+    };
     o.cols.forEach(function (c) {
       var el = field(c);
-      if (c.options) { el.addEventListener('change', plan); return; }
+      if (c.options) { el.addEventListener('change', function () { plan(); only(); }); return; }
       el.addEventListener('input', function () { el.classList.remove('is-bad'); if (c.key === 'treatment') plan(); });
       // As you leave it, a box reads as the table writes it: 12/15 becomes Dec 15.
-      el.addEventListener('blur', function () { var p = c.parse(el.value); el.classList.toggle('is-bad', !!p.err); if (!p.err && c.key !== 'notes') el.value = c.show(p.v); if (c.key === 'date') plan(); });
+      el.addEventListener('blur', function () { var p = c.parse(el.value); el.classList.toggle('is-bad', !!p.err); if (!p.err && c.key !== 'notes' && !c.area) el.value = c.show(p.v); if (c.key === 'date') plan(); });
       if (c.calendar) el.addEventListener('click', function () {
         openCalendar(el, c.parse(el.value).v || today(), function (d) { el.value = c.show(d); el.classList.remove('is-bad'); plan(); });
       });
@@ -1948,8 +2069,15 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         });
       });
     });
-    if ($('rec-use')) $('rec-use').onclick = function () { var t = $('rec-treatment'); t.value = this.getAttribute('data-text'); plan(); t.focus(); };
+    if ($('rec-use')) $('rec-use').onclick = function () {
+      var t = $('rec-treatment'), turned = $('rec-turned');
+      t.value = this.getAttribute('data-text');
+      // A pile's step to turn it: used, it's turned (S12-P19).
+      if (turned && /^turn\b/i.test(t.value) && !document.querySelector('#rec-fields [data-only="turned"]').hidden) turned.value = 'Yes';
+      plan(); t.focus();
+    };
     plan();
+    only();
     // |C1668: a saved record opens locked, as the litter page's Settings do: nothing in it can be changed until
     // the bar at its foot is pressed, "🔒locked" in blue, then "🔓UNLOCKED" in red, with Save and Remove. A new one opens unlocked.
     var lock = function (on) {
@@ -1994,7 +2122,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     };
     rec.hidden = false;
     // Ready to type: the bale, when it isn't picked yet; else the first box that's typed in. A locked record waits.
-    var first = o.cols.filter(function (c) { return c.options && !vals[c.key]; })[0] ||
+    var first = o.cols.filter(function (c) { return c.options && !c.nofocus && !vals[c.key]; })[0] ||
       o.cols.filter(function (c) { return !c.options && !c.calendar && c.key !== 'time' && !(c.wheel && TOUCH); })[0];
     if (!TOUCH && first && !id) field(first).focus();
   }
@@ -2080,17 +2208,19 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     state.gardenId = g.id; store(GARDEN_KEY, g.id);
     var bs = bales(g);
     $('garden-name').textContent = g.name;
-    $('garden-sub').textContent = [g.place, bs.length + ' bale' + (bs.length === 1 ? '' : 's'), g.greenhouse ? 'In a greenhouse' : 'Outdoors'].filter(Boolean).join(' · ');
+    var np = pilesIn(bs), nb = bs.length - np;
+    $('garden-sub').textContent = [g.place, nb + ' bale' + (nb === 1 ? '' : 's'), np ? np + ' compost pile' + (np === 1 ? '' : 's') : '', g.greenhouse ? 'In a greenhouse' : 'Outdoors'].filter(Boolean).join(' · ');
+    $('garden-legend').textContent = np ? 'Tap a bale or a pile to open it.' : 'Tap a bale to open it.';
     var pick = $('garden-pick');
     pick.hidden = gardens().length < 2;
     pick.innerHTML = gardens().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === g.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
     $('diagram').style.gridTemplateColumns = columns(widest(bs));
     $('add-form').hidden = true;
-    $('add-open').hidden = false;
+    $('add-open').hidden = false; $('add-pile-open').hidden = false;
     $('diagram').innerHTML = bs.map(function (b) {
       var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0], t = todayOf(b);
       // Today, under each bale (|M2186): its step from its plan, and ✓ Logged once the log has today's row for it.
-      return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b), plantingsOf(b)) +
+      return '<button type="button" class="bg-cell' + (isPile(b) ? ' is-pile' : '') + '" data-bale="' + esc(b.id) + '"' + place(b) + '>' + artOf(b) +
         '<strong>' + esc(b.name) + '</strong>' +
         '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
         '<span class="bg-cell-line bg-cell-today">' + esc(t.line) + '</span>' +
@@ -2098,7 +2228,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '') +
         '</button>';
     }).join('');
-    $('garden-chart').innerHTML = tempChart(g, bs, 'No temperatures yet. Add them in the log to see each bale\'s over time.');
+    $('garden-chart').innerHTML = tempChart(g, bs, np ? 'No temperatures yet. Add them in the log to see each bale\'s and pile\'s over time.' : 'No temperatures yet. Add them in the log to see each bale\'s over time.');
     askWeather();
     askForecast();
     var credit = state.data.settings.credit;
@@ -2110,12 +2240,17 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var b = bale(id), g = gardenOf(b);
     if (state.baleId !== id) { state.face = 'Top'; state.spot = null; $('plant-form').hidden = true; }
     state.baleId = id; state.gardenId = g.id;
-    $('bale-art').innerHTML = art(stage(b), plantingsOf(b));
+    $('bale-art').innerHTML = artOf(b);
     $('bale-name').textContent = b.name;
-    var det = detailsLine(b);
+    // A compost pile (S12-P19): no plantings; what's gone into it in their place.
+    var pile = isPile(b);
+    $('bale-plant-card').hidden = pile;
+    $('pile-in-card').hidden = !pile;
+    if (pile) drawWentIn(b);
+    var det = pile ? '' : detailsLine(b);
     $('bale-sub').innerHTML = esc(planLabel(b) + ' · ' + dayLabel(b)) + (det ? '<br><span class="bg-details-line">' + esc(det) + '</span>' : '');
     // Its diagram, for plantings (4).
-    drawTop(b);
+    if (!pile) drawTop(b);
     $('bale-plantings').innerHTML = plantingsOf(b).map(function (p, i) {
       return '<li><span><strong>' + (i + 1) + '. ' + esc(p.what) + '</strong> · ' + esc(p.face) + ' · planted ' + esc(fmtDay(p.planted)) + (p.note ? '<br><span class="muted small">' + esc(p.note) + '</span>' : '') + '</span>' +
         '<button type="button" class="link-btn" data-remove="plantingRemove" data-id="' + esc(p.id) + '">Remove</button></li>';
@@ -2154,10 +2289,30 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     ['p-err', 'b-err'].forEach(function (e) { $(e).textContent = ''; });
     show('v-bale');
   }
-  // This bale, in its pop-up (5).
+  // What's gone into a pile, all told (S12-P19): each kind, how many times, and the weights that are there (|M2188).
+  function drawWentIn(b) {
+    var items = wentInto(b), total = items.reduce(function (m, it) { return m + it.lbs; }, 0), weighed = items.some(function (it) { return it.weighed; });
+    $('pile-in').innerHTML = items.map(function (it) {
+      return '<li><span><strong>' + esc(it.what) + '</strong><br><span class="muted small">' + it.times + ' time' + (it.times === 1 ? '' : 's') +
+        (it.weighed ? ' · ' + fmtLbs(it.lbs) + (it.weighed < it.times ? ' over ' + it.weighed + ' of them' : '') : '') + '</span></span></li>';
+    }).join('') || '<li class="muted">Nothing yet. Add it in the log, under What went in.</li>';
+    $('pile-in-total').textContent = weighed ? 'Weighed, all told: ' + fmtLbs(total) + '.' : '';
+  }
+  // This bale, in its pop-up (5). A compost pile (S12-P19) keeps its kind and size in place of a fertilizer and details.
   function fillBaleForm(b) {
+    var pile = isPile(b);
+    $('bale-dialog-title').textContent = pile ? 'This pile' : 'This bale';
+    ['b-fname-wrap', 'b-details-wrap'].forEach(function (id) { $(id).hidden = pile; });
+    ['b-pkind-wrap', 'b-size-wrap'].forEach(function (id) { $(id).hidden = !pile; });
+    ['field-open', 'fc-open'].forEach(function (id) { $(id).hidden = pile; });
+    $('b-start-note').textContent = pile ? 'Its plan\'s day 1: the day you build it.' : 'Its plan\'s day 1, this bale\'s own.';
+    $('b-finished-label').textContent = pile ? 'Finished: ready to use' : 'Finished for the season';
+    $('b-finished-note').textContent = pile ? 'A finished pile is drawn dark and crumbly. Leave it blank while it\'s cooking.' : 'A finished bale is drawn spent. Leave it blank while the bale is in use.';
+    $('b-pkind').value = b.pileKind || 'Open pile';
+    $('b-size').value = b.size || '';
     $('b-name').value = b.name;
-    $('b-plan').innerHTML = '<option value="">None yet</option>' + plans().map(function (p) {
+    // Its plans: a pile's for piles, a bale's for bales.
+    $('b-plan').innerHTML = '<option value="">None yet</option>' + plans().filter(function (p) { return (p.for === 'Piles') === pile; }).map(function (p) {
       return '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.kind === 'Template' ? ' (template)' : '') + '</option>';
     }).join('');
     $('b-plan').value = planOf(b) ? b.plan : '';
@@ -2229,10 +2384,13 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
   function baleDraft() {
     var details = {};
     document.querySelectorAll('[data-detail]').forEach(function (el) { details[el.getAttribute('data-detail')] = el.value; });
-    return { name: $('b-name').value, plan: $('b-plan').value, fertilizerName: $('b-fname').value, start: $('b-start').value, finished: $('b-finished').value, details: details };
+    var d = { name: $('b-name').value, plan: $('b-plan').value, fertilizerName: $('b-fname').value, start: $('b-start').value, finished: $('b-finished').value, details: details };
+    if (isPile(bale(state.baleId))) { d.pileKind = $('b-pkind').value; d.size = $('b-size').value; d.fertilizerName = ''; d.details = {}; }
+    return d;
   }
   function restoreDraft(d) {
     $('b-name').value = d.name; $('b-plan').value = d.plan; $('b-fname').value = d.fertilizerName; $('b-start').value = d.start; $('b-finished').value = d.finished;
+    if (d.pileKind !== undefined) { $('b-pkind').value = d.pileKind; $('b-size').value = d.size; }
     document.querySelectorAll('[data-detail]').forEach(function (el) {
       var k = el.getAttribute('data-detail');
       if (Object.prototype.hasOwnProperty.call(d.details, k)) el.value = d.details[k];
@@ -2262,38 +2420,51 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     state.logBale = only;
     $('log-title').textContent = only ? 'The log · ' + ids[only].name : 'The log';
     // Which rows: every bale's, or one bale's (14).
-    $('log-filter').innerHTML = '<button type="button" class="bg-chip" data-go="#/log" aria-pressed="' + !only + '">All bales</button>' + bs.map(function (b) {
+    var piles = pilesIn(bs) > 0;
+    $('log-filter').innerHTML = '<button type="button" class="bg-chip" data-go="#/log" aria-pressed="' + !only + '">' + (piles ? 'All' : 'All bales') + '</button>' + bs.map(function (b) {
       return '<button type="button" class="bg-chip" data-go="#/log/' + esc(b.id) + '" aria-pressed="' + (b.id === only) + '"><span style="background:' + colorOf(b) + '"></span>' + esc(b.name) + '</button>';
     }).join('');
     $('log-add').hidden = !!state.viewing;
     $('log-add').onclick = function () { grid('log').add(); };
     // After a save, the log is drawn again where you were on it.
     var redraw = function () { var y = window.scrollY; drawLog(state.logBale); window.scrollTo(0, y); };
+    // A garden with compost piles (S12-P19): Turned and What went in, for a pile's records.
+    var pileOnly = function (v) { return isPile(ids[v.bale]); };
+    var cols = [
+        { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
+        // The phone's own time picker in the form, a new record starting at the time now (|S12-U17, 1).
+        { key: 'time', label: 'Time', cls: 'c-time', clock: true, parse: parseClock, show: fmtClock24 },
+        { key: 'bale', label: piles ? 'Bale or pile' : 'Bale', cls: 'c-bale', carry: !!only, fixed: !!only, blank: piles ? 'Bale or pile…' : 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
+          // Shown by its name, the one you know it by, never its id (|C1660).
+          parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: function (v) { return v && ids[v] ? ids[v].name : ''; } },
+        { key: 'temp', label: 'Temp °F', cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp },
+        { key: 'treatment', label: 'Treatment', cls: 'c-treat', spell: true, parse: plain, show: String }
+      ];
+    if (piles) cols.push(
+        { key: 'turned', label: 'Turned', cls: 'c-turned', only: pileOnly, nofocus: true, blank: 'No', options: function () { return [{ id: 'Yes', name: 'Yes, turned' }]; },
+          parse: function (v) { return { v: v === 'Yes' ? 'Yes' : '' }; }, show: function (v) { return v === 'Yes' ? 'Turned' : ''; } },
+        { key: 'wentIn', label: 'What went in', cls: 'c-in', only: pileOnly, area: true, spell: true, hint: 'One line for each', place: 'e.g.\nvegetable scraps\n2 lbs coffee grounds',
+          parse: plain, show: function (v) { return inLines(v).join('; '); }, edit: String });
+    cols.push({ key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String });
+    $('log-table').tHead.innerHTML = '<tr>' + cols.map(function (c) { return '<th class="' + c.cls + '">' + esc(c.label) + '</th>'; }).join('') + '<th class="c-st"><span class="sr">Edit</span></th></tr>';
     var blank = grid('log').load({
       readOnly: !!state.viewing,
       // In one bale's log, a record is that bale's: its form has no Bale box (|S12-U17, 2).
       form: true, formTitle: only ? 'a log record for ' + ids[only].name : 'a log record', redraw: redraw,
       drop: function (id) { state.data.log = state.data.log.filter(function (r) { return r.id !== id; }); },
-      cols: [
-        { key: 'date', label: 'Date', cls: 'c-date', carry: true, calendar: true, parse: parseDay, show: fmtCellDay },
-        // The phone's own time picker in the form, a new record starting at the time now (|S12-U17, 1).
-        { key: 'time', label: 'Time', cls: 'c-time', clock: true, parse: parseClock, show: fmtClock24 },
-        { key: 'bale', label: 'Bale', cls: 'c-bale', carry: !!only, fixed: !!only, blank: 'Bale…', options: function () { return bales(g).map(function (b) { return { id: b.id, name: b.name }; }); },
-          // Shown by its name, the one you know it by, never its id (|C1660).
-          parse: function (v) { return { v: v && ids[v] ? v : '' }; }, show: function (v) { return v && ids[v] ? ids[v].name : ''; } },
-        { key: 'temp', label: 'Temp °F', cls: 'c-temp', mode: 'decimal', wheel: true, parse: parseTemp, show: showTemp },
-        { key: 'treatment', label: 'Treatment', cls: 'c-treat', spell: true, parse: plain, show: String },
-        { key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String }
-      ],
+      cols: cols,
       rows: state.data.log.filter(function (r) { return only ? r.bale === only : ids[r.bale]; }).sort(byWhen).map(function (r) {
-        return { id: r.id, vals: { date: r.date, time: r.time, bale: r.bale, temp: r.temp, treatment: r.treatment, notes: r.notes } };
+        return { id: r.id, vals: { date: r.date, time: r.time, bale: r.bale, temp: r.temp, treatment: r.treatment, notes: r.notes, turned: r.turned ? 'Yes' : '', wentIn: r.wentIn || '' } };
       }),
-      blank: function (prev) { return { date: prev && prev.date ? prev.date : today(), time: '', bale: only || '', temp: '', treatment: '', notes: '' }; },
-      empty: function (v) { return v.temp === '' && !v.treatment && !v.notes && !v.time; },
+      blank: function (prev) { return { date: prev && prev.date ? prev.date : today(), time: '', bale: only || '', temp: '', treatment: '', notes: '', turned: '', wentIn: '' }; },
+      empty: function (v) { return v.temp === '' && !v.treatment && !v.notes && !v.time && !v.turned && !v.wentIn; },
       check: function (v) {
         if (!v.date) return { err: 'Each row needs a date.', col: 'date' };
-        if (!v.bale) return { err: 'Which bale? Choose one in Bale.', col: 'bale' };
-        if (v.temp === '' && !v.treatment && !v.notes) return { err: 'Add a temperature, a treatment or a note.', col: 'temp' };
+        if (!v.bale) return { err: piles ? 'Which bale or pile? Choose one in Bale or pile.' : 'Which bale? Choose one in Bale.', col: 'bale' };
+        var pile = isPile(ids[v.bale]);
+        if (v.temp === '' && !v.treatment && !v.notes && !(pile && (v.turned || v.wentIn))) {
+          return { err: pile ? 'Add a temperature, what went in, a turn or a note.' : 'Add a temperature, a treatment or a note.', col: 'temp' };
+        }
         return null;
       },
       // The plan's step for that bale on that day, offered in Treatment.
@@ -2305,7 +2476,9 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       },
       wheelTitle: function (v) { var b = v.bale && bale(v.bale); return b ? b.name : ''; },
       wheelStart: function (v) { return lastTemp(v.bale && bale(v.bale)); },
-      saveMany: function (rows) { return api('logSaveMany', { rows: rows }); },
+      saveMany: function (rows) {
+        return api('logSaveMany', { rows: rows.map(function (r) { return isPile(ids[r.bale]) ? r : Object.assign({}, r, { turned: '', wentIn: '' }); }) });
+      },
       merge: function (d) { state.data.log = mergeRows(state.data.log, d.log); },
       remove: function (id) { return writing('Removing…', 'logRemove', { id: id }); }
     });
@@ -2355,7 +2528,7 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var bs = state.data.bales;
     var item = function (p) {
       var on = bs.filter(function (b) { return b.plan === p.id; }).map(function (b) { return b.name; });
-      return '<li><span><strong>' + esc(p.name) + '</strong><br><span class="muted small">' + p.steps.length + ' step' + (p.steps.length === 1 ? '' : 's') +
+      return '<li><span><strong>' + esc(p.name) + '</strong><br><span class="muted small">' + (p.for === 'Piles' ? 'For compost piles · ' : '') + p.steps.length + ' step' + (p.steps.length === 1 ? '' : 's') +
         (on.length ? ' · ' + esc(on.join(', ')) : '') + '</span></span><button type="button" class="link-btn" data-go="#/plan/' + esc(p.id) + '">Open</button></li>';
     };
     $('plans-templates').innerHTML = plans().filter(function (p) { return p.kind === 'Template'; }).map(item).join('') || '<li class="muted">None.</li>';
@@ -2370,8 +2543,10 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     var on = state.data.bales.filter(function (b) { return b.plan === p.id; }).map(function (b) { return b.name; });
     state.planId = id;
     $('plan-name').textContent = p.name;
-    $('plan-sub').textContent = (mine ? 'Your plan' + (from ? ', copied from ' + from.name : '') : 'A template, from the book\'s At-a-Glance Conditioning Summary Chart') +
-      '. ' + (on.length ? 'Bales on it: ' + on.join(', ') + '.' : 'No bale is on it yet.');
+    var piles = p.for === 'Piles';
+    $('plan-sub').textContent = (mine ? 'Your plan' + (piles ? ' for compost piles' : '') + (from ? ', copied from ' + from.name : '')
+      : piles ? 'A template for compost piles, from common hot-compost guidance' : 'A template, from the book\'s At-a-Glance Conditioning Summary Chart') +
+      '. ' + (on.length ? (piles ? 'Piles on it: ' : 'Bales on it: ') + on.join(', ') + '.' : piles ? 'No pile is on it yet.' : 'No bale is on it yet.');
     $('plan-rename').hidden = !mine;
     $('pl-name').value = p.name; $('pl-err').textContent = '';
     $('plan-help').textContent = mine ? 'Change any cell; each row saves in the background as you leave it. A new step goes in the blank row at the bottom.'
@@ -2517,22 +2692,33 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     $('bale-log').onclick = function () { go('#/log/' + state.baleId); };
     $('bale-edit').onclick = function () { fillBaleForm(bale(state.baleId)); $('bale-dialog').showModal(); };
     $('bale-dialog-close').onclick = function () { $('bale-dialog').close(); };
-    $('add-open').onclick = function () {
-      var bs = bales(), n = lastRow(bs), opts = '';
+    // Add a bale, or a compost pile (S12-P19), in the same rows: at the end of one, or in a new row.
+    var addKind = 'Bale';
+    var openAdd = function (kind) {
+      addKind = kind;
+      var bs = bales(), n = lastRow(bs), opts = '', pile = kind === 'Pile';
       for (var r = 1; r <= n; r++) {
-        var inRow = bs.filter(function (b) { return b.row === r; }).length;
-        opts += '<option value="' + r + '">At the end of row ' + r + ' (' + inRow + ' bale' + (inRow === 1 ? '' : 's') + ')</option>';
+        var inRow = bs.filter(function (b) { return b.row === r; }), np = pilesIn(inRow), nb = inRow.length - np;
+        var what = [nb ? nb + ' bale' + (nb === 1 ? '' : 's') : '', np ? np + ' pile' + (np === 1 ? '' : 's') : ''].filter(Boolean).join(', ');
+        opts += '<option value="' + r + '">At the end of row ' + r + ' (' + what + ')</option>';
       }
       $('add-row').innerHTML = opts + '<option value="new">In a new row</option>';
-      $('add-row').value = n ? String(n) : 'new';
+      // A pile goes in a row of its own unless you say: compost often stands to one side.
+      $('add-row').value = n && !pile ? String(n) : 'new';
+      $('add-kind-wrap').hidden = !pile;
+      $('add-kind').value = 'Open pile';
+      $('add-go').textContent = pile ? 'Add the pile' : 'Add the bale';
       $('add-err').textContent = '';
-      $('add-form').hidden = false; $('add-open').hidden = true;
+      $('add-form').hidden = false; $('add-open').hidden = true; $('add-pile-open').hidden = true;
     };
-    $('add-cancel').onclick = function () { $('add-form').hidden = true; $('add-open').hidden = false; };
+    $('add-open').onclick = function () { openAdd('Bale'); };
+    $('add-pile-open').onclick = function () { openAdd('Pile'); };
+    $('add-cancel').onclick = function () { $('add-form').hidden = true; $('add-open').hidden = false; $('add-pile-open').hidden = false; };
     $('add-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      var row = $('add-row').value;
-      writing('Adding the bale…', 'baleAdd', { garden: garden().id, row: row === 'new' ? 'new' : Number(row) }).then(function (d) {
+      var row = $('add-row').value, pile = addKind === 'Pile', req = { garden: garden().id, row: row === 'new' ? 'new' : Number(row) };
+      if (pile) { req.kind = 'Pile'; req.pileKind = $('add-kind').value; }
+      writing(pile ? 'Adding the pile…' : 'Adding the bale…', 'baleAdd', req).then(function (d) {
         var b = bale(d.id);
         drawGarden();
         notice(b.name + ' added to row ' + b.row + '.', true);
