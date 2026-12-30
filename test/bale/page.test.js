@@ -139,7 +139,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-garden:not([hidden])');
   check('the garden: four bales, drawn fresh until each has a plan and start', await pg.locator('#diagram .bg-cell').count() === 4 && await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
   check('the book is credited: Joel Karsten, page 20', (await pg.textContent('#credit')).includes('Joel Karsten\'s Straw Bale Solutions, page 20'), await pg.textContent('#credit'));
-  check('today asks for each bale\'s plan, and has no Done buttons', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list button').count() === 0, '');
+  check('today, under each bale now (|M2186): it asks for each bale\'s plan, and the page has no Today card', (await pg.textContent('#diagram .bg-cell >> nth=0')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list').count() === 0 &&
+    (await pg.locator('#v-garden .card h2').allTextContents()).indexOf('Today') === -1, await pg.locator('#v-garden .card h2').allTextContents());
   await pg.click('#add-open');
   await pg.selectOption('#add-row', '1');
   await pg.click('#add-form button[type=submit]');
@@ -395,7 +396,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForFunction(() => document.querySelectorAll('#garden-chart .bg-band').length >= 2, null, { timeout: 10000 }).catch(() => {});
   check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.some(w => w.includes('2026-12-15..2026-12-19') && w.includes('32.3668')), weatherAsked);
   check('and kept in the Weather tab', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
-  check('today shows Castings logged today, without Done buttons', (await pg.textContent('#today-list li >> nth=0')).includes('✓ Logged') && await pg.locator('#today-list button').count() === 0, await pg.textContent('#today-list li >> nth=0'));
+  check('under Castings on the garden\'s page: its step today and ✓ Logged, no Done button (|M2186)', (await pg.textContent('#diagram .bg-cell >> nth=0')).includes('✓ Logged') && /Day \d+/.test(await pg.textContent('#diagram .bg-cell >> nth=0 >> .bg-cell-today')) && await pg.locator('#diagram .bg-cell button').count() === 0, await pg.textContent('#diagram .bg-cell >> nth=0'));
   const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { out: c.querySelectorAll('.bg-band.is-out').length, gh: c.querySelectorAll('.bg-band.is-gh').length, layers: c.querySelectorAll('.bg-slope, .bg-chart3d').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
   check('the graph in 2-D (|C1428, |C1430): outside and the greenhouse shaded low to high, with no boundary lines', graph.out >= 1 && graph.gh >= 1 && graph.layers === 0 && !graph.stroke &&
     graph.key.includes('Outside (Montgomery, AL), low to high') && graph.key.includes('Greenhouse, low to high'), graph);
@@ -653,8 +654,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.textContent('#spot-title')) === 'The bales', [await pg.textContent('#view-band'), await pg.textContent('#spot-title')]);
   await shot(pg, '9b-look');
   const spots1 = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 3; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
-  check('its parts lit in turn: the bales, Today, Temperatures, and the menu, where the log and the rest are now (|S12-U17)', spots1.join(' | ') === 'The bales | Today | Temperatures | The menu', spots1);
+  for (let i = 0; i < 2; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
+  check('its parts lit in turn: the bales (with today\'s step under each), Temperatures, and the menu (|S12-U17, |M2186)', spots1.join(' | ') === 'The bales | Temperatures | The menu', spots1);
   await pg.click('#spot-next');
   await pg.waitForSelector('#tour[open]');
   check('Done: back to Pat\'s own (no band), and Your turn: Set up my garden, or Not yet', !(await visible(pg, 'view-band')) && (await pg.textContent('#tour-title')) === 'Your turn' &&
@@ -811,8 +812,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     await pg.evaluate(() => { const h = document.getElementById('spot-hole').getBoundingClientRect(), d = document.getElementById('diagram').getBoundingClientRect(); return h.top <= d.top && h.bottom >= d.bottom; }), await pg.textContent('#spot-title'));
   await shot(pg, '9b-spot');
   const spots = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 3; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
-  check('then Today, Temperatures, and The menu (your bar), where the log and the rest are now (|S12-U17)', spots.join(' | ') === 'The bales | Today | Temperatures | The menu' && (await pg.textContent('#spot-next')) === 'Done', spots);
+  for (let i = 0; i < 2; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
+  check('then Temperatures, and The menu (your bar) (|S12-U17, |M2186)', spots.join(' | ') === 'The bales | Temperatures | The menu' && (await pg.textContent('#spot-next')) === 'Done', spots);
   await pg.click('#spot-next');
   check('Done closes it', !(await visible(pg, 'spot')), '');
   check('the tour: no page errors', errs.length === 0, errs);

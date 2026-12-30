@@ -1113,19 +1113,16 @@
     $('add-form').hidden = true;
     $('add-open').hidden = false;
     $('diagram').innerHTML = bs.map(function (b) {
-      var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0];
+      var last = logOf(b).filter(function (r) { return r.temp !== ''; }).slice(-1)[0], t = todayOf(b);
+      // Today, under each bale (|M2186): its step from its plan, and ✓ Logged once the log has today's row for it.
       return '<button type="button" class="bg-cell" data-bale="' + esc(b.id) + '"' + place(b) + '>' + art(stage(b), plantingsOf(b)) +
         '<strong>' + esc(b.name) + '</strong>' +
         '<span class="bg-cell-line">' + esc(planLabel(b)) + '</span>' +
-        '<span class="bg-cell-line">' + esc(dayLabel(b)) + '</span>' +
+        '<span class="bg-cell-line bg-cell-today">' + esc(t.line) + '</span>' +
+        (t.logged ? '<span class="bg-cell-logged">✓ Logged</span>' : '') +
         (last ? '<span class="bg-cell-temp">' + esc(last.temp) + '°F · ' + esc(fmtDay(last.date)) + '</span>' : '') +
         '</button>';
     }).join('');
-    // Today: each bale's step from its plan, and whether the log has today's row for it.
-    $('today-list').innerHTML = bs.map(function (b) {
-      var t = todayOf(b);
-      return '<li><div><strong>' + esc(b.name) + '</strong><span>' + esc(t.line) + '</span></div>' + loggedMark(t) + '</li>';
-    }).join('') || '<li class="muted">No bales yet.</li>';
     $('garden-chart').innerHTML = tempChart(g, bs, 'No temperatures yet. Add them in the log to see each bale\'s over time.');
     askWeather();
     askForecast();
@@ -1821,8 +1818,7 @@
   ];
   // The look around: a garden's parts, each lit in turn.
   var GARDEN_SPOTS = [
-    { el: 'diagram', box: 'card', title: 'The bales', text: 'Each bale, as it stands in the garden. Tap one to open it: its plan for today, its temperatures and its plantings.' },
-    { el: 'today-list', box: 'card', title: 'Today', text: 'What each bale needs today, from its plan, and what\'s been logged.' },
+    { el: 'diagram', box: 'card', title: 'The bales', text: 'Each bale, as it stands in the garden, with what it needs today from its plan, and ✓ Logged once today\'s record is in. Tap one to open it: its plan, its temperatures and its plantings.' },
     { el: 'garden-chart', box: 'card', title: 'Temperatures', text: 'Every bale\'s temperatures as they\'re recorded, with the day\'s weather.' },
     { el: 'me-toggle', box: 'self', title: 'The menu', text: 'Tap your name for the garden\'s log, its greenhouse log, its plans, everything recorded and its settings; and for your details, the tour again, and Sign out on this device.' }
   ];

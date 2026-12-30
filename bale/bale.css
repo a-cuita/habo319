@@ -32,6 +32,7 @@
 .bg-cell strong { font-size: 0.95rem; line-height: 1.2; overflow-wrap: anywhere; }
 .bg-cell-line { font-size: 0.76rem; color: var(--text-dim); line-height: 1.25; overflow-wrap: anywhere; }
 .bg-cell-temp { font-size: 0.76rem; font-weight: 700; color: #b45309; }
+.bg-cell-logged { font-size: 0.76rem; font-weight: 800; color: var(--accent); }
 
 /* Today, and the days of conditioning */
 .bg-today { list-style: none; }
