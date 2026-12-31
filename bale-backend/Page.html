@@ -441,6 +441,12 @@ body.is-wide { max-width: 1100px; }
   .bg-sheet-log.is-form td.c-temp::before { content: '· '; color: var(--text-dim); }
   .bg-sheet-log.is-form td.c-temp::after, .bg-sheet-gh.is-form td.c-temp::after { content: '°F'; }
   .bg-sheet-log.is-form td.c-treat { order: 7; flex-basis: 100%; }
+  /* A plan's day (|C1841): Day 4 and what to do on the first line; the water, then the note, under it. */
+  .bg-sheet-plan.is-form td.c-day { order: 1; font-weight: 800; white-space: nowrap; }
+  .bg-sheet-plan.is-form td.c-day::before { content: 'Day '; }
+  .bg-sheet-plan.is-form td.c-treat { order: 2; font-weight: 600; flex: 1 1 60%; }
+  .bg-sheet-plan.is-form td.c-water { order: 6; flex-basis: 100%; }
+  .bg-sheet-plan.is-form td.c-notes { display: block !important; -webkit-line-clamp: unset; overflow: visible; }
   /* A pile's (S12-P19): Turned on the first line, what went in under what it got. */
   .bg-sheet-log.is-form td.c-turned { order: 4; font-weight: 700; color: #7a5230; }
   .bg-sheet-log.is-form td.c-turned::before { content: '· '; color: var(--text-dim); font-weight: 400; }
@@ -929,6 +935,7 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
         <p class="err" id="pl-err"></p>
         <button class="btn btn-secondary" type="submit">Save the name</button>
       </form>
+      <button class="btn btn-primary bg-add" type="button" id="plan-add" hidden>Add a step</button>
       <div class="bg-sheet-wrap">
         <table class="bg-sheet bg-sheet-plan" id="plan-table">
           <thead><tr><th class="c-day">Day</th><th class="c-treat">Treatment</th><th class="c-water">Water</th><th class="c-notes">Note</th><th class="c-st"><span class="sr">Saved</span></th></tr></thead>
@@ -2588,7 +2595,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
     show('v-plans');
   }
 
-  // One plan: its steps by day. A template is read only; your own is typed into, like the log.
+  // One plan: its steps by day, a list you scroll, each day its own card in alternating light colors, as the log's records
+  // are (|C1841). A template is read only; your own plan's days open with a tap, locked, as the log's do, and Add a step adds one.
   function drawPlan(id) {
     var p = planById(id), mine = p.kind === 'Mine', from = planById(p.from);
     var on = state.data.bales.filter(function (b) { return b.plan === p.id; }).map(function (b) { return b.name; });
@@ -2600,11 +2608,15 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
       '. ' + (on.length ? (piles ? 'Piles on it: ' : 'Bales on it: ') + on.join(', ') + '.' : piles ? 'No pile is on it yet.' : 'No bale is on it yet.');
     $('plan-rename').hidden = !mine;
     $('pl-name').value = p.name; $('pl-err').textContent = '';
-    $('plan-help').textContent = mine ? 'Change any cell; each row saves in the background as you leave it. A new step goes in the blank row at the bottom.'
+    $('plan-help').textContent = mine ? 'Tap a day to open it, and unlock it to change it. Add a step for a new one.'
       : 'A template isn\'t changed here. Make your own copy, below, and change that.';
+    $('plan-add').hidden = !mine;
+    $('plan-add').onclick = function () { grid('plan').add(); };
+    var redraw = function () { var y = window.scrollY; drawPlan(id); window.scrollTo(0, y); };
     $('c-name').value = p.name + ' (my copy)'; $('c-err').textContent = '';
     grid('plan').load({
-      readOnly: !mine,
+      readOnly: !mine, form: true, formTitle: 'a step of ' + p.name, redraw: redraw,
+      drop: function (sid) { var pl = planById(p.id); if (pl) pl.steps = pl.steps.filter(function (s) { return s.id !== sid; }); },
       cols: [
         { key: 'day', label: 'Day', cls: 'c-day', carry: true, mode: 'numeric', show: function (v) { return v === '' || v == null ? '' : String(v); },
           parse: function (s) {
@@ -2618,7 +2630,8 @@ window.BALE_ART = "<symbol id=\"bale-fresh\" viewBox=\"0 0 520 360\">\n<ellipse 
         { key: 'note', label: 'Note', cls: 'c-notes', spell: true, parse: plain, show: String }
       ],
       rows: p.steps.map(function (st) { return { id: st.id, vals: { day: st.day, treatment: st.treatment, water: st.water, note: st.note } }; }),
-      blank: function (prev) { return { day: prev && prev.day ? prev.day + 1 : 1, treatment: '', water: '', note: '' }; },
+      // A new step: the day after the plan's last.
+      blank: function () { var last = p.steps[p.steps.length - 1]; return { day: last ? last.day + 1 : 1, treatment: '', water: '', note: '' }; },
       empty: function (v) { return !v.treatment && !v.water && !v.note; },
       check: function (v) { return v.day === '' ? { err: 'Each step needs its day.', col: 'day' } : null; },
       saveMany: function (steps) { return api('planStepSaveMany', { plan: p.id, steps: steps }); },

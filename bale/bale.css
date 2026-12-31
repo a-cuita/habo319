@@ -224,6 +224,12 @@ body.is-wide { max-width: 1100px; }
   .bg-sheet-log.is-form td.c-temp::before { content: '· '; color: var(--text-dim); }
   .bg-sheet-log.is-form td.c-temp::after, .bg-sheet-gh.is-form td.c-temp::after { content: '°F'; }
   .bg-sheet-log.is-form td.c-treat { order: 7; flex-basis: 100%; }
+  /* A plan's day (|C1841): Day 4 and what to do on the first line; the water, then the note, under it. */
+  .bg-sheet-plan.is-form td.c-day { order: 1; font-weight: 800; white-space: nowrap; }
+  .bg-sheet-plan.is-form td.c-day::before { content: 'Day '; }
+  .bg-sheet-plan.is-form td.c-treat { order: 2; font-weight: 600; flex: 1 1 60%; }
+  .bg-sheet-plan.is-form td.c-water { order: 6; flex-basis: 100%; }
+  .bg-sheet-plan.is-form td.c-notes { display: block !important; -webkit-line-clamp: unset; overflow: visible; }
   /* A pile's (S12-P19): Turned on the first line, what went in under what it got. */
   .bg-sheet-log.is-form td.c-turned { order: 4; font-weight: 700; color: #7a5230; }
   .bg-sheet-log.is-form td.c-turned::before { content: '· '; color: var(--text-dim); font-weight: 400; }

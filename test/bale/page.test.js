@@ -226,14 +226,34 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await menu(pg, 'go-plans');
   await pg.click('#plans-templates li >> nth=1 >> [data-go]');
   await pg.waitForSelector('#v-plan:not([hidden])');
+  // |C1841: a plan's days, each its own row in alternating light colors; a template's for reading, with no Add a step.
+  const tpl = await pg.evaluate(() => ({ form: document.getElementById('plan-table').classList.contains('is-form'), rows: document.querySelectorAll('#plan-table tbody tr[data-id]').length,
+    alt: [...document.querySelectorAll('#plan-table tbody tr[data-id]')].map(tr => tr.classList.contains('is-alt') ? 1 : 0).slice(0, 4).join(''), inputs: document.querySelectorAll('#plan-table input').length,
+    add: document.getElementById('plan-add').hidden }));
+  check('a template\'s days: one row each, in alternating light colors, nothing to type into, and no Add a step (|C1841)', tpl.form && tpl.rows === 13 && tpl.alt === '0101' && tpl.inputs === 0 && tpl.add, tpl);
+  await pg.click('#plan-table tbody tr[data-id] >> nth=0');
+  check('…and a tap on a template\'s day opens nothing', await pg.locator('#rec:not([hidden])').count() === 0, '');
   await pg.fill('#c-name', 'Water soak, then organic');
   await pg.click('#copy-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelector('#plan-name').textContent === 'Water soak, then organic' && document.querySelectorAll('#plan-table input').length > 0);
-  await cell(pg, 'plan-table', 0, 'treatment').fill('Water only');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'plan-table', 0);
+  await pg.waitForFunction(() => document.querySelector('#plan-name').textContent === 'Water soak, then organic' && !document.getElementById('plan-add').hidden);
+  // Your own plan: tap a day to open it, locked, as the log's records open; unlock it, change it, Save.
+  await pg.click('#plan-table tbody tr[data-id] >> nth=0');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('your own plan\'s day opens with a tap, locked', (await pg.textContent('#rec-title')) === 'A step of Water soak, then organic' && await pg.isDisabled('#rec-treatment'), await pg.textContent('#rec-title'));
+  await pg.click('#rec-lock');
+  await pg.fill('#rec-treatment', 'Water only');
+  await pg.click('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden);
   const myPlan = () => data().plans.find(p => p.name === 'Water soak, then organic');
-  check('a step of your own plan, saved in the background as you leave its row', myPlan().steps[0].treatment === 'Water only' && calls.some(c => c.action === 'planStepSaveMany'), myPlan().steps[0]);
+  check('a step of your own plan, changed in its form and saved', myPlan().steps[0].treatment === 'Water only' && calls.some(c => c.action === 'planStepSaveMany') &&
+    (await pg.textContent('#plan-table tbody tr[data-id] >> nth=0')).includes('Water only'), myPlan().steps[0]);
+  await pg.click('#plan-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('Add a step: a new day, the day after the plan\'s last', (await pg.inputValue('#rec-day')) === '18' && (await pg.textContent('#rec-title')) === 'Add a step of Water soak, then organic', await pg.inputValue('#rec-day'));
+  await pg.fill('#rec-treatment', 'Check the bale');
+  await pg.click('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden && document.querySelectorAll('#plan-table tbody tr[data-id]').length === 14);
+  check('…added, at the end, as its own row', myPlan().steps.slice(-1)[0].day === 18 && myPlan().steps.slice(-1)[0].treatment === 'Check the bale', myPlan().steps.slice(-1)[0]);
 
   // The log (11, 12, 14): the bale by dropdown, the date by calendar or typed, each row saved in the background.
   await pg.click('#v-plan [data-go="#/plans"]');
@@ -956,6 +976,13 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await menu(pg, 'go-plans', true);
   await pg.waitForSelector('#v-plans:not([hidden])');
   check('the plans list compost\'s template, for compost piles', /Hot compost, about three weeks\s*For compost piles · 7 steps · Pile 1/.test(await pg.textContent('#plans-templates')), await pg.textContent('#plans-templates'));
+  await pg.tap('#plans-templates li >> nth=2 >> [data-go]');
+  await pg.waitForSelector('#v-plan:not([hidden])');
+  const planCards = await pg.evaluate(() => { const rs = [...document.querySelectorAll('#plan-table tbody tr[data-id]')];
+    return { n: rs.length, card: getComputedStyle(rs[0]).display, alt: getComputedStyle(rs[1]).backgroundColor !== getComputedStyle(rs[0]).backgroundColor, first: rs[0].textContent, wide: document.documentElement.scrollWidth <= innerWidth,
+    noteWhole: (n => n.scrollHeight <= n.clientHeight + 1)(rs[0].querySelector('.c-notes')) }; });
+  check('on a phone, compost\'s days are cards you scroll, alternating light colors, none wider than the screen (|C1841)', planCards.n === 7 && planCards.card === 'flex' && planCards.alt && planCards.wide && /^1Build it/.test(planCards.first) && planCards.noteWhole, planCards);
+  await shot(pg, '19e-compost-plan');
   check('compost: no page errors', errs.length === 0, errs);
   await ctx.close();
 

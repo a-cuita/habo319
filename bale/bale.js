@@ -1578,7 +1578,8 @@
     show('v-plans');
   }
 
-  // One plan: its steps by day. A template is read only; your own is typed into, like the log.
+  // One plan: its steps by day, a list you scroll, each day its own card in alternating light colors, as the log's records
+  // are (|C1841). A template is read only; your own plan's days open with a tap, locked, as the log's do, and Add a step adds one.
   function drawPlan(id) {
     var p = planById(id), mine = p.kind === 'Mine', from = planById(p.from);
     var on = state.data.bales.filter(function (b) { return b.plan === p.id; }).map(function (b) { return b.name; });
@@ -1590,11 +1591,15 @@
       '. ' + (on.length ? (piles ? 'Piles on it: ' : 'Bales on it: ') + on.join(', ') + '.' : piles ? 'No pile is on it yet.' : 'No bale is on it yet.');
     $('plan-rename').hidden = !mine;
     $('pl-name').value = p.name; $('pl-err').textContent = '';
-    $('plan-help').textContent = mine ? 'Change any cell; each row saves in the background as you leave it. A new step goes in the blank row at the bottom.'
+    $('plan-help').textContent = mine ? 'Tap a day to open it, and unlock it to change it. Add a step for a new one.'
       : 'A template isn\'t changed here. Make your own copy, below, and change that.';
+    $('plan-add').hidden = !mine;
+    $('plan-add').onclick = function () { grid('plan').add(); };
+    var redraw = function () { var y = window.scrollY; drawPlan(id); window.scrollTo(0, y); };
     $('c-name').value = p.name + ' (my copy)'; $('c-err').textContent = '';
     grid('plan').load({
-      readOnly: !mine,
+      readOnly: !mine, form: true, formTitle: 'a step of ' + p.name, redraw: redraw,
+      drop: function (sid) { var pl = planById(p.id); if (pl) pl.steps = pl.steps.filter(function (s) { return s.id !== sid; }); },
       cols: [
         { key: 'day', label: 'Day', cls: 'c-day', carry: true, mode: 'numeric', show: function (v) { return v === '' || v == null ? '' : String(v); },
           parse: function (s) {
@@ -1608,7 +1613,8 @@
         { key: 'note', label: 'Note', cls: 'c-notes', spell: true, parse: plain, show: String }
       ],
       rows: p.steps.map(function (st) { return { id: st.id, vals: { day: st.day, treatment: st.treatment, water: st.water, note: st.note } }; }),
-      blank: function (prev) { return { day: prev && prev.day ? prev.day + 1 : 1, treatment: '', water: '', note: '' }; },
+      // A new step: the day after the plan's last.
+      blank: function () { var last = p.steps[p.steps.length - 1]; return { day: last ? last.day + 1 : 1, treatment: '', water: '', note: '' }; },
       empty: function (v) { return !v.treatment && !v.water && !v.note; },
       check: function (v) { return v.day === '' ? { err: 'Each step needs its day.', col: 'day' } : null; },
       saveMany: function (steps) { return api('planStepSaveMany', { plan: p.id, steps: steps }); },
