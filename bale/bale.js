@@ -304,7 +304,7 @@
   function recordLine(rs, withTreatment) {
     return rs.map(function (r) {
       return [fmtClock(r.time), r.temp !== '' ? r.temp + '°F' : '', withTreatment === false ? '' : r.treatment, r.turned ? 'Turned' : '',
-        r.wentIn ? 'In: ' + itemsText(r.wentIn) : '', r.notes].filter(Boolean).join(' · ');
+        r.wentIn ? 'In: ' + itemsText(r.wentIn) : '', (r.observed || []).length ? 'Seen: ' + r.observed.map(function (x) { return x.name + ', ' + x.level.toLowerCase(); }).join('; ') : '', r.notes].filter(Boolean).join(' · ');
     }).join('; ');
   }
   function inLines(v) { return String(v || '').split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -353,8 +353,44 @@
   function injectArt() {
     if (!window.BALE_ART || $('bale-art-defs')) return;
     var holder = document.createElement('div');
-    holder.innerHTML = '<svg id="bale-art-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">' + window.BALE_ART + SPROUT + '</svg>';
+    holder.innerHTML = '<svg id="bale-art-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">' + window.BALE_ART + SPROUT + plantSymbols() + '</svg>';
     document.body.insertBefore(holder.firstChild, document.body.firstChild);
+  }
+
+  /* ── The plants (S12-U18): a planting whose What names one shows that plant, at its stage ── */
+
+  // Five stages each, from the ChatGPT pictures (plants.js): seedling, sprout, young, full grown, and wilted.
+  var PLANTS = window.BALE_PLANTS || {};
+  // Days to full grown, from common seed-packet guidance: a stage by days since planting, wilted once the bale's finished.
+  var PLANT_DAYS = { 'pak choi': 45, kale: 60, romaine: 70 };
+  var PLANT_WORDS = [[/pak\s*cho[iy]|bok\s*cho[iy]|pac\s*choi/i, 'pak choi'], [/kale/i, 'kale'], [/romaine|lettuce/i, 'romaine']];
+  function plantSymbols() {
+    return Object.keys(PLANTS).map(function (k) {
+      return PLANTS[k].map(function (im, i) {
+        return '<symbol id="plant-' + k.replace(/\s+/g, '') + '-' + (i + 1) + '" viewBox="0 0 ' + im.w + ' ' + im.h + '"><image href="' + im.src + '" width="' + im.w + '" height="' + im.h + '"/></symbol>';
+      }).join('');
+    }).join('');
+  }
+  function plantKind(p) { var hit = PLANT_WORDS.filter(function (x) { return x[0].test(p.what || ''); })[0]; return hit && PLANTS[hit[1]] ? hit[1] : ''; }
+  // Its stage, 1 to 5: under a week, a seedling; then a sprout, young, and full grown by the plant's days; wilted on a finished bale.
+  function plantStage(p, st) {
+    if (st === 'spent') return 5;
+    var d = p.planted ? dayNum(p.planted, today()) - 1 : 0, full = PLANT_DAYS[plantKind(p)] || 60;
+    return d < 7 ? 1 : d < full * 0.35 ? 2 : d < full * 0.75 ? 3 : 4;
+  }
+  // A planting drawn with its foot at x, y: its plant at its stage where there's one, else the sprout. scale: its height at full grown.
+  // A planting's drawn size: its plant's at its stage, or the sprout's.
+  function plantSize(p, st, scale) {
+    var k = plantKind(p);
+    if (!k) return { w: scale, h: scale * 1.06 };
+    var n = plantStage(p, st), im = PLANTS[k][n - 1], h = scale * [0.5, 0.68, 0.84, 1, 0.94][n - 1] * 1.6;
+    return { w: h * im.w / im.h, h: h };
+  }
+  function plantUse(p, st, x, y, scale) {
+    var k = plantKind(p);
+    if (!k) return '<use class="bg-sprout" href="#sprout" x="' + (x - scale * 0.5).toFixed(1) + '" y="' + (y - scale * 0.94).toFixed(1) + '" width="' + scale.toFixed(1) + '" height="' + (scale * 1.06).toFixed(1) + '"></use>';
+    var n = plantStage(p, st), im = PLANTS[k][n - 1], h = scale * [0.5, 0.68, 0.84, 1, 0.94][n - 1] * 1.6, w = h * im.w / im.h;
+    return '<use class="bg-plant" data-plant="' + k + '-' + n + '" href="#plant-' + k.replace(/\s+/g, '') + '-' + n + '" x="' + (x - w / 2).toFixed(1) + '" y="' + (y - h * 0.93).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '"></use>';
   }
   // The cartoon's faces, as tools/bale_art.py draws each stage: the front's corners A (top left), B, C, D,
   // and A2, B2, C2 the same corners at the back.
@@ -414,13 +450,116 @@
       out = shadow + '<path d="M50,318 C90,250 150,150 250,128 C330,112 400,190 470,318 Z" fill="' + body + '" stroke="#3b2414" stroke-width="5" stroke-linejoin="round"/>' +
         pileBits(st, PILE_BITS) + (st === 'cooking' ? steam([210, 260, 310], 118) : '');
     }
-    return '<svg class="bg-art bg-pile-art" viewBox="0 0 520 360" role="img" aria-label="' + PILE_WORD[st] + ' compost ' + esc(kind.toLowerCase()) + '">' + out + '</svg>';
+    var obs = seenOn(b);
+    return '<svg class="bg-art bg-pile-art" viewBox="0 0 520 360" role="img" aria-label="' + PILE_WORD[st] + ' compost ' + esc(kind.toLowerCase()) + esc(seenWords(obs)) + '">' + out + overlay(kind === 'Bin' || kind === 'Tumbler' ? kind : 'Open pile', st, obs) + '</svg>';
   }
-  function artOf(b) { return isPile(b) ? pileArt(b) : art(stage(b), plantingsOf(b)); }
-  function art(st, plantings) {
-    var sprouts = (plantings || []).map(function (p) { return sproutAt(st, p); }).sort(function (u, v) { return u[1] - v[1]; });
-    return '<svg class="bg-art" viewBox="0 0 520 360" role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + '"><use href="#bale-' + st + '"></use>' +
-      sprouts.map(function (q) { return '<use class="bg-sprout" href="#sprout" x="' + (q[0] - 18).toFixed(1) + '" y="' + (q[1] - 36).toFixed(1) + '" width="36" height="38"></use>'; }).join('') + '</svg>';
+  function artOf(b) { return isPile(b) ? pileArt(b) : art(stage(b), plantingsOf(b), seenOn(b)); }
+
+  /* ── What was seen (S12-U18): flies, a smell, fungus, drawn over a bale or a pile from its latest record ── */
+
+  function observationList() { return (state.data && state.data.observations) || []; }
+  function observationNamed(name) { var n = String(name || '').toLowerCase(); return observationList().filter(function (o) { return o.name.toLowerCase() === n; })[0] || null; }
+  // The latest record's observations, each with its kind's picture and its level, 0 to 2 (|Q1244 (a): the latest record's).
+  function seenOn(b) {
+    var last = logOf(b).slice(-1)[0];
+    return (last && last.observed || []).map(function (x) {
+      var o = observationNamed(x.name), i = o ? o.levels.indexOf(x.level) : -1, n = o ? o.levels.length : 3;
+      return Object.assign({}, x, { picture: o ? o.picture : '', step: i < 0 ? 0 : Math.round(i * 2 / Math.max(1, n - 1)), date: last.date });
+    });
+  }
+  function seenWords(obs) { return (obs || []).length ? ', with ' + obs.map(function (x) { return x.name.toLowerCase() + ' (' + x.level.toLowerCase() + ')'; }).join(', ') : ''; }
+  // A bale's corners at its stage, as tools/bale_art.py draws it (sproutAt's).
+  function baleCorners(st) {
+    var S = STAGE_SHAPE[st], height = 140 * S.h, DX = 84, DY = -54 * (0.9 + 0.1 * S.h);
+    var A = [46 + S.spread * 0.4, 318 - height], B = [392 - S.spread * 0.2, 318 - height], C = [392 + S.spread * 0.5, 318], D = [46 - S.spread, 318];
+    return { A: A, B: B, C: C, D: D, A2: [A[0] + DX, A[1] + DY], B2: [B[0] + DX, B[1] + DY], C2: [C[0] + DX + S.spread * 0.4, C[1] + DY] };
+  }
+  // Where each thing is drawn on each kind of picture: the flies' cloud, the gas, and where fungus can grow. On a bin or a
+  // tumbler, fungus grows only on the compost you can see, never on the wood or the plastic (|C1849).
+  function obsPlaces(subject, st) {
+    if (subject === 'bale') {
+      var K = baleCorners(st), front = function (u, v) { return lerp(lerp(K.A, K.B, u), lerp(K.D, K.C, u), v); },
+        top = function (u, v) { return lerp(lerp(K.A2, K.B2, u), lerp(K.A, K.B, u), v); }, side = function (u, v) { return lerp(lerp(K.B, K.B2, u), lerp(K.C, K.C2, u), v); };
+      return { flies: [(K.A2[0] + K.B[0]) / 2, K.A2[1] - 22], gasY: (K.A[1] + K.A2[1]) / 2, gasW: K.B[0] - K.A[0], gas: [0.2, 0.42, 0.64, 0.86].map(function (u) { return lerp(lerp(K.A2, K.B2, u), lerp(K.A, K.B, u), 0.5); }),
+        spread: [front(0.2, 0.85), front(0.5, 0.9), top(0.3, 0.5), front(0.64, 0.55), top(0.7, 0.4), side(0.4, 0.7), front(0.1, 0.4), front(0.35, 0.6), top(0.5, 0.75), side(0.7, 0.4), front(0.9, 0.3), top(0.15, 0.3)],
+        patches: [front(0.3, 0.4), front(0.7, 0.7), top(0.4, 0.5), side(0.5, 0.5), front(0.5, 0.15), top(0.8, 0.3), front(0.12, 0.75), side(0.3, 0.85)], spot: true };
+    }
+    var mound = function (u, v) { var y = 140 + v * 165, w = 205 * Math.sqrt((y - 124) / 194); return [258 + (2 * u - 1) * w * 0.82, y]; };
+    var binTop = function (u, v) { return [125 + u * 345, 104 + v * 34 - Math.sin(u * Math.PI) * 18]; };
+    var door = function (u, v) { return [222 + u * 76, 150 + v * 46]; };
+    if (subject === 'Bin') return { flies: [290, 60], gasY: 100, gasW: 300, gas: [[200, 100], [290, 85], [380, 95]],
+      spread: [binTop(0.2, 0.9), binTop(0.8, 0.8), binTop(0.5, 0.7), binTop(0.35, 0.4), binTop(0.65, 0.3), binTop(0.1, 0.7), binTop(0.9, 0.5), binTop(0.45, 0.2), binTop(0.28, 0.75), binTop(0.72, 0.6), binTop(0.58, 0.9), binTop(0.15, 0.35)],
+      patches: [binTop(0.3, 0.6), binTop(0.7, 0.5), binTop(0.5, 0.3), binTop(0.15, 0.8)], small: 0.8, mould: 0.5 };
+    if (subject === 'Tumbler') return { flies: [260, 125], gasY: 140, gasW: 140, gas: [[236, 140], [284, 140]],
+      spread: [door(0.2, 0.9), door(0.75, 0.85), door(0.5, 0.95), door(0.1, 0.5), door(0.85, 0.45), door(0.4, 0.6), door(0.6, 0.3), door(0.25, 0.25), door(0.9, 0.9), door(0.5, 0.15), door(0.05, 0.85), door(0.7, 0.65)],
+      patches: [door(0.3, 0.5), door(0.7, 0.4), door(0.5, 0.8)], small: 0.5, mould: 0.35 };
+    return { flies: [255, 100], gasY: 150, gasW: 260, gas: [[200, 150], [255, 130], [315, 145]],
+      spread: [mound(0.2, 0.9), mound(0.8, 0.85), mound(0.5, 0.95), mound(0.35, 0.5), mound(0.65, 0.4), mound(0.5, 0.15), mound(0.15, 0.7), mound(0.85, 0.65), mound(0.3, 0.3), mound(0.7, 0.25), mound(0.45, 0.7), mound(0.6, 0.8)],
+      patches: [mound(0.3, 0.6), mound(0.7, 0.55), mound(0.5, 0.3), mound(0.2, 0.85), mound(0.8, 0.9), mound(0.5, 0.75)] };
+  }
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var obsSeq = 0;
+  // Flies: tiny black dots with wings, a few, then a cloud, then a swarm over all of it (|Q1241).
+  function fliesSvg(c, step) {
+    var r = rng(7 + step * 13), n = [6, 26, 80][step], rx = [85, 150, 245][step], ry = [38, 68, 150][step], dy = [0, 0, 70][step], out = '<g class="bg-ob-flies">';
+    for (var i = 0; i < n; i++) {
+      var a = r() * Math.PI * 2, d = Math.sqrt(r()), x = c[0] + Math.cos(a) * rx * d, y = c[1] + dy + Math.sin(a) * ry * d, sc = 1.1 + r() * 0.5, tilt = Math.round(r() * 60 - 30);
+      out += '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + tilt + ') scale(' + sc.toFixed(2) + ')"><ellipse cx="-3.5" cy="-4" rx="5" ry="3" transform="rotate(-30 -3.5 -4)" fill="#eef4f8" stroke="#5a6470" stroke-width="1"/>' +
+        '<ellipse cx="3.5" cy="-4" rx="5" ry="3" transform="rotate(30 3.5 -4)" fill="#eef4f8" stroke="#5a6470" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.6" ry="3.6" fill="#111"/></g>';
+    }
+    return out + '</g>';
+  }
+  // A smell: a see-through greenish-yellow gas off the top, wisps, then a cloud, then a cloud spilling down its sides (|C1848).
+  function smellSvg(P, step) {
+    var id = 'bg-gas-' + (++obsSeq), mx = P.gas.reduce(function (m, p) { return m + p[0]; }, 0) / P.gas.length, sh = '';
+    if (step === 0) P.gas.forEach(function (p, i) { sh += '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + (p[1] - 45 - (i % 2) * 12).toFixed(1) + '" rx="17" ry="44" opacity="0.6"/>'; });
+    if (step === 1) {
+      sh += '<ellipse cx="' + mx.toFixed(1) + '" cy="' + (P.gasY - 20).toFixed(1) + '" rx="' + (P.gasW / 2).toFixed(1) + '" ry="30" opacity="0.4"/>';
+      P.gas.forEach(function (p, i) { sh += '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + (p[1] - 60 - (i % 2) * 14).toFixed(1) + '" rx="34" ry="52" opacity="0.48"/>'; });
+    }
+    if (step === 2) {
+      sh += '<ellipse cx="' + mx.toFixed(1) + '" cy="' + (P.gasY - 55).toFixed(1) + '" rx="' + (P.gasW / 2 + 60).toFixed(1) + '" ry="85" opacity="0.5"/>';
+      P.gas.forEach(function (p, i) { sh += '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + (p[1] - 95 - (i % 2) * 16).toFixed(1) + '" rx="46" ry="60" opacity="0.5"/>'; });
+      sh += '<ellipse cx="' + (mx - P.gasW / 2 - 20).toFixed(1) + '" cy="' + (P.gasY + 70).toFixed(1) + '" rx="32" ry="95" opacity="0.42"/><ellipse cx="' + (mx + P.gasW / 2 + 20).toFixed(1) + '" cy="' + (P.gasY + 70).toFixed(1) + '" rx="32" ry="95" opacity="0.42"/>';
+    }
+    return '<defs><filter id="' + id + '" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="' + [7, 10, 13][step] + '"/></filter></defs><g class="bg-ob-smell" filter="url(#' + id + ')" fill="#c6d93a">' + sh + '</g>';
+  }
+  function mushroom(x, y, s) {
+    var cx = x, cy = y - s * 1.1, f = function (n) { return n.toFixed(1); };
+    return '<path d="M' + f(x) + ' ' + f(y) + 'q' + f(-s * 0.15) + ' ' + f(-s * 0.6) + ' 0 ' + f(-s * 1.1) + '" stroke="#4a2e0d" stroke-width="' + f(s * 0.55) + '" stroke-linecap="round" fill="none"/>' +
+      '<path d="M' + f(x) + ' ' + f(y) + 'q' + f(-s * 0.15) + ' ' + f(-s * 0.6) + ' 0 ' + f(-s * 1.1) + '" stroke="#fbf4e6" stroke-width="' + f(s * 0.35) + '" stroke-linecap="round" fill="none"/>' +
+      '<path d="M' + f(cx - s) + ' ' + f(cy + s * 0.1) + ' Q' + f(cx) + ' ' + f(cy - s * 1.1) + ' ' + f(cx + s) + ' ' + f(cy + s * 0.1) + ' Z" fill="#f1e3c8" stroke="#4a2e0d" stroke-width="1.6"/>' +
+      '<path d="M' + f(cx - s * 0.9) + ' ' + f(cy + s * 0.08) + ' Q' + f(cx) + ' ' + f(cy + s * 0.35) + ' ' + f(cx + s * 0.9) + ' ' + f(cy + s * 0.08) + '" fill="none" stroke="#c9ad86" stroke-width="1.6"/>';
+  }
+  // Fungus: mushrooms, then more, then covering it with white mould between. On a bale, around where it was tapped (|Q1248).
+  function fungusSvg(P, step, at) {
+    var n = [3, 7, 12][step], sizes = [22, 17, 15, 20, 14], small = P.small || 1, pts;
+    if (at) {
+      var r = rng(31), rad = [18, 34, 60][step];
+      pts = [at].concat(Array.apply(null, Array(n - 1)).map(function () { var a = r() * Math.PI * 2, d = Math.sqrt(r()) * rad; return [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d * 0.6]; }));
+      if (step === 2) pts = pts.concat(P.spread.slice(0, 6));
+    } else pts = P.spread.slice(0, n);
+    var out = '<g class="bg-ob-fungus">', id = 'bg-mould-' + (++obsSeq);
+    if (step === 2) out += '<defs><filter id="' + id + '" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter></defs><g filter="url(#' + id + ')" fill="#fff" opacity="0.8">' +
+      P.patches.map(function (p, i) { return '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" rx="' + ((28 + (i % 3) * 8) * (P.mould || 1)).toFixed(1) + '" ry="' + ((14 + (i % 2) * 6) * (P.mould || 1)).toFixed(1) + '"/>'; }).join('') + '</g>';
+    pts.map(function (p, i) { return [p, sizes[i % 5] * small]; }).sort(function (a, b) { return a[0][1] - b[0][1]; }).forEach(function (x) { out += mushroom(x[0][0], x[0][1], x[1]); });
+    return out + '</g>';
+  }
+  // Each thing seen on the latest record, drawn over its picture: flies on top, then the gas, fungus underneath.
+  function overlay(subject, st, obs) {
+    if (!obs || !obs.length) return '';
+    var P = obsPlaces(subject, st), max = function (pic) { return obs.filter(function (x) { return x.picture === pic; }).reduce(function (m, x) { return Math.max(m, x.step); }, -1); }, out = '';
+    obs.filter(function (x) { return x.picture === 'fungus'; }).forEach(function (x) {
+      out += fungusSvg(P, x.step, P.spot ? sproutAt(st, { face: x.face || 'Front side', along: x.face ? x.along : 0.75, across: x.face ? x.across : 0.85 }) : null);
+    });
+    if (max('smell') >= 0) out += smellSvg(P, max('smell'));
+    if (max('flies') >= 0) out += fliesSvg(P.flies, max('flies'));
+    return out;
+  }
+  function art(st, plantings, obs) {
+    var sprouts = (plantings || []).map(function (p) { return { p: p, q: sproutAt(st, p) }; }).sort(function (u, v) { return u.q[1] - v.q[1]; });
+    return '<svg class="bg-art" viewBox="0 0 520 360" role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + esc(seenWords(obs)) + '"><use href="#bale-' + st + '"></use>' +
+      sprouts.map(function (x) { return plantUse(x.p, st, x.q[0], x.q[1] + 2, 36); }).join('') + overlay('bale', st, obs) + '</svg>';
   }
 
   /* ── Temperature over time (|C1428, |C1430: back to 2-D): outside's daily low to high shaded at the
@@ -718,7 +857,7 @@
       if (o.readOnly || o.form) {
         // |C1668: no Edit on a record; a tap opens it, locked (the litter page's lock).
         return '<tr' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + o.cols.map(function (c) { return '<td class="ro ' + c.cls + '" data-label="' + esc(c.label) + '">' + esc(c.show(vals[c.key])) + '</td>'; }).join('') +
-          '<td class="c-st"></td></tr>';
+          (o.extra ? '<td class="ro c-extra">' + o.extra(vals) + '</td>' : '') + '<td class="c-st"></td></tr>';
       }
       return '<tr' + (id ? ' data-id="' + esc(id) + '"' : ' class="is-blank"') + '>' + o.cols.map(function (c) { return cellHtml(c, vals[c.key]); }).join('') +
         '<td class="c-st"><span class="bg-st"></span><button type="button" class="link-btn bg-rm" data-rm tabindex="-1"' + (id ? '' : ' hidden') + '>Remove</button></td></tr>';
@@ -871,6 +1010,8 @@
     tbody.addEventListener('mousedown', function (e) { if (e.target.closest('[data-use]')) e.preventDefault(); });
     tbody.addEventListener('click', function (e) {
       var use = e.target.closest('[data-use]'), rm = e.target.closest('[data-rm]'), tr = e.target.closest('tr');
+      // "Is this a common observation?" under a plain note (S12-U18, |Q1247): its own walk-through, not the record.
+      if (e.target.closest('[data-common]') && o.common && tr && tr._r && tr._r.id) { o.common(tr._r.id, rowVals(tr._r.id)); return; }
       // A record of a table entered by form opens with a tap anywhere on it, locked (|C1659, |C1668).
       if (o.form && !o.readOnly && tr && tr._r && tr._r.id) { recForm(o, tr._r.id, rowVals(tr._r.id)); return; }
       var el = e.target.getAttribute && e.target.getAttribute('data-col') ? e.target : null;
@@ -1038,7 +1179,12 @@
         html = '<select id="' + f + '" class="bg-select"><option value="">' + esc(c.blank || '') + '</option>' + c.options().map(function (x) {
           return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
       } else if (c.key === 'notes') {
-        html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>';
+        // Notes is the search for the common observations (S12-U18, |Q1247): the ones that match show under it.
+        html = '<textarea id="' + f + '" maxlength="2000" spellcheck="true">' + esc(c.show(v)) + '</textarea>' + (o.obsMatch ? '<div class="bg-obs-suggest" id="rec-obs-suggest"></div>' : '');
+      } else if (c.obs) {
+        // What was seen on this record: a tag each, above Notes, that can be taken off; fungus on a bale asks where (|Q1248).
+        html = '<input type="hidden" id="' + f + '" value="' + esc(JSON.stringify(v || [])) + '"><div class="bg-obs-tags" id="rec-obs-tags"></div>' +
+          '<p class="muted small" id="rec-obs-hint">Type in Notes, and the common observations that match show under it.</p><div class="bg-obs-where" id="rec-obs-where" hidden></div>';
       } else if (c.items) {
         // What went into a pile (S12-P19): a row for each thing, what it is, and its weight beside it if it was weighed.
         // The rows are kept in a hidden box, a line for each, as the Sheet has them.
@@ -1058,7 +1204,7 @@
           (touchOnly ? ' readonly inputmode="none"' : '') + (c.key === 'time' ? ' placeholder="Optional, e.g. 09:30"' : '') + '>';
       }
       return '<div class="ig"' + (c.only ? ' data-only="' + c.key + '"' : '') + '>' + (c.key === 'treatment' && o.suggest ? '<div class="bg-rec-label"><label for="' + f + '">' + esc(c.label) + '</label>' +
-        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.label) + '</label>') + html + '</div>';
+        '<button type="button" class="link-btn bg-rec-use is-off" id="rec-use">Use plan</button></div>' : '<label for="' + f + '">' + esc(c.formLabel || c.label) + '</label>') + html + '</div>';
     }).join('');
     // A row of What went in: its rows read back into the hidden box, a line for each ("7.5 lbs vegetable scraps").
     o.cols.forEach(function (c) {
@@ -1083,6 +1229,65 @@
         list.insertAdjacentHTML('beforeend', itemRow({ what: '', lbs: null }));
         list.lastElementChild.querySelector('.bg-item-what').focus();
       };
+    });
+    // The common observations (S12-U18): Notes is the search; a level tapped adds a tag; fungus on a bale asks where.
+    o.cols.forEach(function (c) {
+      if (!c.obs) return;
+      var box = field(c), tags = $('rec-obs-tags'), sug = $('rec-obs-suggest'), where = $('rec-obs-where'), notes = $('rec-notes'), whereAt = -1, whereFace = 'Front side';
+      var list = function () { try { return JSON.parse(box.value || '[]'); } catch (e) { return []; } };
+      var baleNow = function () { var b = o.obsBale ? o.obsBale(read().vals) : null; return b && !isPile(b) ? b : null; };
+      var drawTags = function () {
+        var l = list();
+        tags.innerHTML = l.map(function (x, i) {
+          var fungus = (observationNamed(x.name) || {}).picture === 'fungus';
+          return '<span class="bg-obs-tag"><button type="button" class="bg-obs-tag-name"' + (fungus ? ' data-where="' + i + '"' : ' tabindex="-1"') + '>' + esc(x.name) + ' · ' + esc(x.level) +
+            (x.face ? ' · ' + esc(x.face.toLowerCase()) : '') + '</button><button type="button" class="bg-obs-x" data-untag="' + i + '" aria-label="Take off ' + esc(x.name) + '">✕</button></span>';
+        }).join('');
+        $('rec-obs-hint').hidden = !!l.length;
+      };
+      var drawWhere = function () {
+        var l = list(), x = l[whereAt], b = baleNow();
+        if (!x || !b) { where.hidden = true; whereAt = -1; return; }
+        where.hidden = false;
+        where.innerHTML = '<p class="small">Where is the fungus? Turn the bale to its face, then tap the spot.</p><div class="bg-faces" role="group" aria-label="Face of the bale">' +
+          Object.keys(FACES).map(function (f) { return '<button type="button" class="choice" data-wface="' + f + '" aria-pressed="' + (f === whereFace) + '">' + f + '</button>'; }).join('') + '</div>' +
+          '<div class="bg-top bg-top-where' + (/end$/.test(whereFace) ? ' is-end' : '') + '" role="button" tabindex="0" aria-label="The bale\'s ' + whereFace.toLowerCase() + ': tap where the fungus is">' +
+          faceSvg(b, whereFace, x.face === whereFace ? { along: x.along, across: x.across } : null) + '</div>';
+      };
+      var set = function (l) { box.value = JSON.stringify(l); drawTags(); suggest(); };
+      var suggest = function () {
+        if (!sug) return;
+        var have = {}, words = (notes.value.toLowerCase().match(/[a-z]{3,}/g) || []);
+        list().forEach(function (x) { have[x.name.toLowerCase()] = 1; });
+        sug.innerHTML = o.obsMatch(words).filter(function (ob) { return !have[ob.name.toLowerCase()]; }).map(function (ob) {
+          return '<div class="bg-obs-opt"><span class="bg-obs-name">' + esc(ob.name) + '</span>' + ob.levels.map(function (l) {
+            return '<button type="button" class="bg-chip" data-obs="' + esc(ob.name) + '" data-level="' + esc(l) + '">' + esc(l) + '</button>'; }).join('') + '</div>';
+        }).join('');
+      };
+      notes.addEventListener('input', suggest);
+      if (sug) sug.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-obs]');
+        if (!t) return;
+        var name = t.getAttribute('data-obs'), l = list().filter(function (x) { return x.name !== name; });
+        l.push({ name: name, level: t.getAttribute('data-level') });
+        set(l);
+        if ((observationNamed(name) || {}).picture === 'fungus' && baleNow()) { whereAt = l.length - 1; whereFace = 'Front side'; drawWhere(); }
+      });
+      tags.addEventListener('click', function (e) {
+        var x = e.target.closest('[data-untag]'), w = e.target.closest('[data-where]');
+        if (x) { var l = list(); l.splice(Number(x.getAttribute('data-untag')), 1); whereAt = -1; where.hidden = true; set(l); return; }
+        if (w && baleNow()) { whereAt = Number(w.getAttribute('data-where')); whereFace = list()[whereAt].face || 'Front side'; drawWhere(); }
+      });
+      where.addEventListener('click', function (e) {
+        var f = e.target.closest('[data-wface]');
+        if (f) { whereFace = f.getAttribute('data-wface'); drawWhere(); return; }
+        var svg = e.target.closest('svg');
+        if (!svg || whereAt < 0) return;
+        var at = spotOf(svg, whereFace, e), l = list();
+        l[whereAt] = Object.assign({}, l[whereAt], { face: whereFace, along: Math.round(at.along * 100) / 100, across: Math.round(at.across * 100) / 100 });
+        box.value = JSON.stringify(l); drawTags(); drawWhere();
+      });
+      drawTags(); suggest();
     });
     // A box for some records only (S12-P19): a pile's Turned and What went in show once its record is a pile's.
     var only = function () {
@@ -1285,7 +1490,10 @@
     $('bale-plant-card').hidden = pile;
     $('pile-in-card').hidden = !pile;
     if (pile) drawWentIn(b);
-    var det = pile ? '' : detailsLine(b);
+    var det = pile ? '' : detailsLine(b), seen = seenOn(b);
+    // What was seen on its latest record, in words, the ones with no picture of their own too (S12-U18).
+    $('bale-seen').hidden = !seen.length;
+    $('bale-seen').textContent = seen.length ? 'Seen ' + fmtDay(seen[0].date) + ': ' + seen.map(function (x) { return x.name + ', ' + x.level.charAt(0).toLowerCase() + x.level.slice(1); }).join(' · ') : '';
     $('bale-sub').innerHTML = esc(planLabel(b) + ' · ' + dayLabel(b)) + (det ? '<br><span class="bg-details-line">' + esc(det) + '</span>' : '');
     // Its diagram, for plantings (4).
     if (!pile) drawTop(b);
@@ -1368,7 +1576,16 @@
   // One face of the bale, end to end across the page, in proportion: the top shows the cut ends,
   // the sides and ends show the twine. Its plantings are numbered dots; a dashed ring marks a new tap.
   function drawTop(b) {
-    var face = state.face, W = FACES[face][0], H = FACES[face][1], P = 8, i;
+    var face = state.face;
+    $('bale-top').innerHTML = faceSvg(b, face, state.spot);
+    $('bale-top').className = 'bg-top' + (/end$/.test(face) ? ' is-end' : '');
+    $('bale-top').setAttribute('aria-label', 'The bale\'s ' + face.toLowerCase() + ': tap where you planted');
+    document.querySelectorAll('[data-face]').forEach(function (btn) { btn.setAttribute('aria-pressed', String(btn.getAttribute('data-face') === face)); });
+  }
+  // One face of a bale, drawn to tap: its plantings, and a dashed ring at the spot tapped. The plantings' and the
+  // fungus's "where" both use it (S12-U18, |Q1248: the plantings' pattern).
+  function faceSvg(b, face, spot) {
+    var W = FACES[face][0], H = FACES[face][1], P = 8, i;
     var fill = { fresh: '#f5d56e', cooking: '#d9ad58', spent: '#7d5c3a' }[stage(b)];
     var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="bg-top-svg"><rect x="' + P + '" y="' + P + '" width="' + (W - 2 * P) + '" height="' + (H - 2 * P) + '" rx="12" fill="' + fill + '" stroke="#55350f" stroke-width="3"/>';
     if (face === 'Top') {
@@ -1391,18 +1608,22 @@
       if (p.face !== face) return;
       var cx = P + p.along * (W - 2 * P), cy = P + p.across * (H - 2 * P);
       // A sprout, standing where it was planted, with its number.
-      out += '<use class="bg-sprout" href="#sprout" x="' + (cx - 17).toFixed(1) + '" y="' + (cy - 33).toFixed(1) + '" width="34" height="36"></use>' +
-        '<circle cx="' + (cx + 13).toFixed(1) + '" cy="' + (cy - 24).toFixed(1) + '" r="9" fill="#fff" stroke="#2f6b2f" stroke-width="2"/>' +
-        '<text x="' + (cx + 13).toFixed(1) + '" y="' + (cy - 20).toFixed(1) + '" text-anchor="middle" class="bg-dot-n">' + (n + 1) + '</text>';
+      // Its number at the plant's top right, clear of its leaves.
+      var sz = plantSize(p, stage(b), 34), bx = cx + Math.max(13, sz.w * 0.5 + 2), by = cy + 3 - sz.h * 0.93 + 4;
+      out += plantUse(p, stage(b), cx, cy + 3, 34) +
+        '<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="9" fill="#fff" stroke="#2f6b2f" stroke-width="2"/>' +
+        '<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" class="bg-dot-n">' + (n + 1) + '</text>';
     });
-    if (state.spot) {
-      var sx = P + state.spot.along * (W - 2 * P), sy = P + state.spot.across * (H - 2 * P);
+    if (spot) {
+      var sx = P + spot.along * (W - 2 * P), sy = P + spot.across * (H - 2 * P);
       out += '<circle cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="12" fill="none" stroke="#2563eb" stroke-width="3" stroke-dasharray="4 3"/>';
     }
-    $('bale-top').innerHTML = out + '</svg>';
-    $('bale-top').className = 'bg-top' + (/end$/.test(face) ? ' is-end' : '');
-    $('bale-top').setAttribute('aria-label', 'The bale\'s ' + face.toLowerCase() + ': tap where you planted');
-    document.querySelectorAll('[data-face]').forEach(function (btn) { btn.setAttribute('aria-pressed', String(btn.getAttribute('data-face') === face)); });
+    return out + '</svg>';
+  }
+  // Where a tap on a face's picture falls, 0 to 1 along it and across it.
+  function spotOf(svg, face, e) {
+    var r = svg.getBoundingClientRect(), P = 8 / FACES[face][0] * r.width, Q = 8 / FACES[face][1] * r.height;
+    return { along: Math.min(1, Math.max(0, (e.clientX - r.left - P) / (r.width - 2 * P))), across: Math.min(1, Math.max(0, (e.clientY - r.top - Q) / (r.height - 2 * Q))) };
   }
   function drawDetails(b) {
     $('b-details').innerHTML = (state.data.fields || []).map(function (f, i) {
@@ -1450,6 +1671,72 @@
     return list.filter(function (r) { return !ids[r.id] && (!keep || keep(r)); }).concat(rows);
   }
 
+  // Words a gardener might type for the first three, beside their names and kinds (S12-U18).
+  var OBS_WORDS = { flies: ['fly', 'flies', 'insect', 'bug', 'bugs'], ammonia: ['ammonia', 'smell', 'smelly', 'stink', 'stinky', 'odor', 'odour'],
+    fungus: ['fungus', 'fungi', 'mushroom', 'mushrooms', 'mold', 'mould', 'moldy', 'mouldy', 'mycelium', 'toadstool'] };
+  // The common observations a note's words match: a word starting one of theirs, or theirs starting it (|Q1247).
+  function obsMatch(words) {
+    return observationList().filter(function (ob) {
+      var ts = ((ob.name + ' ' + ob.kind).toLowerCase().match(/[a-z]{3,}/g) || []).concat(OBS_WORDS[ob.name.toLowerCase()] || []);
+      return words.some(function (w) { return ts.some(function (t) { return t.indexOf(w) === 0 || w.indexOf(t) === 0; }); });
+    });
+  }
+  // Making a plain note a common observation (|Q1247, |Q1251): its name, its kind (one of the list's, or a new one), its levels,
+  // two to four, and this record's level. Then it's on everyone's list, and on this record.
+  var commonBox = null;
+  function commonForm(rid, vals, redraw) {
+    if (!commonBox) {
+      commonBox = document.createElement('div');
+      commonBox.className = 'bg-rec'; commonBox.id = 'obs-new'; commonBox.hidden = true;
+      commonBox.innerHTML = '<div class="bg-rec-box" role="dialog" aria-modal="true" aria-labelledby="on-title"><div class="bg-dialog-head"><h2 id="on-title">A common observation</h2>' +
+        '<button class="link-btn" type="button" id="on-close">Close</button></div><form id="on-form" novalidate><p class="muted small" id="on-note"></p>' +
+        '<div class="ig"><label for="on-name">Its name</label><input id="on-name" maxlength="40" placeholder="e.g. Gnats" autocomplete="off"></div>' +
+        '<div class="ig"><label for="on-kind">Its kind</label><select id="on-kind" class="bg-select"></select></div>' +
+        '<div class="ig" id="on-newkind-wrap" hidden><label for="on-newkind">The new kind</label><input id="on-newkind" maxlength="30" autocomplete="off"></div>' +
+        '<div class="ig"><label for="on-l1">Its levels, two to four, a word or two each</label><div class="bg-on-levels">' +
+        ['e.g. A few', 'e.g. Lots', 'Optional', 'Optional'].map(function (ph, i) { return '<input id="on-l' + (i + 1) + '" maxlength="40" placeholder="' + ph + '" autocomplete="off" aria-label="Level ' + (i + 1) + '">'; }).join('') + '</div></div>' +
+        '<div class="ig"><label for="on-level">On this record</label><select id="on-level" class="bg-select"></select></div><p class="err" id="on-err"></p>' +
+        '<div class="bg-rec-btns"><button class="btn btn-primary" type="submit" id="on-save">Save</button></div></form></div>';
+      document.body.appendChild(commonBox);
+      $('on-close').onclick = function () { commonBox.hidden = true; };
+      $('on-kind').onchange = function () { $('on-newkind-wrap').hidden = this.value !== '__new'; };
+      var levelsNow = function () { return [1, 2, 3, 4].map(function (i) { return $('on-l' + i).value.trim(); }).filter(Boolean); };
+      commonBox.levelsNow = levelsNow;
+      commonBox.querySelector('.bg-on-levels').addEventListener('input', function () {
+        var was = $('on-level').value;
+        $('on-level').innerHTML = levelsNow().map(function (l) { return '<option' + (l === was ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');
+      });
+    }
+    var kinds = [];
+    observationList().forEach(function (o) { if (o.kind && kinds.indexOf(o.kind) === -1) kinds.push(o.kind); });
+    $('on-kind').innerHTML = '<option value="">Choose one…</option>' + kinds.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '<option value="__new">A new kind…</option>';
+    $('on-newkind-wrap').hidden = true; $('on-newkind').value = ''; $('on-name').value = ''; $('on-err').textContent = '';
+    [1, 2, 3, 4].forEach(function (i) { $('on-l' + i).value = ''; });
+    $('on-level').innerHTML = '';
+    $('on-note').textContent = 'Your note: "' + vals.notes + '"';
+    $('on-form').onsubmit = function (e) {
+      e.preventDefault();
+      $('on-err').textContent = '';
+      var kind = $('on-kind').value === '__new' ? $('on-newkind').value.trim() : $('on-kind').value, levels = commonBox.levelsNow(), name = $('on-name').value.trim(), level = $('on-level').value;
+      if (!name) { $('on-err').textContent = 'Give it a name, like Gnats.'; $('on-name').focus(); return; }
+      if (!kind) { $('on-err').textContent = 'Choose its kind, or type a new one.'; return; }
+      if (levels.length < 2) { $('on-err').textContent = 'Give it two levels at least, a word or two each.'; $('on-l1').focus(); return; }
+      writing('Saving…', 'observationAdd', { name: name, kind: kind, levels: levels }).then(function () {
+        var done = cover('Saving…'), row = Object.assign({ key: 'common', id: rid }, vals, { observed: (vals.observed || []).concat([{ name: name, level: level || levels[0] }]) });
+        return api('logSaveMany', { rows: [row] }).then(function (d) {
+          done();
+          var res = (d.results || [])[0];
+          if (res && res.error) throw new Error(res.error);
+          state.data.log = mergeRows(state.data.log, d.log);
+          commonBox.hidden = true; redraw();
+          notice(name + ' is a common observation now, and on this record.', true);
+        }, function (err) { done(); throw err; });
+      }).catch(function (err) { $('on-err').textContent = err.message; });
+    };
+    commonBox.hidden = false;
+    if (!TOUCH) $('on-name').focus();
+  }
+
   // The log: the garden's rows (or one bale's), oldest first, and a blank row at the bottom.
   function drawLog(only) {
     var g = garden(), bs = bales(g), ids = {};
@@ -1486,8 +1773,13 @@
             var s = String(v || '').trim();
             return inLines(s).some(function (x) { return /^[\d.]+ lbs$/.test(x); }) ? { err: 'What went in: say what each weight is.' } : { v: s };
           }, show: itemsText });
+    // What was seen (S12-U18): a tag each above Notes; Notes is the search.
+    cols.push({ key: 'observed', label: 'Seen', formLabel: 'Common observations', cls: 'c-obs', obs: true,
+      parse: function (v) { try { var l = typeof v === 'string' ? JSON.parse(v || '[]') : (v || []); return { v: Array.isArray(l) ? l : [] }; } catch (e) { return { v: [] }; } },
+      show: function (v) { return (v || []).map(function (x) { return x.name + ' · ' + x.level; }).join(', '); } });
     cols.push({ key: 'notes', label: 'Notes', cls: 'c-notes', spell: true, parse: plain, show: String });
-    $('log-table').tHead.innerHTML = '<tr>' + cols.map(function (c) { return '<th class="' + c.cls + '">' + esc(c.label) + '</th>'; }).join('') + '<th class="c-st"><span class="sr">Edit</span></th></tr>';
+    $('log-table').tHead.innerHTML = '<tr>' + cols.map(function (c) { return '<th class="' + c.cls + '">' + esc(c.label) + '</th>'; }).join('') +
+      '<th class="c-extra"><span class="sr">Common observation</span></th><th class="c-st"><span class="sr">Edit</span></th></tr>';
     var blank = grid('log').load({
       readOnly: !!state.viewing,
       // In one bale's log, a record is that bale's: its form has no Bale box (|S12-U17, 2).
@@ -1495,15 +1787,21 @@
       drop: function (id) { state.data.log = state.data.log.filter(function (r) { return r.id !== id; }); },
       cols: cols,
       rows: state.data.log.filter(function (r) { return only ? r.bale === only : ids[r.bale]; }).sort(byWhen).map(function (r) {
-        return { id: r.id, vals: { date: r.date, time: r.time, bale: r.bale, temp: r.temp, treatment: r.treatment, notes: r.notes, turned: r.turned ? 'Yes' : '', wentIn: r.wentIn || '' } };
+        return { id: r.id, vals: { date: r.date, time: r.time, bale: r.bale, temp: r.temp, treatment: r.treatment, notes: r.notes, turned: r.turned ? 'Yes' : '', wentIn: r.wentIn || '', observed: r.observed || [] } };
       }),
-      blank: function (prev) { return { date: prev && prev.date ? prev.date : today(), time: '', bale: only || '', temp: '', treatment: '', notes: '', turned: '', wentIn: '' }; },
-      empty: function (v) { return v.temp === '' && !v.treatment && !v.notes && !v.time && !v.turned && !v.wentIn; },
+      blank: function (prev) { return { date: prev && prev.date ? prev.date : today(), time: '', bale: only || '', temp: '', treatment: '', notes: '', turned: '', wentIn: '', observed: [] }; },
+      empty: function (v) { return v.temp === '' && !v.treatment && !v.notes && !v.time && !v.turned && !v.wentIn && !(v.observed || []).length; },
+      // The common observations (S12-U18): the ones a note's words match; the record's bale, for fungus's where.
+      obsMatch: obsMatch,
+      obsBale: function (v) { return v.bale ? ids[v.bale] || null : null; },
+      // A plain note gets "Is this a common observation?" under it (|Q1247).
+      extra: function (v) { return v.notes && !(v.observed || []).length && !state.viewing ? '<button type="button" class="link-btn bg-common" data-common>Is this a common observation?</button>' : ''; },
+      common: function (rid, v) { commonForm(rid, v, redraw); },
       check: function (v) {
         if (!v.date) return { err: 'Each row needs a date.', col: 'date' };
         if (!v.bale) return { err: piles ? 'Which bale or pile? Choose one in Bale or pile.' : 'Which bale? Choose one in Bale.', col: 'bale' };
         var pile = isPile(ids[v.bale]);
-        if (v.temp === '' && !v.treatment && !v.notes && !(pile && (v.turned || v.wentIn))) {
+        if (v.temp === '' && !v.treatment && !v.notes && !(v.observed || []).length && !(pile && (v.turned || v.wentIn))) {
           return { err: pile ? 'Add a temperature, what went in, a turn or a note.' : 'Add a temperature, a treatment or a note.', col: 'temp' };
         }
         return null;
@@ -1869,8 +2167,8 @@
     top.addEventListener('click', function (e) {
       var svg = top.querySelector('svg');
       if (!svg) return;
-      var r = svg.getBoundingClientRect(), P = 8 / FACES[state.face][0] * r.width, Q = 8 / FACES[state.face][1] * r.height;
-      pickSpot((e.clientX - r.left - P) / (r.width - 2 * P), (e.clientY - r.top - Q) / (r.height - 2 * Q));
+      var at = spotOf(svg, state.face, e);
+      pickSpot(at.along, at.across);
     });
     top.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickSpot(0.5, 0.5); } });
     $('p-cancel').onclick = function () { state.spot = null; $('plant-form').hidden = true; drawTop(bale(state.baleId)); };

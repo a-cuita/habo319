@@ -273,8 +273,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
   const labels = await pg.locator('#rec-fields label').allTextContents();
-  check('Add a record opens a form over the screen: Date (today, Dec 20), Time, Bale, Temp °F, Treatment and Notes, with Save', (await pg.textContent('#rec-title')) === 'Add a log record' &&
-    (await pg.inputValue('#rec-date')) === 'Dec 20' && labels.join('|') === 'Date|Time|Bale|Temp °F|Treatment|Notes' && await visible(pg, 'rec-save'), [await pg.inputValue('#rec-date'), labels]);
+  check('Add a record opens a form over the screen: Date (today, Dec 20), Time, Bale, Temp °F, Treatment, Common observations (S12-U18) and Notes, with Save', (await pg.textContent('#rec-title')) === 'Add a log record' &&
+    (await pg.inputValue('#rec-date')) === 'Dec 20' && labels.join('|') === 'Date|Time|Bale|Temp °F|Treatment|Common observations|Notes' && await visible(pg, 'rec-save'), [await pg.inputValue('#rec-date'), labels]);
   check('a new record has no Remove; its Bale is a dropdown of the garden\'s bales, ready to pick', !(await visible(pg, 'rec-remove')) &&
     (await pg.locator('#rec-bale option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4' && await pg.evaluate(() => document.activeElement.id) === 'rec-bale', '');
   await pg.click('#rec-date');
@@ -401,9 +401,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.getAttribute('#log-filter .bg-chip >> nth=1', 'aria-pressed')) === 'true', [await pg.textContent('#log-title'), rowsShown]);
   await pg.click('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
-  check('its Add a record is Castings\'s, with no Bale box: Date, Time, Temp °F, Treatment and Notes (|S12-U17)', (await pg.inputValue('#rec-bale')) === id('Castings') &&
+  check('its Add a record is Castings\'s, with no Bale box: Date, Time, Temp °F, Treatment, Common observations and Notes (|S12-U17)', (await pg.inputValue('#rec-bale')) === id('Castings') &&
     (await pg.getAttribute('#rec-bale', 'type')) === 'hidden' && (await pg.textContent('#rec-title')) === 'Add a log record for Castings' &&
-    (await pg.locator('#rec-fields label').allTextContents()).join('|') === 'Date|Time|Temp °F|Treatment|Notes', [await pg.textContent('#rec-title'), await pg.locator('#rec-fields label').allTextContents()]);
+    (await pg.locator('#rec-fields label').allTextContents()).join('|') === 'Date|Time|Temp °F|Treatment|Common observations|Notes', [await pg.textContent('#rec-title'), await pg.locator('#rec-fields label').allTextContents()]);
   await pg.click('#rec-close');
   check('Close shuts the form, saving nothing', !(await visible(pg, 'rec')) && data().log.length === 6, '');
   await pg.click('#log-filter .bg-chip >> nth=0');
@@ -984,6 +984,78 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('on a phone, compost\'s days are cards you scroll, alternating light colors, none wider than the screen (|C1841)', planCards.n === 7 && planCards.card === 'flex' && planCards.alt && planCards.wide && /^1Build it/.test(planCards.first) && planCards.noteWhole, planCards);
   await shot(pg, '19e-compost-plan');
   check('compost: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
+  // S12-U18: the plants at their stage, and the common observations, on a phone by touch, in the Long row garden.
+  const LR = data().gardens.find(x => x.name === 'Long row').id, lrBale = n => data().bales.find(x => x.garden === LR && x.name === n).id;
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Kale', planted: '2026-12-18', along: 0.2, across: 0.5, face: 'Top' });          // 2 days: a seedling
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Pak choi', planted: '2026-11-25', along: 0.5, across: 0.5, face: 'Top' });      // 25 days of 45: young
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Romaine lettuce', planted: '2026-10-01', along: 0.8, across: 0.5, face: 'Top' }); // 80 days of 70: full grown
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Marigold', planted: '2026-12-01', along: 0.5, across: 0.2, face: 'Top' });     // not one of the three: the sprout
+  g.__run('baleSave', { bale: { id: lrBale('Bale 3'), name: 'Bale 3', finished: '2026-12-19' } });
+  g.__run('plantingAdd', { bale: lrBale('Bale 3'), what: 'kale', planted: '2026-11-01', along: 0.5, across: 0.5, face: 'Top' });        // a finished bale: wilted
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: lrBale('Bale 2'), date: '2026-12-20', notes: 'gnats everywhere' }, { key: 2, bale: id('Pile 1'), date: '2026-12-20', time: '13:00', temp: 150, observed: [{ name: 'Ammonia', level: 'Strong' }] }] });
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.selectOption('#garden-pick', LR);
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  const plantsNow = await pg.evaluate(() => [...document.querySelectorAll('#diagram .bg-cell')].map(c => c.querySelector('strong').textContent + ':' + [...c.querySelectorAll('[data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(',') + ':' + c.querySelectorAll('.bg-sprout').length));
+  check('plantings show their plant at its stage: kale a seedling, pak choi young, romaine full grown; a marigold the sprout (S12-U18)', plantsNow.includes('Bale 1:kale-1,pak choi-3,romaine-4:1'), plantsNow);
+  check('…and on a finished bale, the kale is wilted', plantsNow.includes('Bale 3:kale-5:0'), plantsNow);
+  check('a pile whose latest record smelled of ammonia has the gas over it (|C1848)', await pg.locator('#diagram .bg-cell.is-pile .bg-ob-smell').count() === 1, '');
+  await shot(pg, '20a-plants-and-smell');
+  await pg.tap('#diagram .bg-cell >> nth=0');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  check('the bale\'s face shows the plants where they were planted', await pg.locator('#bale-top [data-plant]').count() === 3, await pg.locator('#bale-top [data-plant]').count());
+  // A record: Notes is the search (|Q1247); a level tapped adds a tag; fungus asks where (|Q1248).
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'lots of small flies');
+  const sug1 = await pg.locator('#rec-obs-suggest .bg-obs-opt').allTextContents();
+  check('typing "lots of small flies" in Notes offers Flies, with its three levels', sug1.length === 1 && sug1[0] === 'FliesA fewLotsOut of control: action taken', sug1);
+  await pg.tap('#rec-obs-suggest [data-level="Lots"]');
+  check('…tapping Lots adds a tag above Notes, and the words stay as the note', (await pg.textContent('#rec-obs-tags')).startsWith('Flies · Lots') && (await pg.inputValue('#rec-notes')) === 'lots of small flies' &&
+    await pg.locator('#rec-obs-suggest .bg-obs-opt').count() === 0, await pg.textContent('#rec-obs-tags'));
+  await pg.fill('#rec-notes', 'lots of small flies, and mushrooms on top');
+  await pg.tap('#rec-obs-suggest [data-obs="Fungus"][data-level="A few"]');
+  check('…Fungus asks where: the bale to turn, and its face to tap', await pg.isVisible('#rec-obs-where') && await pg.locator('#rec-obs-where [data-wface]').count() === 5, '');
+  await pg.tap('#rec-obs-where [data-wface="Top"]');
+  const wbox = await pg.locator('#rec-obs-where svg').boundingBox();
+  await pg.touchscreen.tap(wbox.x + wbox.width * 0.3, wbox.y + wbox.height * 0.5);
+  check('…tapped: its tag says where', /Fungus · A few · top/.test(await pg.textContent('#rec-obs-tags')) && await pg.locator('#rec-obs-where circle[stroke-dasharray]').count() === 1, await pg.textContent('#rec-obs-tags'));
+  await shot(pg, '20b-record-observations');
+  await pg.tap('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  const obsKept = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('saved: what was seen, and where the fungus is', obsKept.observed.length === 2 && obsKept.observed[1].face === 'Top' && obsKept.observed[1].along > 0.2 && obsKept.observed[1].along < 0.4 && obsKept.notes === 'lots of small flies, and mushrooms on top', obsKept);
+  check('…and the record says what was seen', /Flies · Lots, Fungus · A few/.test(await pg.textContent('#log-table tbody tr[data-id]:last-child')), await pg.textContent('#log-table tbody tr[data-id]:last-child'));
+  await pg.tap('#log-table tbody tr[data-id]:last-child'); await pg.waitForSelector('#rec:not([hidden])');
+  check('opened again, locked: its tags show, with no ✕ and no suggestions', /Flies · Lots/.test(await pg.textContent('#rec-obs-tags')) && !(await pg.isVisible('#rec-obs-tags .bg-obs-x')), '');
+  await pg.tap('#rec-close');
+  await pg.evaluate(() => { location.hash = '#/bale/' + document.querySelector('#log-filter [aria-pressed="true"]').getAttribute('data-go').split('/').pop(); });
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const seenNow = await pg.evaluate(() => ({ seen: document.getElementById('bale-seen').textContent, flies: document.querySelectorAll('#bale-art .bg-ob-flies').length, fungus: document.querySelectorAll('#bale-art .bg-ob-fungus').length }));
+  check('the bale\'s picture has the flies and the fungus, and says what was seen', seenNow.flies === 1 && seenNow.fungus === 1 && seenNow.seen === 'Seen Dec 20: Flies, lots · Fungus, a few', seenNow);
+  await shot(pg, '20c-bale-with-observations');
+  // A plain note: "Is this a common observation?" walks you through making it one (|Q1247).
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  const gnatRow = pg.locator('#log-table tbody tr[data-id]', { hasText: 'gnats everywhere' });
+  check('a plain note has "Is this a common observation?" under it', await gnatRow.locator('[data-common]').count() === 1, '');
+  await gnatRow.locator('[data-common]').tap();
+  await pg.waitForSelector('#obs-new:not([hidden])');
+  await pg.fill('#on-name', 'Gnats'); await pg.selectOption('#on-kind', 'Insects'); await pg.fill('#on-l1', 'A few'); await pg.fill('#on-l2', 'Lots');
+  await pg.selectOption('#on-level', 'Lots');
+  await shot(pg, '20d-common-observation');
+  await pg.tap('#on-save');
+  await pg.waitForFunction(() => document.getElementById('obs-new').hidden);
+  check('…saved: Gnats is on the list, and on that record at Lots', data().observations.some(o => o.name === 'Gnats') && data().log.find(r => r.notes === 'gnats everywhere').observed[0].level === 'Lots' &&
+    /Gnats · Lots/.test(await gnatRow.textContent()) && await gnatRow.locator('[data-common]').count() === 0, await gnatRow.textContent());
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'a gnat or two');
+  check('…and offered from then on, as its words are typed', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Gnats', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
+  await pg.tap('#rec-close');
+  check('observations: no page errors', errs.length === 0, errs);
   await ctx.close();
 
   await b.close();

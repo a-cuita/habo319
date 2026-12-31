@@ -247,6 +247,33 @@ r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-21', te
 check('a bale\'s row keeps no turn or what went in', r.success && r.data.log[0].turned === false && r.data.log[0].wentIn === '', r.data.log);
 refused('what went in: 30 lines at most', g.__run('logSave', { row: { bale: P1, date: '2026-12-22', wentIn: Array(32).join('x\n') + 'x' } }), '30 lines');
 
+// The common observations (S12-U18): one list for everyone (|Q1251), each with its levels (|Q1246); a record keeps what was seen.
+r = g.__run('load');
+check('the list starts with Flies, Ammonia and Fungus, each with its three levels and its picture', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
+  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus', r.data.observations);
+r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', notes: 'lots of small flies, and mushrooms on top', observed: [{ name: 'flies', level: 'lots' }, { name: 'Fungus', level: 'A few', face: 'Top', along: 0.4123, across: 0.6 }] }] });
+const LO = r.data.results[0].id, lo = r.data.log.find(x => x.id === LO);
+check('a record keeps what was seen, by name and level, and fungus where it was tapped', r.success && !!LO && lo.observed.length === 2 && lo.observed[0].name === 'Flies' && lo.observed[0].level === 'Lots' &&
+  lo.observed[1].face === 'Top' && lo.observed[1].along === 0.41 && lo.observed[1].across === 0.6 && lo.notes === 'lots of small flies, and mushrooms on top', lo);
+check('the Log tab reads it plainly, a line each', tab('Log').data.find(x => x[col('Log', 'Log ID')] === LO)[col('Log', 'Observed')] === 'Flies: Lots\nFungus: A few @ Top 0.41 0.60', tab('Log').data.find(x => x[col('Log', 'Log ID')] === LO));
+r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', observed: [{ name: 'Flies', level: 'Out of control: action taken' }] }] });
+check('a record with only what was seen is enough; a level with a colon in it reads back whole', r.success && r.data.log[0].observed[0].level === 'Out of control: action taken', r.data.log);
+r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-20', observed: [{ name: 'Gnats', level: 'Lots' }] }, { key: 'b', bale: B2, date: '2026-12-20', observed: [{ name: 'Flies', level: 'Some' }] },
+  { key: 'c', bale: P1, date: '2026-12-20', observed: [{ name: 'Fungus', level: 'Lots', face: 'Top', along: 0.5, across: 0.5 }] }] });
+check('one not on the list, or a level not its own, is refused; a pile\'s fungus keeps no spot', /isn't a common observation yet/.test(r.data.results[0].error) && /A few, Lots, Out of control/.test(r.data.results[1].error) &&
+  tab('Log').data.find(x => x[col('Log', 'Log ID')] === r.data.results[2].id)[col('Log', 'Observed')] === 'Fungus: Lots', r.data.results);
+// A new one (|Q1247): its name, kind and two to four levels; on everyone's list at once.
+refused('a new observation needs a name', g.__run('observationAdd', { name: ' ', kind: 'Insects', levels: ['A few', 'Lots'] }), 'Give it a name');
+refused('…two levels at least', g.__run('observationAdd', { name: 'Gnats', kind: 'Insects', levels: ['Lots'] }), 'two to four levels');
+refused('…and isn\'t on the list already', g.__run('observationAdd', { name: 'flies', kind: 'Insects', levels: ['A few', 'Lots'] }), 'on the list already');
+r = g.__run('observationAdd', { name: 'Gnats', kind: 'Insects', levels: ['A few', ' Lots ', ''] });
+check('a new observation goes on the list, with its levels; no picture of its own yet', r.success && r.data.data.observations.slice(-1)[0].name === 'Gnats' && r.data.data.observations.slice(-1)[0].levels.join('/') === 'A few/Lots' &&
+  r.data.data.observations.slice(-1)[0].picture === '' && tab('Observations').data.slice(-1)[0][col('Observations', 'By')] !== '', r.data);
+r = g.__run('observationAdd', { name: 'Rotten eggs', kind: 'Smell', levels: ['Faint', 'Strong'] });
+check('any smell is drawn as Smell\'s gas (|C1848)', r.data.data.observations.find(o => o.name === 'Rotten eggs').picture === 'smell', r.data.data.observations);
+r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-20', notes: 'gnats', observed: [{ name: 'Gnats', level: 'Lots' }] }] });
+check('…and a record can have it at once', r.success && r.data.log[0].observed[0].name === 'Gnats', r.data);
+
 // Sign-in and the gate (S12-P3): the after survey opens the Bale Class; each gardener has only their own.
 const ADMIN = g.__token;
 const LINK_HEAD = ['Link', 'Made', 'Survey', 'Event ID', 'Event', 'Check-in ID', 'Volunteer ID', 'Name', 'Email', 'Answered'];

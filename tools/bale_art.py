@@ -25,12 +25,12 @@ def draw(STAGE):
                    fib_f=['#9c6a22', '#ad7a2c', '#8a5a1a'], fib_s=['#7e5216', '#8f5f1c', '#6c440f'], hi='#e8c47a', hi_n=40,
                    ring=('#e6c785', ['#a87a2a', '#94681f', '#b78a36'], '#7c5516'), rings=240, outline='#4a2e0d',
                    wisp_top='#ddb15e', wisp_f='#c9913a', wisp_s='#a8722a', twine_sag=6, twine=('#e9dcb8', '#c8b285', '#76582e'),
-                   steam=3, mush=5, crumbs=40, broken=False),
+                   steam=3, mush=0, crumbs=0, broken=False),
    'spent':   dict(h=0.74, sag=15, bulge=17, spread=14, top='#7d5c3a', front=('#77553a', '#5a3e27'), side=('#5c4029', '#45301d'),
                    fib_f=['#4e3520', '#5d4129', '#3f2a18'], fib_s=['#3c2816', '#4a321d', '#2f1f11'], hi='#9a7a55', hi_n=25,
                    ring=('#8f6d47', ['#5a3e25', '#4c341f', '#6a4b2e'], '#3a2614'), rings=120, outline='#2b1a0b',
                    wisp_top='#8c6a44', wisp_f='#6e4f33', wisp_s='#553b25', twine_sag=16, twine=('#cfc2a2', '#a99773', '#5e4628'),
-                   steam=0, mush=3, crumbs=260, broken=False),
+                   steam=0, mush=0, crumbs=260, broken=False),
   }[STAGE]
 
   # Geometry: the front face, slumped by h and spread at the base
@@ -194,7 +194,7 @@ def draw(STAGE):
   if S['crumbs'] > 100:
     heap()
 
-  # Mushrooms near the base, on the front and side
+  # Mushrooms near the base, on the front and side. None now (S12-U18): fungus is an observation, drawn by the page where it's seen.
   def mushroom(x, y, s, dried=False):
     cap, under, stem = (('#b9a58a', '#8c775c', '#d8ccb5') if dried else ('#f1e3c8', '#c9ad86', '#fbf4e6'))
     add('<path d="M%.1f %.1fq%.1f %.1f %.1f %.1f" stroke="%s" stroke-width="%.1f" stroke-linecap="round" fill="none"/>' % (x, y, -s * 0.15, -s * 0.6, 0, -s * 1.1, S['outline'], s * 0.55))
