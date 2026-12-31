@@ -45,8 +45,11 @@ var TABS = {
   // Shown in the tour (|Q1190 (a)): Yes on the garden the first-open tour lets everyone look at, and not change.
   gardens: { name: 'Gardens', head: ['Garden ID', 'Name', 'Place', 'Rows', 'Columns', 'Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden', 'Shown in the tour'],
     text: ['Start date', 'Created', 'Updated', 'Greenhouse', 'Owner', 'Staff garden', 'Shown in the tour'] },
-  bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID'],
-    text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID'] },
+  // Compost piles (S12-P19) stand in a garden with its bales (|Q1249 (a)): Kind is Pile for one (blank is a bale),
+  // with its Pile kind (an open pile, a bin or a tumbler) and its Size, as the gardener puts it.
+  bales: { name: 'Bales', head: ['Bale ID', 'Garden ID', 'Name', 'Row', 'Column', 'Fertilizer', 'Fertilizer name', 'Start date', 'Finished', 'Created', 'Updated', 'Plan ID',
+    'Kind', 'Pile kind', 'Size'],
+    text: ['Start date', 'Finished', 'Created', 'Updated', 'Plan ID', 'Kind', 'Pile kind', 'Size'] },
   // The book's At-a-Glance Conditioning Summary Chart, per bale (Jeremy's photo, Dec 20; day 7 confirmed as ¼ cup).
   schedule: { name: 'Schedule', head: ['Day', 'Traditional', 'Organic', 'Water'], text: ['Traditional', 'Organic', 'Water'],
     seed: [
@@ -81,16 +84,33 @@ var TABS = {
   notes: { name: 'Notes', head: ['Note ID', 'Garden ID', 'Bale ID', 'At', 'Text', 'Added', 'Removed'], text: ['At', 'Added', 'Removed'] },
   // Plans: a bale's steps by day. A Template (the book's two charts, for now) is copied, never
   // changed on the page; Mine is a copy to change, like a water soak before the book's steps.
-  // A plan of Kind Mine is its Owner's alone; a Template is everyone's.
-  plans: { name: 'Plans', head: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner'],
-    text: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner'] },
+  // A plan of Kind Mine is its Owner's alone; a Template is everyone's. For is Piles for a compost pile's plan
+  // (S12-P19); blank is a bale's.
+  plans: { name: 'Plans', head: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner', 'For'],
+    text: ['Plan ID', 'Name', 'Kind', 'Copied from', 'Created', 'Updated', 'Removed', 'Owner', 'For'] },
   planSteps: { name: 'Plan steps', head: ['Step ID', 'Plan ID', 'Day', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'],
     text: ['Step ID', 'Plan ID', 'Treatment', 'Water', 'Note', 'Added', 'Updated', 'Removed'] },
   // The log: one row for each bale on each day, as written on the cardboard: the date, the time
   // if it was noted, the bale, its temperature, what it got (the record), and notes. Bale is its
-  // name, for reading here; Bale ID is what the page goes by.
-  log: { name: 'Log', head: ['Date', 'Time', 'Bale', 'Temperature (°F)', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'],
-    text: ['Date', 'Time', 'Bale', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed'] },
+  // name, for reading here; Bale ID is what the page goes by. A compost pile's row (S12-P19) can also say it was
+  // Turned (Yes), and what Went in: one line for each kind, with its weight if it was weighed, "7.5 lbs vegetable scraps".
+  // Observed (S12-U18): what was seen, one line each, its name and level, "Flies: Lots"; fungus on a bale also where,
+  // the way a planting is, "Fungus: A few @ Top 0.42 0.61" (the face, then along and across it, 0 to 1).
+  log: { name: 'Log', head: ['Date', 'Time', 'Bale', 'Temperature (°F)', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed', 'Turned', 'Went in', 'Observed'],
+    text: ['Date', 'Time', 'Bale', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed', 'Turned', 'Went in', 'Observed'] },
+  // The common observations (S12-U18, |Q1244, |Q1246, |Q1251): one list for every gardener, growing as they add to it.
+  // Levels: two to four, separated by |. Picture: which of the page's drawings shows it (flies, smell or fungus), or
+  // blank for one shown in words until it has its own. Any smell is drawn as Smell's gas (|C1848).
+  observations: { name: 'Observations', head: ['Observation ID', 'Name', 'Kind', 'Levels', 'Picture', 'Added', 'By', 'Removed'],
+    text: ['Observation ID', 'Name', 'Kind', 'Levels', 'Picture', 'Added', 'By', 'Removed'],
+    seed: [
+      ['O-flies', 'Flies', 'Insects', 'A few|Lots|Out of control: action taken', 'flies', '', '', ''],
+      ['O-ammonia', 'Ammonia', 'Smell', 'Faint|Strong|Overpowering: action taken', 'smell', '', '', ''],
+      ['O-fungus', 'Fungus', 'Growth', 'A few|Lots|Covering it', 'fungus', '', '', ''],
+      // On a plant, not the whole bale (your words, Dec 30: "wilting should be an observation by the plant"): its line
+      // names the planting, "Wilting: The whole plant @ plant P39e9411471".
+      ['O-wilting', 'Wilting', 'Growth', 'Some leaves|The whole plant', 'wilting', '', '', '']
+    ] },
   // The greenhouse's daily low and high, read off its thermostat, for a garden in a greenhouse.
   greenhouse: { name: 'Greenhouse', head: ['Date', 'Low (°F)', 'High (°F)', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'],
     text: ['Date', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'] },
@@ -131,8 +151,21 @@ var TEMPLATES = [
   { id: 'T-traditional', name: 'The book\'s traditional', column: 'Traditional', plantDay: 'Traditional planting day' },
   { id: 'T-organic', name: 'The book\'s organic', column: 'Organic', plantDay: 'Organic planting day' }
 ];
+// A hot compost pile's build and turns (S12-P19), from common hot-compost guidance (|Q1250 (b)), for the Program
+// to correct: made once, as a template for piles. Each step is its day, what to do, the water and a note.
+var COMPOST = { id: 'T-compost', name: 'Hot compost, about three weeks', steps: [
+  [1, 'Build it: about 2 parts browns to 1 part greens, in layers', 'Damp like a wrung-out sponge',
+    'Browns: dry leaves, shredded cardboard, wood chips. Greens: vegetable scraps, coffee grounds, fresh grass clippings. About 3 feet each way holds the heat.'],
+  [4, 'Turn it', 'Water if it\'s dry', 'It should be hot in the middle by now, about 130 to 160°F. Turn it when the heat starts to drop.'],
+  [7, 'Turn it', 'Water if it\'s dry', ''],
+  [10, 'Turn it', 'Water if it\'s dry', ''],
+  [14, 'Turn it', 'Water if it\'s dry', ''],
+  [18, 'Turn it', 'Water if it\'s dry', ''],
+  [21, 'Check it: dark, crumbly, and smells like earth', '', 'Not there yet? Keep turning it every few days, or let it sit and finish.']
+] };
+var PILE_KINDS = ['Open pile', 'Bin', 'Tumbler'];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r12';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r15';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -211,6 +244,7 @@ function actions_() {
     stepSet: stepSet_,
     logSave: logSave_,
     logSaveMany: logSaveMany_,
+    observationAdd: observationAdd_,
     logRemove: function (req) { return remove_('log', 'Log ID', req.id); },
     greenhouseSaveMany: greenhouseSaveMany_,
     greenhouseRemove: function (req) { return remove_('greenhouse', 'Row ID', req.id); },
@@ -309,6 +343,16 @@ function ensureSchema_() {
     });
   });
   if (round3) upgrade_(newLog);
+  compost_();
+  // Common observations added in a later round (Wilting, Dec 30), for a Sheet that had the list already; never one
+  // whose name a gardener has given one of their own.
+  var obsHave = rows_('observations');
+  TABS.observations.seed.forEach(function (row) {
+    if (obsHave.some(function (r) { return String(r['Observation ID']) === row[0] || String(r.Name).trim().toLowerCase() === row[1].toLowerCase(); })) return;
+    var o = {};
+    TABS.observations.head.forEach(function (h, i) { o[h] = row[i]; });
+    put_('observations', o);
+  });
   // Settings added in a later round, for a Sheet that had its Settings tab already.
   var have = rows_('settings');
   TABS.settings.seed.forEach(function (row) {
@@ -356,6 +400,18 @@ function upgrade_(newLog) {
     put_('log', { Date: taken.slice(0, 10), Time: taken.length > 10 ? taken.slice(11, 16) : '', Bale: names[r['Bale ID']] || '',
       'Temperature (°F)': r['Temperature (°F)'], Treatment: '', Notes: String(r.Note || ''), 'Log ID': newId_('L'), 'Bale ID': r['Bale ID'],
       Added: now_(), Updated: '', Removed: '' });
+  });
+}
+
+// The compost template (S12-P19), made once on a Sheet that doesn't have it. Its Kind is Pile template and its
+// Owner Everyone, so the app before compost, on the same Sheet, neither lists it nor gives it to an admin who signs in.
+function compost_() {
+  if (find_('plans', 'Plan ID', COMPOST.id)) return;
+  put_('plans', { 'Plan ID': COMPOST.id, Name: COMPOST.name, Kind: 'Pile template', 'Copied from': '', Created: now_(), Updated: now_(), Removed: '', Owner: 'Everyone', For: 'Piles' });
+  // Its steps, unless they're there already (the Plans tab deleted by hand, and made again).
+  if (rows_('planSteps').some(function (r) { return r['Plan ID'] === COMPOST.id; })) return;
+  COMPOST.steps.forEach(function (st) {
+    put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': COMPOST.id, Day: st[0], Treatment: st[1], Water: st[2], Note: st[3], Added: now_(), Updated: '', Removed: '' });
   });
 }
 
@@ -511,11 +567,12 @@ function load_() {
       var details = {};
       fields.forEach(function (f) { details[f.name] = r[f.name] === undefined ? '' : r[f.name]; });
       return { id: r['Bale ID'], garden: r['Garden ID'], name: r.Name, row: Number(r.Row), col: Number(r.Column),
-        plan: String(r['Plan ID'] || ''), fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details };
+        plan: String(r['Plan ID'] || ''), fertilizerName: r['Fertilizer name'], start: r['Start date'], finished: r.Finished, details: details,
+        kind: isPile_(r) ? 'Pile' : 'Bale', pileKind: isPile_(r) ? pileKind_(r['Pile kind']) : '', size: String(r.Size || '') };
     }),
     plans: rows_('plans').filter(live).filter(ownsPlan_).map(function (r) {
       var id = String(r['Plan ID']);
-      return { id: id, name: String(r.Name), kind: r.Kind === 'Template' ? 'Template' : 'Mine', from: String(r['Copied from'] || ''),
+      return { id: id, name: String(r.Name), kind: template_(r) ? 'Template' : 'Mine', from: String(r['Copied from'] || ''), for: String(r.For) === 'Piles' ? 'Piles' : 'Bales',
         steps: steps.filter(function (s) { return s.plan === id; }).sort(function (a, b) { return a.day - b.day; }) };
     }),
     settings: { credit: String(settings['Book credit'] || ''),
@@ -526,6 +583,7 @@ function load_() {
       return { bale: r['Bale ID'], day: Number(r.Day), at: r.At, note: r.Note };
     }),
     log: rows_('log').filter(live).filter(myBale).map(logOut_),
+    observations: observations_().map(function (o) { return { id: o.id, name: o.name, kind: o.kind, levels: o.levels, picture: o.picture }; }),
     plantings: rows_('plantings').filter(live).filter(myBale).map(function (r) {
       return { id: r['Planting ID'], bale: r['Bale ID'], what: r.What, planted: r.Planted, along: Number(r.Along), across: Number(r.Across), note: r.Note,
         face: FACES.indexOf(r.Face) === -1 ? 'Top' : r.Face };
@@ -542,8 +600,71 @@ function load_() {
 function logOut_(r) {
   var t = String(r.Time || ''), hm = /(\d{1,2}):(\d{2})$/.exec(t);
   return { id: r['Log ID'], bale: r['Bale ID'], date: String(r.Date).slice(0, 10), time: hm ? (hm[1].length === 1 ? '0' : '') + hm[1] + ':' + hm[2] : '',
-    temp: num_(r['Temperature (°F)']), treatment: String(r.Treatment || ''), notes: String(r.Notes || ''), added: String(r.Added || '') };
+    temp: num_(r['Temperature (°F)']), treatment: String(r.Treatment || ''), notes: String(r.Notes || ''), added: String(r.Added || ''),
+    turned: String(r.Turned || '') === 'Yes', wentIn: String(r['Went in'] || ''), observed: observedOut_(r.Observed) };
 }
+
+/* ── The common observations (S12-U18) ── */
+
+// The list, each with its levels, in the order made.
+function observations_() {
+  return rows_('observations').filter(function (r) { return !r.Removed && String(r.Name).trim(); }).map(function (r) {
+    return { id: String(r['Observation ID']), name: String(r.Name).trim(), kind: String(r.Kind || '').trim(),
+      levels: String(r.Levels || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean), picture: String(r.Picture || '').trim(), _row: r._row };
+  });
+}
+var OBS_LINE = /^([^:@]+?):\s*(.+?)(?:\s*@\s*(?:(Top|Front side|Back side|Left end|Right end)\s+([\d.]+)\s+([\d.]+)|plant\s+(P[0-9A-Za-z]{4,20})))?\s*$/;
+// A record's Observed, read: each line its name and level, and for a spot its face, along and across; for a plant, its planting.
+function observedOut_(v) {
+  return String(v || '').split(/\r?\n/).map(function (line) {
+    var m = OBS_LINE.exec(line.trim());
+    if (!m) return null;
+    var o = { name: m[1].trim(), level: m[2].trim() };
+    if (m[3]) { o.face = m[3]; o.along = Math.min(1, Math.max(0, Number(m[4]) || 0)); o.across = Math.min(1, Math.max(0, Number(m[5]) || 0)); }
+    if (m[6]) o.plant = m[6];
+    return o;
+  }).filter(Boolean);
+}
+// What the page sends for a record's observations, checked against the list, written as the Sheet keeps it.
+function observed_(list, pile) {
+  if (list == null || list === '') return '';
+  if (!Array.isArray(list)) throw new Error('The observations didn\'t come through. Try again.');
+  if (list.length > 10) throw new Error('Ten observations at most on one record.');
+  var known = observations_(), seen = {};
+  return list.map(function (x) {
+    var o = known.filter(function (k) { return k.name.toLowerCase() === String(x && x.name || '').trim().toLowerCase(); })[0];
+    if (!o) throw new Error('"' + String(x && x.name || '') + '" isn\'t a common observation yet.');
+    if (seen[o.name]) throw new Error(o.name + ' is on this record twice.');
+    seen[o.name] = true;
+    var level = o.levels.filter(function (l) { return l.toLowerCase() === String(x.level || '').trim().toLowerCase(); })[0];
+    if (!level) throw new Error(o.name + '\'s level is one of: ' + o.levels.join(', ') + '.');
+    var line = o.name + ': ' + level;
+    if (!pile && x.face && FACES.indexOf(x.face) !== -1 && isFinite(Number(x.along)) && isFinite(Number(x.across))) {
+      var c = function (n) { return Math.min(1, Math.max(0, Number(n))).toFixed(2); };
+      line += ' @ ' + x.face + ' ' + c(x.along) + ' ' + c(x.across);
+    } else if (!pile && /^P[0-9A-Za-z]{4,20}$/.test(String(x.plant || ''))) line += ' @ plant ' + x.plant;
+    return line;
+  }).join('\n');
+}
+// A new common observation (|Q1247, |Q1251): its name, its kind, and two to four levels; on everyone's list at once.
+function observationAdd_(req) {
+  var name = text_(req.name, 40, 'Its name').replace(/\s+/g, ' '), kind = text_(req.kind, 30, 'Its kind').replace(/\s+/g, ' ');
+  if (!name) throw new Error('Give it a name, like Gnats.');
+  if (/[:@|]/.test(name)) throw new Error('A name can\'t have : @ or | in it.');
+  if (!kind) throw new Error('Choose its kind, or type a new one.');
+  var levels = (Array.isArray(req.levels) ? req.levels : []).map(function (l) { return text_(l, 40, 'A level').replace(/\s+/g, ' '); }).filter(Boolean);
+  if (levels.length < 2 || levels.length > 4) throw new Error('Give it two to four levels, a word or two each.');
+  if (levels.some(function (l) { return /[|@]/.test(l); })) throw new Error('A level can\'t have | or @ in it.');
+  // One request at a time already (dispatch_'s lock), so two can't add the same name.
+  if (observations_().some(function (o) { return o.name.toLowerCase() === name.toLowerCase(); })) throw new Error('"' + name + '" is on the list already.');
+  var id = newId_('O');
+  put_('observations', { 'Observation ID': id, Name: name, Kind: kind, Levels: levels.join('|'), Picture: /^smell$/i.test(kind) ? 'smell' : '', Added: now_(), By: me_.id, Removed: '' });
+  return { id: id, data: load_() };
+}
+
+// A compost pile (S12-P19), not a bale; and its kind, one of the three.
+function isPile_(r) { return String(r.Kind || '') === 'Pile'; }
+function pileKind_(v) { var k = String(v || '').trim(); return PILE_KINDS.indexOf(k) === -1 ? PILE_KINDS[0] : k; }
 
 function ghOut_(r) {
   return { id: r['Row ID'], garden: r['Garden ID'], date: String(r.Date).slice(0, 10), lo: num_(r['Low (°F)']), hi: num_(r['High (°F)']),
@@ -585,15 +706,16 @@ function gardenSave_(req) {
   return load_();
 }
 
-function newBale_(garden, row, col, name) {
+function newBale_(garden, row, col, name, more) {
   var id = newId_('B');
-  put_('bales', { 'Bale ID': id, 'Garden ID': garden, Name: name, Row: row, Column: col, Fertilizer: '', 'Fertilizer name': '',
-    'Start date': '', Finished: '', Created: now_(), Updated: now_(), 'Plan ID': '' });
+  put_('bales', Object.assign({ 'Bale ID': id, 'Garden ID': garden, Name: name, Row: row, Column: col, Fertilizer: '', 'Fertilizer name': '',
+    'Start date': '', Finished: '', Created: now_(), Updated: now_(), 'Plan ID': '' }, more || {}));
   myBales_()[id] = true;
   return id;
 }
 
-// One more bale: at the end of a row, or in a new row after the last.
+// One more bale: at the end of a row, or in a new row after the last. With kind Pile, a compost pile (S12-P19),
+// in the same rows, named Pile 1, Pile 2 and on, with the compost template as its plan.
 function baleAdd_(req) {
   garden_(req.garden);
   var mine = rows_('bales').filter(function (b) { return b['Garden ID'] === req.garden; });
@@ -602,7 +724,10 @@ function baleAdd_(req) {
   if (row > MAX_PLACE) throw new Error('A garden can have ' + MAX_PLACE + ' rows at most.');
   var col = mine.filter(function (b) { return Number(b.Row) === row; }).reduce(function (m, b) { return Math.max(m, Number(b.Column) || 0); }, 0) + 1;
   if (col > MAX_PLACE) throw new Error('A row can have ' + MAX_PLACE + ' bales at most.');
-  var id = newBale_(req.garden, row, col, 'Bale ' + (mine.length + 1));
+  var pile = req.kind === 'Pile';
+  var count = mine.filter(function (b) { return isPile_(b) === pile; }).length;
+  var id = pile ? newBale_(req.garden, row, col, 'Pile ' + (count + 1), { Kind: 'Pile', 'Pile kind': pileKind_(req.pileKind), 'Plan ID': find_('plans', 'Plan ID', COMPOST.id) ? COMPOST.id : '' })
+    : newBale_(req.garden, row, col, 'Bale ' + (count + 1));
   return { id: id, data: load_() };
 }
 
@@ -613,11 +738,16 @@ function baleSave_(req) {
   var b = req.bale || {};
   var old = bale_(b.id);
   var name = text_(b.name, 60, 'The bale\'s name');
-  if (!name) throw new Error('Give the bale a name.');
+  if (!name) throw new Error(isPile_(old) ? 'Give the pile a name.' : 'Give the bale a name.');
   var plan = String(b.plan || '');
   if (plan) plan_(plan);
   var row = { Name: name, 'Plan ID': plan, 'Fertilizer name': text_(b.fertilizerName, 80, 'The fertilizer\'s name'),
     'Start date': day_(b.start, 'The bale\'s start date', true), Finished: day_(b.finished, 'The day it finished', true), Updated: now_() };
+  // A compost pile keeps its kind and size (S12-P19).
+  if (isPile_(old)) {
+    if (b.pileKind !== undefined) row['Pile kind'] = pileKind_(b.pileKind);
+    if (b.size !== undefined) row.Size = text_(b.size, 60, 'The size');
+  }
   var details = b.details || {};
   fields_().forEach(function (f) {
     if (!Object.prototype.hasOwnProperty.call(details, f.name)) return;
@@ -775,13 +905,26 @@ function saveMany_(key, idCol, prefix, rows, check, owns) {
 
 // A row of the log: a bale on a day, with the time if it was noted, its temperature, what it got
 // (the record) and notes.
+// A compost pile's row (S12-P19) can also say it was turned, and what went in.
 function logRow_(r) {
   if (!r.bale) throw new Error('Say which bale.');
-  var b = bale_(r.bale);
+  var b = bale_(r.bale), pile = isPile_(b);
   var row = { Date: day_(r.date, 'The row'), Time: clock_(r.time, 'The time'), Bale: String(b.Name), 'Temperature (°F)': temp_(r.temp, 'The temperature'),
-    Treatment: text_(r.treatment, 300, 'The treatment'), Notes: text_(r.notes, 1000, 'The notes'), 'Bale ID': r.bale };
-  if (row['Temperature (°F)'] === '' && !row.Treatment && !row.Notes) throw new Error('Add a temperature, a treatment or a note.');
+    Treatment: text_(r.treatment, 300, 'The treatment'), Notes: text_(r.notes, 1000, 'The notes'), 'Bale ID': r.bale,
+    Turned: pile && (r.turned === true || r.turned === 'Yes') ? 'Yes' : '', 'Went in': pile ? wentIn_(r.wentIn) : '', Observed: observed_(r.observed, pile) };
+  if (row['Temperature (°F)'] === '' && !row.Treatment && !row.Notes && !row.Turned && !row['Went in'] && !row.Observed) {
+    throw new Error(pile ? 'Add a temperature, what went in, a turn or a note.' : 'Add a temperature, a treatment or a note.');
+  }
   return row;
+}
+
+// What went into a pile: one line for each kind, blank lines dropped.
+function wentIn_(v) {
+  var lines = String(v == null ? '' : v).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (lines.length > 30) throw new Error('What went in: 30 lines at most.');
+  var s = lines.join('\n');
+  if (s.length > 1000) throw new Error('What went in is too long (1000 characters at most).');
+  return s;
 }
 
 // A row of the log already there: the signed-in gardener's, if its bale is.
@@ -837,7 +980,8 @@ function planCopy_(req) {
   var from = plan_(req.from);
   var name = text_(req.name, 80, 'The plan\'s name') || 'My copy of ' + from.Name;
   var id = newId_('M');
-  put_('plans', { 'Plan ID': id, Name: name, Kind: 'Mine', 'Copied from': String(from['Plan ID']), Created: now_(), Updated: now_(), Removed: '', Owner: me_.id });
+  put_('plans', { 'Plan ID': id, Name: name, Kind: 'Mine', 'Copied from': String(from['Plan ID']), Created: now_(), Updated: now_(), Removed: '', Owner: me_.id,
+    For: String(from.For || '') });
   rows_('planSteps').filter(function (r) { return r['Plan ID'] === from['Plan ID'] && !r.Removed; }).forEach(function (r) {
     put_('planSteps', { 'Step ID': newId_('S'), 'Plan ID': id, Day: Number(r.Day), Treatment: String(r.Treatment), Water: String(r.Water), Note: String(r.Note),
       Added: now_(), Updated: '', Removed: '' });

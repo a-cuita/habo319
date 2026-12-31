@@ -96,6 +96,8 @@ const SAYS = ['Every piece counts.', 'Leave it better than you found it.'];
 g.__other('LITTERSHEETTESTID0000000000', { Settings: [['Setting', 'Value'], ['Sayings while a collection starts', SAYS.join('\n')]] });
 const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
 const visible = (pg, id) => pg.locator('#' + id).isVisible();
+// The garden's screens are in the menu under your name (|S12-U17, |M2140): it opens, then the button.
+const menu = async (pg, id, touch) => { if (!(await visible(pg, 'me-panel'))) await (touch ? pg.tap('#me-toggle') : pg.click('#me-toggle')); await (touch ? pg.tap('#' + id) : pg.click('#' + id)); };
 const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth);
 const row = (pg, table, n) => pg.locator('#' + table + ' tbody tr').nth(n);
 const cell = (pg, table, n, key) => row(pg, table, n).locator('[data-col="' + key + '"]');
@@ -137,7 +139,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-garden:not([hidden])');
   check('the garden: four bales, drawn fresh until each has a plan and start', await pg.locator('#diagram .bg-cell').count() === 4 && await pg.locator('#diagram use[href="#bale-fresh"]').count() === 4, '');
   check('the book is credited: Joel Karsten, page 20', (await pg.textContent('#credit')).includes('Joel Karsten\'s Straw Bale Solutions, page 20'), await pg.textContent('#credit'));
-  check('today asks for each bale\'s plan, and has no Done buttons', (await pg.textContent('#today-list')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list button').count() === 0, '');
+  check('today, under each bale now (|M2186): it asks for each bale\'s plan, and the page has no Today card', (await pg.textContent('#diagram .bg-cell >> nth=0')).includes('Choose its plan to see its steps.') && await pg.locator('#today-list').count() === 0 &&
+    (await pg.locator('#v-garden .card h2').allTextContents()).indexOf('Today') === -1, await pg.locator('#v-garden .card h2').allTextContents());
   await pg.click('#add-open');
   await pg.selectOption('#add-row', '1');
   await pg.click('#add-form button[type=submit]');
@@ -146,7 +149,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // Bale 1: its page, in its new order, and This bale in a pop-up from Edit (4, 5).
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.waitForSelector('#v-bale:not([hidden])');
-  const order = await pg.locator('#v-bale > .card h2').allTextContents();
+  const order = await pg.locator('#v-bale > .card:not([hidden]) h2').allTextContents();
   check('the bale page: its title card, the diagram, the temperature, then plan and record', order.join('|') === 'Bale 1|Plantings|Temperature|Plan and record', order);
   check('no Notes card on the bale page (3)', await pg.locator('#note-form').count() === 0 && !order.includes('Notes'), order);
   check('This bale is closed until Edit', !(await pg.locator('#bale-dialog').evaluate(d => d.open)), '');
@@ -220,22 +223,48 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
 
   // Plans, as in round 3: a copy of a template, changed.
   await pg.click('#v-bale [data-back]');
-  await pg.click('#go-plans');
+  await menu(pg, 'go-plans');
   await pg.click('#plans-templates li >> nth=1 >> [data-go]');
   await pg.waitForSelector('#v-plan:not([hidden])');
+  // |C1841: a plan's days, each its own row in alternating light colors; a template's for reading, with no Add a step.
+  const tpl = await pg.evaluate(() => ({ form: document.getElementById('plan-table').classList.contains('is-form'), rows: document.querySelectorAll('#plan-table tbody tr[data-id]').length,
+    alt: [...document.querySelectorAll('#plan-table tbody tr[data-id]')].map(tr => tr.classList.contains('is-alt') ? 1 : 0).slice(0, 4).join(''), inputs: document.querySelectorAll('#plan-table input').length,
+    add: document.getElementById('plan-add').hidden }));
+  check('a template\'s days: one row each, in alternating light colors, nothing to type into, and no Add a step (|C1841)', tpl.form && tpl.rows === 13 && tpl.alt === '0101' && tpl.inputs === 0 && tpl.add, tpl);
+  await pg.click('#plan-table tbody tr[data-id] >> nth=0');
+  check('…and a tap on a template\'s day opens nothing', await pg.locator('#rec:not([hidden])').count() === 0, '');
   await pg.fill('#c-name', 'Water soak, then organic');
   await pg.click('#copy-form button[type=submit]');
-  await pg.waitForFunction(() => document.querySelector('#plan-name').textContent === 'Water soak, then organic' && document.querySelectorAll('#plan-table input').length > 0);
-  await cell(pg, 'plan-table', 0, 'treatment').fill('Water only');
-  await pg.keyboard.press('Enter');
-  await saved(pg, 'plan-table', 0);
+  await pg.waitForFunction(() => document.querySelector('#plan-name').textContent === 'Water soak, then organic' && !document.getElementById('plan-add').hidden);
+  // Your own plan: tap a day to open it, locked, as the log's records open; unlock it, change it, Save.
+  await pg.click('#plan-table tbody tr[data-id] >> nth=0');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('your own plan\'s day opens with a tap, locked', (await pg.textContent('#rec-title')) === 'A step of Water soak, then organic' && await pg.isDisabled('#rec-treatment'), await pg.textContent('#rec-title'));
+  await pg.click('#rec-lock');
+  await pg.fill('#rec-treatment', 'Water only');
+  await pg.click('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden);
   const myPlan = () => data().plans.find(p => p.name === 'Water soak, then organic');
-  check('a step of your own plan, saved in the background as you leave its row', myPlan().steps[0].treatment === 'Water only' && calls.some(c => c.action === 'planStepSaveMany'), myPlan().steps[0]);
+  check('a step of your own plan, changed in its form and saved', myPlan().steps[0].treatment === 'Water only' && calls.some(c => c.action === 'planStepSaveMany') &&
+    (await pg.textContent('#plan-table tbody tr[data-id] >> nth=0')).includes('Water only'), myPlan().steps[0]);
+  await pg.click('#plan-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  check('Add a step: a new day, the day after the plan\'s last', (await pg.inputValue('#rec-day')) === '18' && (await pg.textContent('#rec-title')) === 'Add a step of Water soak, then organic', await pg.inputValue('#rec-day'));
+  await pg.fill('#rec-treatment', 'Check the bale');
+  await pg.click('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden && document.querySelectorAll('#plan-table tbody tr[data-id]').length === 14);
+  check('…added, at the end, as its own row', myPlan().steps.slice(-1)[0].day === 18 && myPlan().steps.slice(-1)[0].treatment === 'Check the bale', myPlan().steps.slice(-1)[0]);
 
   // The log (11, 12, 14): the bale by dropdown, the date by calendar or typed, each row saved in the background.
   await pg.click('#v-plan [data-go="#/plans"]');
   await pg.click('#v-plans [data-back]');
-  await pg.click('#go-log');
+  // |S12-U17: the garden's page has no row of buttons now; they're in the menu, with the Greenhouse log for a garden in one.
+  check('the garden page has no row of buttons; the menu has The log, Greenhouse log, Plans, Everything recorded, Garden settings and Add another garden (|M2140)',
+    await pg.locator('#v-garden button#go-log, #v-garden .bg-actions').count() === 0 &&
+    (await pg.click('#me-toggle'), (await pg.locator('#me-garden button:visible').allTextContents()).join('|')) === 'The log|Greenhouse log|Plans|Everything recorded|Garden settings|Add another garden',
+    await pg.locator('#me-garden button:visible').allTextContents());
+  await shot(pg, '0-menu');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   check('the log shows every bale\'s rows, with a button for each bale', (await pg.locator('#log-filter .bg-chip').allTextContents()).join('|') === 'All bales|Castings|Bale 2|Bale 5|Bale 3|Bale 4' &&
     (await pg.getAttribute('#log-filter .bg-chip >> nth=0', 'aria-pressed')) === 'true', await pg.locator('#log-filter .bg-chip').allTextContents());
@@ -244,8 +273,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.click('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
   const labels = await pg.locator('#rec-fields label').allTextContents();
-  check('Add a record opens a form over the screen: Date (today, Dec 20), Time, Bale, Temp °F, Treatment and Notes, with Save', (await pg.textContent('#rec-title')) === 'Add a log record' &&
-    (await pg.inputValue('#rec-date')) === 'Dec 20' && labels.join('|') === 'Date|Time|Bale|Temp °F|Treatment|Notes' && await visible(pg, 'rec-save'), [await pg.inputValue('#rec-date'), labels]);
+  check('Add a record opens a form over the screen: Date (today, Dec 20), Time, Bale, Temp °F, Treatment, Common observations (S12-U18) and Notes, with Save', (await pg.textContent('#rec-title')) === 'Add a log record' &&
+    (await pg.inputValue('#rec-date')) === 'Dec 20' && labels.join('|') === 'Date|Time|Bale|Temp °F|Treatment|Common observations|Notes' && await visible(pg, 'rec-save'), [await pg.inputValue('#rec-date'), labels]);
   check('a new record has no Remove; its Bale is a dropdown of the garden\'s bales, ready to pick', !(await visible(pg, 'rec-remove')) &&
     (await pg.locator('#rec-bale option').allTextContents()).join('|') === 'Bale…|Castings|Bale 2|Bale 5|Bale 3|Bale 4' && await pg.evaluate(() => document.activeElement.id) === 'rec-bale', '');
   await pg.click('#rec-date');
@@ -254,7 +283,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await shot(pg, '2a-calendar');
   await pg.click('#calendar [data-day="2026-12-15"]');
   check('a day picked on the calendar goes in the box, and the calendar closes', (await pg.inputValue('#rec-date')) === 'Dec 15' && !(await visible(pg, 'calendar')), await pg.inputValue('#rec-date'));
-  await pg.fill('#rec-time', '9');
+  check('Time is the phone\'s own time picker, a new record starting at the time now (|S12-U17)', (await pg.getAttribute('#rec-time', 'type')) === 'time' &&
+    (await pg.inputValue('#rec-time')) === await pg.evaluate(() => { const d = new Date(), p = n => (n < 10 ? '0' : '') + n; return p(d.getHours()) + ':' + p(d.getMinutes()); }), await pg.inputValue('#rec-time'));
+  await pg.fill('#rec-time', '09:00');
   await pg.selectOption('#rec-bale', id('Castings'));
   await pg.fill('#rec-temp', '118');
   check('the plan\'s step for that bale and day is offered in Treatment', (await pg.getAttribute('#rec-treatment', 'placeholder')) === 'Plan: No fertilizer; water to saturation' && await visible(pg, 'rec-use'), await pg.getAttribute('#rec-treatment', 'placeholder'));
@@ -336,8 +367,12 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
   check('Remove, in its form: the record leaves the log (|C1420)', data().log.length === 6 && await pg.locator('#log-table tbody tr[data-id]').count() === 6, data().log.length);
 
-  // The greenhouse's days (15 (a)), under the log, the same way (|Q1222 (a)).
-  check('the greenhouse\'s table is there, for a garden in one, with Add a day', await visible(pg, 'gh-card') && await visible(pg, 'gh-add') && await pg.locator('#gh-table input').count() === 0, '');
+  // The greenhouse's days (15 (a)), the same way (|Q1222 (a)), on a screen of their own, from the menu (|S12-U17, |M2140).
+  check('the log has no greenhouse in it now', await pg.locator('#v-log #gh-card').count() === 0, '');
+  await pg.click('#v-log [data-back]');
+  await menu(pg, 'go-greenhouse');
+  await pg.waitForSelector('#v-greenhouse:not([hidden])');
+  check('Greenhouse log, in the menu: its own screen, with Add a day', (await pg.textContent('#gh-card h2')) === 'Greenhouse log' && await visible(pg, 'gh-card') && await visible(pg, 'gh-add') && await pg.locator('#gh-table input').count() === 0, '');
   await pg.click('#gh-add');
   await pg.waitForSelector('#rec:not([hidden])');
   check('Add a day opens its form: Date (today), Low °F, High °F and Notes', (await pg.textContent('#rec-title')) === 'Add a greenhouse day' && (await pg.inputValue('#rec-date')) === 'Dec 20' &&
@@ -357,7 +392,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#rec', { state: 'hidden' });
 
   // A bale's page opens the log at that bale (14).
-  await pg.click('#v-log [data-back]');
+  await pg.click('#v-greenhouse [data-back]');
   await pg.click('#diagram .bg-cell >> nth=0');
   await pg.click('#bale-log');
   await pg.waitForSelector('#v-log:not([hidden])');
@@ -366,7 +401,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.getAttribute('#log-filter .bg-chip >> nth=1', 'aria-pressed')) === 'true', [await pg.textContent('#log-title'), rowsShown]);
   await pg.click('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
-  check('its Add a record has Castings already', (await pg.inputValue('#rec-bale')) === id('Castings'), '');
+  check('its Add a record is Castings\'s, with no Bale box: Date, Time, Temp °F, Treatment, Common observations and Notes (|S12-U17)', (await pg.inputValue('#rec-bale')) === id('Castings') &&
+    (await pg.getAttribute('#rec-bale', 'type')) === 'hidden' && (await pg.textContent('#rec-title')) === 'Add a log record for Castings' &&
+    (await pg.locator('#rec-fields label').allTextContents()).join('|') === 'Date|Time|Temp °F|Treatment|Common observations|Notes', [await pg.textContent('#rec-title'), await pg.locator('#rec-fields label').allTextContents()]);
   await pg.click('#rec-close');
   check('Close shuts the form, saving nothing', !(await visible(pg, 'rec')) && data().log.length === 6, '');
   await pg.click('#log-filter .bg-chip >> nth=0');
@@ -379,7 +416,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForFunction(() => document.querySelectorAll('#garden-chart .bg-band').length >= 2, null, { timeout: 10000 }).catch(() => {});
   check('Montgomery\'s weather was asked of Open-Meteo, for the days of the log', weatherAsked.some(w => w.includes('2026-12-15..2026-12-19') && w.includes('32.3668')), weatherAsked);
   check('and kept in the Weather tab', data().weather.length === 5 && g.__book.getSheetByName('Weather').getLastRow() === 6, data().weather.length);
-  check('today shows Castings logged today, without Done buttons', (await pg.textContent('#today-list li >> nth=0')).includes('✓ Logged') && await pg.locator('#today-list button').count() === 0, await pg.textContent('#today-list li >> nth=0'));
+  check('under Castings on the garden\'s page: its step today and ✓ Logged, no Done button (|M2186)', (await pg.textContent('#diagram .bg-cell >> nth=0')).includes('✓ Logged') && /Day \d+/.test(await pg.textContent('#diagram .bg-cell >> nth=0 >> .bg-cell-today')) && await pg.locator('#diagram .bg-cell button').count() === 0, await pg.textContent('#diagram .bg-cell >> nth=0'));
   const graph = await pg.evaluate(() => { const c = document.querySelector('#garden-chart'); return { out: c.querySelectorAll('.bg-band.is-out').length, gh: c.querySelectorAll('.bg-band.is-gh').length, layers: c.querySelectorAll('.bg-slope, .bg-chart3d').length, gap: c.querySelectorAll('.bg-gap').length, fed: c.querySelectorAll('.bg-fed').length, stroke: [...c.querySelectorAll('.bg-band')].some(p => p.getAttribute('stroke')), key: c.querySelector('.bg-key').textContent }; });
   check('the graph in 2-D (|C1428, |C1430): outside and the greenhouse shaded low to high, with no boundary lines', graph.out >= 1 && graph.gh >= 1 && graph.layers === 0 && !graph.stroke &&
     graph.key.includes('Outside (Montgomery, AL), low to high') && graph.key.includes('Greenhouse, low to high'), graph);
@@ -412,7 +449,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const day2 = await pg.textContent('#cond-days li >> nth=1');
   check('day 2, done as planned: the plan once, with its time, temperature and notes', day2.includes('✓ As planned') && day2.includes('No fertilizer · Water to saturation') && day2.includes('9:00 AM · 119°F · steaming') && !day2.includes('Record'), day2);
   const day5 = await pg.textContent('#cond-days li >> nth=4');
-  check('day 5, done differently: the plan and the record, both', day5.includes('Plan3 cups') && day5.includes('Record124°F · ½ cup'), day5);
+  check('day 5, done differently: the plan and the record, both; its time the one its form started at, the time then (|S12-U17)', day5.includes('Plan3 cups') && day5.includes('Record12:00 PM · 124°F · ½ cup'), day5);
   check('its graph: Castings over the greenhouse and outside', await pg.locator('#bale-chart .bg-band').count() >= 2 && (await pg.textContent('#bale-chart .bg-key')).startsWith('Castings'), await pg.textContent('#bale-chart .bg-key'));
   check('its sprout in its garden cartoon too', await pg.locator('#bale-art use.bg-sprout').count() === 1, '');
   await shot(pg, '4-bale');
@@ -427,7 +464,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
 
   // Everything recorded (|C1424).
   await pg.click('#v-bale [data-back]');
-  await pg.click('#go-all');
+  await menu(pg, 'go-all');
   await pg.waitForSelector('#v-all:not([hidden])');
   const all = await pg.locator('#all-list li').allTextContents();
   check('everything: the log\'s rows, the greenhouse\'s days and the planting, newest first', all.length === 9 && all.filter(t => /^Greenhouse/.test(t)).length === 2 && /Log/.test(all[0]), all);
@@ -444,7 +481,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // At a computer's width: the log gets the screen, and is typed into with the keyboard alone.
   ({ pg, errs, ctx } = await open(b, { preview: true, width: 1280, height: 800 }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  await pg.click('#go-log');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   const sizes = await pg.evaluate(() => { const w = document.querySelector('#log-table').closest('.bg-sheet-wrap'); return [document.body.getBoundingClientRect().width, w.scrollWidth, w.clientWidth]; });
   check('the log gets the screen\'s width, with no scrolling sideways', sizes[0] > 1000 && sizes[1] <= sizes[2], sizes);
@@ -467,7 +504,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   // On a phone, by touch: a calendar for the date, and a wheel for the temperature (13 (a)).
   ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
   await pg.waitForSelector('#v-garden:not([hidden])');
-  await pg.tap('#go-log');
+  await menu(pg, 'go-log', true);
   await pg.waitForSelector('#v-log:not([hidden])');
   await pg.tap('#log-add');
   await pg.waitForSelector('#rec:not([hidden])');
@@ -500,11 +537,35 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const cardLook = await pg.evaluate(() => { const t = document.querySelector('#log-table tbody tr[data-id]'), cs = getComputedStyle(t); return { radius: parseFloat(cs.borderTopLeftRadius), shadow: cs.boxShadow !== 'none', edit: !!t.querySelector('[data-edit]') }; });
   check('each card looks pressable, rounded with a soft shadow, and has no Edit (|C1668)', cardLook.radius >= 10 && cardLook.shadow && !cardLook.edit, cardLook);
   check('each shows its bale by name, never its id (|C1660)', /Castings/.test(cards.text) && !/\bB[0-9a-f]{6,}/.test(cards.text), cards.text.slice(0, 300));
-  check('and the Greenhouse\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr[data-id]'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
+  // The Greenhouse log on its own screen (|S12-U17), from the menu, and back to the log.
+  await menu(pg, 'go-greenhouse', true);
+  await pg.waitForSelector('#v-greenhouse:not([hidden])');
+  check('and the Greenhouse log\'s days the same way, Low and High', await pg.evaluate(() => { const w = document.querySelector('#gh-table').closest('.bg-sheet-wrap'), t = document.querySelector('#gh-table tbody tr[data-id]'); const c = t.children, pre = (el, p) => getComputedStyle(el, p).content;
     return w.scrollWidth - w.clientWidth <= 1 && c[1].textContent === '45' && pre(c[1], '::before') === '"· Low "' && pre(c[2], '::before') === '"· High "' && pre(c[1], '::after') === '"°F"'; }),
     await pg.evaluate(() => document.querySelector('#gh-table tbody tr[data-id]').innerText));
+  // |C1819: the month bar on the Greenhouse log too.
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 1200) + 'px'; const h = document.querySelector('#gh-table tr.bg-month-row'), top = document.getElementById('me-bar').getBoundingClientRect().height;   // the bar, once it's stuck at the top
+    window.scrollTo({ top: window.scrollY + h.getBoundingClientRect().bottom - top + 6, behavior: 'instant' }); });
+  await pg.waitForTimeout(500);
+  const ghBar = await pg.evaluate(() => { const b = document.getElementById('month-bar'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, text: b.textContent }; });
+  check('the Greenhouse log has the month bar too, scrolled past its month\'s heading (|C1819)', ghBar.shown && ghBar.text === 'December 2026 ↑', ghBar);
+  if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6e-gh-month-bar.png') });
+  // |C1826: ↑ Top on the Greenhouse log too.
+  await pg.evaluate(() => window.scrollTo({ top: innerHeight * 1.5, behavior: 'instant' }));
+  await pg.waitForTimeout(300);
+  const ghTop = await pg.evaluate(() => { const b = document.getElementById('to-top'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, text: b.textContent }; });
+  await pg.tap('#to-top');
+  await pg.waitForTimeout(1200);
+  const ghBack = await pg.evaluate(() => ({ y: Math.round(window.scrollY), hidden: document.getElementById('to-top').hidden }));
+  check('the Greenhouse log has ↑ Top too, a screen down, and a tap goes back to its top (|C1826)', ghTop.shown && ghTop.text === '↑ Top' && ghBack.y <= 2 && ghBack.hidden, [ghTop, ghBack]);
+  await pg.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
+  await pg.tap('#v-greenhouse [data-back]');
+  await menu(pg, 'go-log', true);
+  await pg.waitForSelector('#v-log:not([hidden])');
   if (SHOTS) { await pg.evaluate(() => document.getElementById('v-log').scrollIntoView()); await pg.screenshot({ path: path.join(SHOTS, '6b-log-phone.png') }); }
   // |C1667: the month bar, while a month's records scroll by under the top bar; a tap goes back to the month's heading.
+  // The log is shorter now the greenhouse has its own screen (|S12-U17): room below it, to scroll.
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 1200) + 'px'; });
   await pg.evaluate(() => { const h = document.querySelector('#log-table tr.bg-month-row'); window.scrollTo(0, window.scrollY + h.getBoundingClientRect().top + 160); });
   await pg.waitForTimeout(300);
   const mb = await pg.evaluate(() => { const b = document.getElementById('month-bar'), r = b.getBoundingClientRect(), top = document.getElementById('me-bar').getBoundingClientRect();
@@ -515,12 +576,27 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForTimeout(900);
   const back = await pg.evaluate(() => { const h = document.querySelector('#log-table tr.bg-month-row').getBoundingClientRect(), top = document.getElementById('me-bar').getBoundingClientRect(); return { h: h.top, bar: top.bottom, hidden: document.getElementById('month-bar').hidden }; });
   check('a tap on the bar goes back up to that month\'s heading', back.h >= back.bar - 2 && back.h < back.bar + 40 && back.hidden, back);
+  // |S12-U17 (Dec 29): ↑ Top on a long log, once it's scrolled a screen down; a tap goes back to the top.
+  const tt0 = await pg.evaluate(() => { window.scrollTo(0, 0); return null; });
+  await pg.waitForTimeout(200);
+  const tTop = await pg.evaluate(() => document.getElementById('to-top').hidden);
+  await pg.evaluate(() => { document.body.style.minHeight = (document.body.scrollHeight + 2 * innerHeight) + 'px'; window.scrollTo(0, Math.round(innerHeight * 1.5)); });
+  await pg.waitForTimeout(300);
+  const tDown = await pg.evaluate(() => { const b = document.getElementById('to-top'), r = b.getBoundingClientRect(); return { shown: !b.hidden, text: b.textContent, right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) }; });
+  check('|S12-U17: at the top of the log, no ↑ Top; scrolled a screen and a half down, "↑ Top" shows at the bottom right', tTop === true && tDown.shown && tDown.text === '↑ Top' && tDown.right >= 8 && tDown.bottom >= 8, [tTop, tDown]);
+  if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6c2-to-top.png') });
+  await pg.tap('#to-top');
+  await pg.waitForTimeout(1200);
+  const tBack = await pg.evaluate(() => ({ y: Math.round(window.scrollY), hidden: document.getElementById('to-top').hidden }));
+  await pg.evaluate(() => { document.body.style.minHeight = ''; });
+  check('…a tap goes back to the top of the log, and the button goes', tBack.y <= 2 && tBack.hidden, tBack);
   await pg.tap('#log-table tbody tr[data-id] >> nth=0');
   await pg.waitForSelector('#rec:not([hidden])');
   if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, '6d-locked.png') });
   check('a tap anywhere on a record opens it, locked (|C1668)', (await pg.textContent('#rec-title')) === 'A log record' && (await pg.textContent('#rec-lock')) === '🔒locked', await pg.textContent('#rec-title'));
-  const ph = await pg.evaluate(() => getComputedStyle(document.getElementById('rec-time'), '::placeholder').webkitTextFillColor + ' / value=' + JSON.stringify(document.getElementById('rec-time').value));
-  check('locked, an empty field shows no hint: the time\'s "Optional, e.g. 09:30" is hidden', /^rgba\(0, 0, 0, 0\) \/ value=""$/.test(ph), ph);
+  const kept = await pg.evaluate(() => { const t = document.getElementById('rec-time'), id = document.querySelector('#log-table tbody tr[data-id]').dataset.id; return { shown: t.value, type: t.type, id }; });
+  const savedTime = (data().log.find(x => x.id === kept.id) || {}).time || '';
+  check('a saved record keeps its own time, or none, not the time now (|S12-U17)', kept.type === 'time' && kept.shown === savedTime.slice(0, 5), [kept, savedTime]);
   await pg.tap('#rec-close');
   check('no errors on the phone', errs.length === 0, errs);
   await ctx.close();
@@ -598,8 +674,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     (await pg.textContent('#spot-title')) === 'The bales', [await pg.textContent('#view-band'), await pg.textContent('#spot-title')]);
   await shot(pg, '9b-look');
   const spots1 = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 4; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
-  check('its parts lit in turn: the bales, Today, Temperatures, The log, You', spots1.join(' | ') === 'The bales | Today | Temperatures | The log | You', spots1);
+  for (let i = 0; i < 2; i++) { await pg.click('#spot-next'); spots1.push(await pg.textContent('#spot-title')); }
+  check('its parts lit in turn: the bales (with today\'s step under each), Temperatures, and the menu (|S12-U17, |M2186)', spots1.join(' | ') === 'The bales | Temperatures | The menu', spots1);
   await pg.click('#spot-next');
   await pg.waitForSelector('#tour[open]');
   check('Done: back to Pat\'s own (no band), and Your turn: Set up my garden, or Not yet', !(await visible(pg, 'view-band')) && (await pg.textContent('#tour-title')) === 'Your turn' &&
@@ -614,7 +690,7 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   check('View other gardens: the admin\'s again, look only', (await pg.textContent('#garden-name')) === 'Greenhouse garden' && await visible(pg, 'view-band'), '');
   await pg.waitForTimeout(300);
   await shot(pg, '9e-view-band');
-  await pg.click('#go-log');
+  await menu(pg, 'go-log');
   await pg.waitForSelector('#v-log:not([hidden])');
   check('…its log opens to read, with nothing to type into', (await pg.$$('#v-log table input, #v-log table select')).length === 0 && (await pg.$$('#v-log table tbody tr')).length > 0, [(await pg.$$('#v-log table input, #v-log table select')).length, (await pg.$$('#v-log table tbody tr')).length, await pg.evaluate(() => [...document.querySelectorAll('#v-log table input')].slice(0,3).map(e => e.outerHTML.slice(0,120)))]);
   await pg.evaluate(() => { location.hash = '#/garden'; });
@@ -756,8 +832,8 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
     await pg.evaluate(() => { const h = document.getElementById('spot-hole').getBoundingClientRect(), d = document.getElementById('diagram').getBoundingClientRect(); return h.top <= d.top && h.bottom >= d.bottom; }), await pg.textContent('#spot-title'));
   await shot(pg, '9b-spot');
   const spots = [await pg.textContent('#spot-title')];
-  for (let i = 0; i < 4; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
-  check('then Today, Temperatures, The log, and You (your bar)', spots.join(' | ') === 'The bales | Today | Temperatures | The log | You' && (await pg.textContent('#spot-next')) === 'Done', spots);
+  for (let i = 0; i < 2; i++) { await pg.click('#spot-next'); spots.push(await pg.textContent('#spot-title')); }
+  check('then Temperatures, and The menu (your bar) (|S12-U17, |M2186)', spots.join(' | ') === 'The bales | Temperatures | The menu' && (await pg.textContent('#spot-next')) === 'Done', spots);
   await pg.click('#spot-next');
   check('Done closes it', !(await visible(pg, 'spot')), '');
   check('the tour: no page errors', errs.length === 0, errs);
@@ -773,6 +849,285 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.waitForSelector('#v-garden:not([hidden])');
   check('Later: the garden, with the survey waiting at the top', await visible(pg, 'survey-card') && (await pg.getAttribute('#survey-card-go', 'href')).endsWith('?s=' + FOLLOW), null);
   check('the follow-up survey: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
+  // |C1837: six bales in a row keep all their lines, and the row scrolls left to right.
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.evaluate(() => { location.hash = '#/setup/new'; });
+  await pg.waitForSelector('#v-setup:not([hidden])');
+  await pg.fill('#g-name', 'Long row');
+  await pg.fill('#g-rows', '1');
+  await pg.fill('#g-cols', '6');
+  await pg.tap('#setup-save');
+  await pg.waitForFunction(() => !document.getElementById('v-garden').hidden && document.getElementById('garden-name').textContent === 'Long row' && document.querySelectorAll('#diagram .bg-cell').length === 6);
+  const row6 = await pg.evaluate(() => { const d = document.getElementById('diagram'), cells = [...d.querySelectorAll('.bg-cell')];
+    return { full: cells.every(c => c.querySelectorAll('.bg-cell-line').length === 2), scrolls: d.scrollWidth > d.clientWidth, page: document.documentElement.scrollWidth <= innerWidth, infos: d.querySelectorAll('.bg-cell-info').length }; });
+  check('six in a row: each bale keeps all its lines, and the row scrolls left to right, not the page (|C1837)', row6.full && row6.scrolls && row6.page && row6.infos === 0, row6);
+  await shot(pg, '3b-six-in-a-row');
+  check('six in a row: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
+  // Compost piles (S12-P19), in a garden with its bales (|Q1249 (a)), on a phone by touch.
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.selectOption('#garden-pick', data().gardens.find(x => x.name === 'Long row').id);
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  await pg.tap('#add-pile-open');
+  const addPile = await pg.evaluate(() => ({ kind: !document.getElementById('add-kind-wrap').hidden, where: document.getElementById('add-row').value, go: document.getElementById('add-go').textContent }));
+  check('Add a compost pile: its kind to choose, in a new row unless you say, and Add the pile', addPile.kind && addPile.where === 'new' && addPile.go === 'Add the pile', addPile);
+  await pg.selectOption('#add-kind', 'Bin');
+  await pg.tap('#add-go');
+  await pg.waitForFunction(() => document.querySelectorAll('#diagram .bg-cell').length === 7);
+  const pileCell = await pg.evaluate(() => { const c = document.querySelector('#diagram .bg-cell.is-pile');
+    return c && { name: c.querySelector('strong').textContent, art: c.querySelector('svg').getAttribute('aria-label'), plan: c.querySelector('.bg-cell-line').textContent, row: c.style.gridRow,
+      sub: document.getElementById('garden-sub').textContent, legend: document.getElementById('garden-legend').textContent }; });
+  check('the pile is in the garden, in a row of its own: Pile 1, drawn as a bin, on the compost template', pileCell && pileCell.name === 'Pile 1' && pileCell.art === 'new compost bin' && pileCell.plan === 'Bin · Hot compost, about three weeks' && pileCell.row === '2', pileCell);
+  check('the garden counts its bales and its pile', pileCell && /6 bales · 1 compost pile/.test(pileCell.sub) && pileCell.legend === 'Tap a bale or a pile to open it.', pileCell);
+  await shot(pg, '19a-garden-with-a-pile');
+  // A bale's plans are still the bales' own.
+  await pg.tap('#diagram .bg-cell >> nth=0');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-edit');
+  await pg.waitForSelector('#bale-dialog[open]');
+  const balePlans = await pg.locator('#b-plan option').allTextContents();
+  check('a bale\'s plans leave out compost\'s', !balePlans.some(t => /compost/i.test(t)) && balePlans.some(t => /traditional/.test(t)), balePlans);
+  await pg.tap('#bale-dialog-close');
+  await pg.tap('#v-bale [data-back]');
+  await pg.tap('#diagram .bg-cell.is-pile');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const pilePage = await pg.evaluate(() => ({ cards: [...document.querySelectorAll('#v-bale > .card:not([hidden]) h2')].map(h => h.textContent), nothing: document.getElementById('pile-in').textContent }));
+  check('the pile\'s page: no plantings; what\'s gone in, then its temperature, plan and record', pilePage.cards.join('|') === 'Pile 1|What\'s gone in|Temperature|Plan and record' && /Nothing yet/.test(pilePage.nothing), pilePage);
+  await pg.tap('#bale-edit');
+  await pg.waitForSelector('#bale-dialog[open]');
+  const pileForm = await pg.evaluate(() => ({ title: document.getElementById('bale-dialog-title').textContent, fert: document.getElementById('b-fname-wrap').hidden, details: document.getElementById('b-details-wrap').hidden,
+    addDetail: document.getElementById('field-open').hidden, kind: document.getElementById('b-pkind').value, size: !document.getElementById('b-size-wrap').hidden,
+    plans: [...document.querySelectorAll('#b-plan option')].map(o => o.textContent), plan: document.getElementById('b-plan').value }));
+  check('This pile: its kind and size, no fertilizer or bale details, and only plans for piles', pileForm.title === 'This pile' && pileForm.fert && pileForm.details && pileForm.addDetail && pileForm.kind === 'Bin' && pileForm.size &&
+    pileForm.plans.join('|') === 'None yet|Hot compost, about three weeks (template)' && pileForm.plan === 'T-compost', pileForm);
+  await pg.fill('#b-size', '3 x 3 x 3 ft');
+  await pg.fill('#b-start', '2026-12-15');
+  await shot(pg, '19b-this-pile');
+  await pg.tap('#bale-form button[type=submit]');
+  await pg.waitForFunction(() => /3 x 3 x 3 ft/.test(document.getElementById('bale-sub').textContent));
+  check('the pile\'s line: its kind, size, plan and day', await pg.textContent('#bale-sub') === 'Bin · 3 x 3 x 3 ft · Hot compost, about three weeks · Day 6 of 21', await pg.textContent('#bale-sub'));
+  // Its log: what went in, a line for each, with a weight where there is one, and a turn.
+  await pg.tap('#bale-log');
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  const pileRec = await pg.evaluate(() => ({ turned: !document.querySelector('[data-only="turned"]').hidden, wentIn: !document.querySelector('[data-only="wentIn"]').hidden,
+    label: document.querySelector('label[for="rec-wentIn"]').textContent, rows: document.querySelectorAll('#rec .bg-item').length, head: document.querySelector('#rec .bg-item-head').textContent }));
+  check('a pile\'s record: Turned, and What went in, a row for each thing with its weight beside it', pileRec.turned && pileRec.wentIn && pileRec.label === 'What went in' && pileRec.rows === 1 && pileRec.head === 'WhatWeight (lbs)', pileRec);
+  check('nothing in the form asks for a weight (|M2196)', !/weigh it|if you can/i.test(await pg.textContent('#rec')), '');
+  const itemAt = n => pg.locator('#rec .bg-item').nth(n);
+  await itemAt(0).locator('.bg-item-what').fill('vegetable scraps');
+  await itemAt(0).locator('.bg-item-lbs').fill('7.5');
+  await pg.tap('#rec [data-more]');
+  await itemAt(1).locator('.bg-item-what').fill('leaves');
+  await pg.tap('#rec [data-more]');
+  await itemAt(2).locator('.bg-item-lbs').fill('2');
+  await pg.selectOption('#rec-turned', 'Yes');
+  await pg.tap('#rec-save');
+  check('a weight with nothing beside it is asked about, not saved', /say what each weight is/.test(await pg.textContent('#rec-err')) && !(await pg.locator('#rec').isHidden()), await pg.textContent('#rec-err'));
+  await itemAt(2).locator('.bg-item-what').fill('coffee grounds');
+  await pg.tap('#rec [data-more]');
+  await pg.tap('#rec .bg-item >> nth=3 >> .bg-item-x');
+  check('✕ takes a row out, and the message goes once the row says what', await pg.locator('#rec .bg-item').count() === 3 && await pg.textContent('#rec-err') === '', [await pg.locator('#rec .bg-item').count(), await pg.textContent('#rec-err')]);
+  await shot(pg, '19c-pile-record');
+  await pg.tap('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden && document.querySelectorAll('#log-table tbody tr[data-id]').length === 1);
+  const pileRow = await pg.textContent('#log-table tbody tr[data-id]');
+  check('the record shows it was turned, and what went in, each thing then its weight', /Turned/.test(pileRow) && /vegetable scraps \(7\.5 lbs\), leaves, coffee grounds \(2 lbs\)/.test(pileRow), pileRow);
+  const pileKept = data().log.find(r => r.bale === id('Pile 1'));
+  check('and the Sheet keeps it so, a line for each', pileKept && pileKept.turned === true && pileKept.wentIn === '7.5 lbs vegetable scraps\nleaves\n2 lbs coffee grounds', pileKept);
+  await pg.tap('#log-table tbody tr[data-id]');
+  await pg.waitForSelector('#rec:not([hidden])');
+  const reopened = await pg.evaluate(() => [...document.querySelectorAll('#rec .bg-item')].map(r => r.querySelector('.bg-item-what').value + '=' + r.querySelector('.bg-item-lbs').value + (r.querySelector('input').disabled ? ' locked' : '')));
+  check('opened again, each thing is in its own row with its weight, locked', reopened.join('|') === 'vegetable scraps=7.5 locked|leaves= locked|coffee grounds=2 locked', reopened);
+  await pg.tap('#rec-close');
+  // The whole garden's log: the pile's boxes show for a pile's record only.
+  await pg.tap('#log-filter .bg-chip >> nth=0');
+  await pg.waitForFunction(() => document.getElementById('log-title').textContent === 'The log');
+  await pg.tap('#log-add');
+  await pg.waitForSelector('#rec:not([hidden])');
+  await pg.selectOption('#rec-bale', id('Bale 1'));
+  const forBale = await pg.evaluate(() => !document.querySelector('[data-only="wentIn"]').hidden);
+  await pg.selectOption('#rec-bale', id('Pile 1'));
+  const forPile = await pg.evaluate(() => !document.querySelector('[data-only="wentIn"]').hidden);
+  check('in the garden\'s log, What went in shows for a pile, not a bale; and Bale or pile', !forBale && forPile && /Bale or pile/.test(await pg.textContent('label[for="rec-bale"]')), [forBale, forPile]);
+  await pg.tap('#rec-close');
+  // More of its days, from the Sheet: its heat, another turn, and more scraps.
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: id('Pile 1'), date: '2026-12-16', temp: 120 }, { key: 2, bale: id('Pile 1'), date: '2026-12-18', temp: 141, turned: true, wentIn: '5 lbs Vegetable scraps' },
+    { key: 3, bale: id('Pile 1'), date: '2026-12-19', temp: 150, treatment: '½ cup' }] });
+  await pg.evaluate(() => { location.hash = '#/'; });
+  await pg.reload();
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.tap('#diagram .bg-cell.is-pile');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const totals = await pg.evaluate(() => ({ items: [...document.querySelectorAll('#pile-in li')].map(li => li.textContent), total: document.getElementById('pile-in-total').textContent,
+    turned: document.querySelectorAll('#bale-chart .bg-turned').length, fed: document.querySelectorAll('#bale-chart .bg-fed').length, key: document.querySelector('#bale-chart .bg-key').textContent,
+    art: document.querySelector('#bale-art svg').getAttribute('aria-label') }));
+  check('what\'s gone in, all told: each kind, how often, and the weights there are', totals.items.join('|') === 'Vegetable scraps2 times · 12.5 lbs|Leaves1 time|Coffee grounds1 time · 2 lbs' && totals.total === 'Weighed, all told: 14.5 lbs.', totals);
+  check('the graph marks each turn, the way Fed is marked, and a pile is never marked Fed', totals.turned === 2 && totals.fed === 0 && /Turned/.test(totals.key) && !/Fed/.test(totals.key), totals);
+  check('a pile on its plan is drawn cooking, with its steam', totals.art === 'cooking compost bin' && await pg.locator('#bale-art .bg-steam').count() === 1, totals.art);
+  await shot(pg, '19d-pile-page');
+  // The plans: compost's template, for piles.
+  await menu(pg, 'go-plans', true);
+  await pg.waitForSelector('#v-plans:not([hidden])');
+  check('the plans list compost\'s template, for compost piles', /Hot compost, about three weeks\s*For compost piles · 7 steps · Pile 1/.test(await pg.textContent('#plans-templates')), await pg.textContent('#plans-templates'));
+  await pg.tap('#plans-templates li >> nth=2 >> [data-go]');
+  await pg.waitForSelector('#v-plan:not([hidden])');
+  const planCards = await pg.evaluate(() => { const rs = [...document.querySelectorAll('#plan-table tbody tr[data-id]')];
+    return { n: rs.length, card: getComputedStyle(rs[0]).display, alt: getComputedStyle(rs[1]).backgroundColor !== getComputedStyle(rs[0]).backgroundColor, first: rs[0].textContent, wide: document.documentElement.scrollWidth <= innerWidth,
+    noteWhole: (n => n.scrollHeight <= n.clientHeight + 1)(rs[0].querySelector('.c-notes')) }; });
+  check('on a phone, compost\'s days are cards you scroll, alternating light colors, none wider than the screen (|C1841)', planCards.n === 7 && planCards.card === 'flex' && planCards.alt && planCards.wide && /^1Build it/.test(planCards.first) && planCards.noteWhole, planCards);
+  await shot(pg, '19e-compost-plan');
+  check('compost: no page errors', errs.length === 0, errs);
+  await ctx.close();
+
+  // S12-U18: the plants at their stage, and the common observations, on a phone by touch, in the Long row garden.
+  const LR = data().gardens.find(x => x.name === 'Long row').id, lrBale = n => data().bales.find(x => x.garden === LR && x.name === n).id;
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Kale', planted: '2026-12-18', along: 0.2, across: 0.5, face: 'Top' });          // 2 days: a seedling
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Pak choi', planted: '2026-11-25', along: 0.5, across: 0.5, face: 'Top' });      // 25 days of 45: young
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Romaine lettuce', planted: '2026-10-01', along: 0.8, across: 0.5, face: 'Top' }); // 80 days of 70: full grown
+  g.__run('plantingAdd', { bale: lrBale('Bale 1'), what: 'Marigold', planted: '2026-12-01', along: 0.5, across: 0.2, face: 'Top' });     // not one of the three: the sprout
+  g.__run('baleSave', { bale: { id: lrBale('Bale 3'), name: 'Bale 3', finished: '2026-12-19' } });
+  g.__run('plantingAdd', { bale: lrBale('Bale 3'), what: 'kale', planted: '2026-11-01', along: 0.5, across: 0.5, face: 'Top' });        // a finished bale: wilted
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: lrBale('Bale 2'), date: '2026-12-20', notes: 'gnats everywhere' }, { key: 2, bale: id('Pile 1'), date: '2026-12-20', time: '13:00', temp: 150, observed: [{ name: 'Ammonia', level: 'Strong' }] }] });
+  ({ pg, errs, ctx } = await open(b, { preview: true, touch: true }));
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.selectOption('#garden-pick', LR);
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  const plantsNow = await pg.evaluate(() => [...document.querySelectorAll('#diagram .bg-cell')].map(c => c.querySelector('strong').textContent + ':' + [...c.querySelectorAll('[data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(',') + ':' + c.querySelectorAll('.bg-sprout').length));
+  check('plantings show their plant at its stage: kale a seedling, pak choi young, romaine full grown; a marigold the sprout (S12-U18)', plantsNow.includes('Bale 1:kale-1,pak choi-3,romaine-4:1'), plantsNow);
+  check('…and on a finished bale, the kale is wilted', plantsNow.includes('Bale 3:kale-5:0'), plantsNow);
+  check('a pile whose latest record smelled of ammonia has the gas over it (|C1848)', await pg.locator('#diagram .bg-cell.is-pile .bg-ob-smell').count() === 1, '');
+  await shot(pg, '20a-plants-and-smell');
+  await pg.tap('#diagram .bg-cell >> nth=0');
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  check('the bale\'s face shows the plants where they were planted', await pg.locator('#bale-top [data-plant]').count() === 3, await pg.locator('#bale-top [data-plant]').count());
+  // A record: Notes is the search (|Q1247); a level tapped adds a tag; fungus asks where (|Q1248).
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'lots of small flies');
+  const sug1 = await pg.locator('#rec-obs-suggest .bg-obs-opt').allTextContents();
+  check('typing "lots of small flies" in Notes offers Flies, with its three levels', sug1.length === 1 && sug1[0] === 'FliesA fewLotsOut of control: action taken', sug1);
+  await pg.tap('#rec-obs-suggest [data-level="Lots"]');
+  check('…tapping Lots adds a tag above Notes, and the words stay as the note', (await pg.textContent('#rec-obs-tags')).startsWith('Flies · Lots') && (await pg.inputValue('#rec-notes')) === 'lots of small flies' &&
+    await pg.locator('#rec-obs-suggest .bg-obs-opt').count() === 0, await pg.textContent('#rec-obs-tags'));
+  await pg.fill('#rec-notes', 'lots of small flies, and mushrooms on top');
+  await pg.tap('#rec-obs-suggest [data-obs="Fungus"][data-level="A few"]');
+  check('…Fungus asks where: the bale to turn, and its face to tap', await pg.isVisible('#rec-obs-where') && await pg.locator('#rec-obs-where [data-wface]').count() === 5, '');
+  await pg.tap('#rec-obs-where [data-wface="Top"]');
+  const wbox = await pg.locator('#rec-obs-where svg').boundingBox();
+  await pg.touchscreen.tap(wbox.x + wbox.width * 0.3, wbox.y + wbox.height * 0.5);
+  check('…tapped: its tag says where', /Fungus · A few · top/.test(await pg.textContent('#rec-obs-tags')) && await pg.locator('#rec-obs-where circle[stroke-dasharray]').count() === 1, await pg.textContent('#rec-obs-tags'));
+  await shot(pg, '20b-record-observations');
+  await pg.tap('#rec-save');
+  await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  const obsKept = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('saved: what was seen, and where the fungus is', obsKept.observed.length === 2 && obsKept.observed[1].face === 'Top' && obsKept.observed[1].along > 0.2 && obsKept.observed[1].along < 0.4 && obsKept.notes === 'lots of small flies, and mushrooms on top', obsKept);
+  check('…and the record says what was seen', /Flies · Lots, Fungus · A few/.test(await pg.textContent('#log-table tbody tr[data-id]:last-child')), await pg.textContent('#log-table tbody tr[data-id]:last-child'));
+  await pg.tap('#log-table tbody tr[data-id]:last-child'); await pg.waitForSelector('#rec:not([hidden])');
+  check('opened again, locked: its tags show, with no ✕ and no suggestions', /Flies · Lots/.test(await pg.textContent('#rec-obs-tags')) && !(await pg.isVisible('#rec-obs-tags .bg-obs-x')), '');
+  await pg.tap('#rec-close');
+  await pg.evaluate(() => { location.hash = '#/bale/' + document.querySelector('#log-filter [aria-pressed="true"]').getAttribute('data-go').split('/').pop(); });
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const seenNow = await pg.evaluate(() => ({ seen: document.getElementById('bale-seen').textContent, flies: document.querySelectorAll('#bale-art .bg-ob-flies').length, fungus: document.querySelectorAll('#bale-art .bg-ob-fungus').length }));
+  check('the bale\'s picture has the flies and the fungus, and says what was seen', seenNow.flies === 1 && seenNow.fungus === 1 && seenNow.seen === 'Seen Dec 20: Flies, lots · Fungus, a few', seenNow);
+  await shot(pg, '20c-bale-with-observations');
+  // A plain note: "Is this a common observation?" walks you through making it one (|Q1247).
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  const gnatRow = pg.locator('#log-table tbody tr[data-id]', { hasText: 'gnats everywhere' });
+  check('a plain note has "Is this a common observation?" under it', await gnatRow.locator('[data-common]').count() === 1, '');
+  await gnatRow.locator('[data-common]').tap();
+  await pg.waitForSelector('#obs-new:not([hidden])');
+  await pg.fill('#on-name', 'Gnats'); await pg.selectOption('#on-kind', 'Insects'); await pg.fill('#on-l1', 'A few'); await pg.fill('#on-l2', 'Lots');
+  await pg.selectOption('#on-level', 'Lots');
+  await shot(pg, '20d-common-observation');
+  await pg.tap('#on-save');
+  await pg.waitForFunction(() => document.getElementById('obs-new').hidden);
+  check('…saved: Gnats is on the list, and on that record at Lots', data().observations.some(o => o.name === 'Gnats') && data().log.find(r => r.notes === 'gnats everywhere').observed[0].level === 'Lots' &&
+    /Gnats · Lots/.test(await gnatRow.textContent()) && await gnatRow.locator('[data-common]').count() === 0, await gnatRow.textContent());
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'a gnat or two');
+  check('…and offered from then on, as its words are typed', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Gnats', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
+  await pg.tap('#rec-close');
+  // |C1867: full grown three times as tall as it was, the seedling as it was; the picture grows taller to show it whole.
+  await pg.evaluate(() => { location.hash = '#/'; });
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  const big = await pg.evaluate(() => {
+    const cell = [...document.querySelectorAll('#diagram .bg-cell')].find(c => c.querySelector('strong').textContent === 'Bale 1'), svg = cell.querySelector('svg.bg-art');
+    const h = k => Number(cell.querySelector('[data-plant="' + k + '"]').getAttribute('height'));
+    return { top: svg.viewBox.baseVal.y, romaine: h('romaine-4'), kale: h('kale-1'), plainTop: [...document.querySelectorAll('#diagram .bg-cell')].find(c => c.querySelector('strong').textContent === 'Bale 4').querySelector('svg.bg-art').viewBox.baseVal.y };
+  });
+  check('a full-grown romaine stands three times as tall as before, six times the seedling (|C1867)', Math.abs(big.romaine - 3 * 1.6 * 36) < 0.5 && Math.abs(big.kale - 0.5 * 1.6 * 36) < 0.5, big);
+  check('…and the bale\'s picture grows taller to show it whole; one with no tall plant stays as it was', big.top < 0 && big.plainTop === 0, big);
+  await shot(pg, '20e-plants-bigger');
+  // |C1872: a new record starts with what its bale's last record saw, each asking "Still there?".
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  const carried = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry]')].map(r => r.querySelector('.bg-obs-name').textContent + '=' + r.querySelector('[aria-pressed="true"]').textContent));
+  check('a new record starts with what the last one saw, each asking "Still there?" at its level (|C1872)', carried.join() === 'Flies=Lots,Fungus · top=A few' && /Still there\?/.test(await pg.textContent('#rec-obs-tags')), carried);
+  await shot(pg, '20f-still-there');
+  await pg.tap('#rec-obs-tags [data-carry="1"] [data-gone]');
+  await pg.tap('#rec-obs-tags [data-carry="0"] [data-clevel="A few"]');
+  check('…Gone takes one off; a level tapped keeps the other, at that level', (await pg.textContent('#rec-obs-tags')).startsWith('Flies · A few') && await pg.locator('#rec-obs-tags [data-carry]').count() === 0, await pg.textContent('#rec-obs-tags'));
+  await pg.fill('#rec-notes', 'fewer flies today');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  let lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…saved: flies, a few, and no fungus', JSON.stringify(lastB1.observed) === '[{"name":"Flies","level":"A few"}]', lastB1.observed);
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'checked again');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…a record saved without a tap keeps them: the flies are still there', lastB1.notes === 'checked again' && JSON.stringify(lastB1.observed) === '[{"name":"Flies","level":"A few"}]', lastB1);
+  // In the garden's log, the bale picked says which record's are carried.
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  const noneYet = await pg.locator('#rec-obs-tags [data-carry]').count();
+  await pg.selectOption('#rec-bale', lrBale('Bale 2'));
+  const forB2 = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry] .bg-obs-name')].map(x => x.textContent).join());
+  await pg.selectOption('#rec-bale', lrBale('Bale 1'));
+  const forB1 = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry] .bg-obs-name')].map(x => x.textContent).join());
+  check('…in the garden\'s log, picking a bale carries that bale\'s: none, then Gnats for Bale 2, then Flies for Bale 1', noneYet === 0 && forB2 === 'Gnats' && forB1 === 'Flies', [noneYet, forB2, forB1]);
+  await pg.tap('#rec-close');
+  // Wilting is on a plant (Dec 30): tapped, it asks which plant, by number; that plant is drawn wilted.
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'the romaine is drooping');
+  await pg.tap('#rec-obs-suggest [data-obs="Wilting"][data-level="The whole plant"]');
+  const plantsAsked = await pg.locator('#rec-obs-where [data-wplant]').allTextContents();
+  check('Wilting asks which plant, each by its number (Dec 30)', /Which plant is wilting\?/.test(await pg.textContent('#rec-obs-where')) && plantsAsked.join() === '1 · Romaine lettuce,2 · Pak choi,3 · Marigold,4 · Kale', plantsAsked);
+  await pg.tap('#rec-obs-where [data-wplant] >> nth=0');
+  check('…tapped: its tag says which plant', /Wilting · The whole plant · plant 1/.test(await pg.textContent('#rec-obs-tags')), await pg.textContent('#rec-obs-tags'));
+  await shot(pg, '20g-which-plant');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  const romaineId = data().plantings.find(p => p.bale === lrBale('Bale 1') && p.what === 'Romaine lettuce').id;
+  lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…saved with that plant', lastB1.observed.some(x => x.name === 'Wilting' && x.plant === romaineId), lastB1.observed);
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const wilted = await pg.evaluate(() => ({ face: [...document.querySelectorAll('#bale-top [data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(),
+    art: [...document.querySelectorAll('#bale-art [data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(), seen: document.getElementById('bale-seen').textContent }));
+  check('…that plant, and only it, is drawn wilted, on the face and the bale\'s picture; Seen names it', wilted.face === 'kale-1,pak choi-3,romaine-5' && wilted.art === 'kale-1,pak choi-3,romaine-5' && /Wilting, the whole plant \(plant 1\)/.test(wilted.seen), wilted);
+  await shot(pg, '20h-wilted-plant');
+  // A compost pile has no plants to wilt.
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.selectOption('#rec-bale', id('Pile 1'));
+  await pg.fill('#rec-notes', 'wilting and lots of flies');
+  check('…a pile\'s record isn\'t offered Wilting', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Flies', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
+  await pg.tap('#rec-close');
+  check('observations: no page errors', errs.length === 0, errs);
   await ctx.close();
 
   await b.close();

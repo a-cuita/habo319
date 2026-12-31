@@ -27,7 +27,7 @@ check('every tab is made, with its header', ['Gardens', 'Bales', 'Schedule', 'St
   .every(n => tab(n) && tab(n).data[0].length), Object.keys(g.__book.sheets));
 check('the Log tab reads like the cardboard: Date, Time, Bale, Temperature, Treatment, Notes', tab('Log').data[0].slice(0, 6).join() === 'Date,Time,Bale,Temperature (°F),Treatment,Notes', tab('Log').data[0]);
 const plans = r.data.plans, trad = plans.find(p => p.id === 'T-traditional'), org = plans.find(p => p.id === 'T-organic');
-check('the book\'s two charts are templates', plans.length === 2 && trad.kind === 'Template' && org.kind === 'Template' && trad.name === 'The book\'s traditional' && org.name === 'The book\'s organic', plans.map(p => p.name + ':' + p.kind));
+check('the book\'s two charts are templates, with compost\'s beside them (S12-P19)', plans.length === 3 && trad.kind === 'Template' && org.kind === 'Template' && trad.name === 'The book\'s traditional' && org.name === 'The book\'s organic', plans.map(p => p.name + ':' + p.kind));
 const st = (p, day) => p.steps.filter(s => s.day === day);
 check('traditional: 12 days, planting on day 12', trad.steps.length === 12 && st(trad, 12)[0].treatment === 'Plant today', trad.steps.map(s => s.day));
 check('organic: days 1 to 12, then planting on day 17', org.steps.map(s => s.day).join() === '1,2,3,4,5,6,7,8,9,10,11,12,17' && st(org, 17)[0].treatment === 'Plant today' && st(org, 12)[0].treatment === 'Wait 5 more days', org.steps.map(s => s.day));
@@ -38,7 +38,7 @@ check('day 10: 10-10-10, and 3 cups with P and K', st(trad, 10)[0].treatment ===
 check('each bale keeps: where it came from, its cost, its watering (|Q1116)', r.data.fields.map(f => f.name + ':' + f.kind).join() === 'Came from:Text,Cost:Money,Watering:Text', r.data.fields);
 check('the log\'s dates and times are kept as plain text', tab('Log').formats[1] === '@' && tab('Log').formats[2] === '@' && tab('Plantings').formats[4] === '@', tab('Log').formats);
 r = g.__run('load');
-check('a second load makes nothing twice', r.data.plans.length === 2 && tab('Plan steps').getLastRow() === 26 && tab('Schedule').getLastRow() === 13, [tab('Plan steps').getLastRow(), tab('Schedule').getLastRow()]);
+check('a second load makes nothing twice', r.data.plans.length === 3 && tab('Plan steps').getLastRow() === 33 && tab('Schedule').getLastRow() === 13, [tab('Plan steps').getLastRow(), tab('Schedule').getLastRow()]);
 
 // A garden of 2 by 2: four bales, in their rows. Its start date is gone: each bale has its own.
 refused('a garden needs a name', g.__run('gardenSave', { garden: { name: ' ', rows: 2, cols: 2 } }), 'name');
@@ -92,14 +92,14 @@ check('a copy is your own, with every step of the template', mine.kind === 'Mine
 check('and the template is as it was', r.data.data.plans.find(p => p.id === 'T-organic').steps.length === 13, '');
 const s1 = mine.steps.find(s => s.day === 1);
 r = g.__run('planStepSave', { plan: M, step: { id: s1.id, day: 1, treatment: 'Water only', water: 'Water to saturation', note: 'No fertilizer yet' } });
-check('a step of your own plan is changed in place', r.success && r.data.data.plans.find(p => p.id === M).steps.find(s => s.id === s1.id).treatment === 'Water only' && tab('Plan steps').getLastRow() === 39, [r, tab('Plan steps').getLastRow()]);
+check('a step of your own plan is changed in place', r.success && r.data.data.plans.find(p => p.id === M).steps.find(s => s.id === s1.id).treatment === 'Water only' && tab('Plan steps').getLastRow() === 46, [r, tab('Plan steps').getLastRow()]);
 r = g.__run('planStepSave', { plan: M, step: { day: 18, treatment: '', water: 'Water any new plantings', note: '' } });
 check('a step is added on any day', r.success && r.data.data.plans.find(p => p.id === M).steps.slice(-1)[0].day === 18, r);
 const S18 = r.data.id;
 refused('a step needs its day, 1 to 365', g.__run('planStepSave', { plan: M, step: { day: 0, treatment: 'x' } }), 'Day');
 refused('and something to do', g.__run('planStepSave', { plan: M, step: { day: 3 } }), 'treatment, the water or a note');
 r = g.__run('planStepRemove', { id: S18 });
-check('a step is removed from the plan, and stays in the Sheet marked removed', r.success && !r.data.plans.find(p => p.id === M).steps.some(s => s.id === S18) && tab('Plan steps').data[39][col('Plan steps', 'Removed')] !== '', r.success);
+check('a step is removed from the plan, and stays in the Sheet marked removed', r.success && !r.data.plans.find(p => p.id === M).steps.some(s => s.id === S18) && tab('Plan steps').data[46][col('Plan steps', 'Removed')] !== '', r.success);
 refused('a template\'s step isn\'t removed', g.__run('planStepRemove', { id: org.steps[0].id }), 'Make your own copy');
 r = g.__run('planSave', { id: M, name: 'Soak, then castings' });
 check('your plan can be renamed', r.data.plans.find(p => p.id === M).name === 'Soak, then castings', r.data.plans.find(p => p.id === M));
@@ -202,8 +202,93 @@ check('a day already kept is left as it was', r.data.added === 0 && g.__run('loa
 const page = g.doGet({ parameter: {} });
 check('the dev link serves the page', /HABO Bale Gardener/.test(page.html) && page.title === 'HABO Bale Gardener', page.title);
 const health = JSON.parse(g.doGet({ parameter: { health: '1' } }).s);
-check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 3 && health.data.tabs.Log === 5 && health.data.tabs.Weather === 2, health);
+check('health counts the tabs', health.success && health.data.tabs.Bales === 6 && health.data.tabs.Plans === 4 && health.data.tabs.Log === 5 && health.data.tabs.Weather === 2, health);
 check('an unknown action is refused', g.__run('nope').success === false, '');
+
+// Compost piles (S12-P19): in a garden with its bales (|Q1249 (a)), each with its kind, its size and a plan of its own.
+r = g.__run('baleAdd', { garden: G, row: 'new', kind: 'Pile', pileKind: 'Bin' });
+let pile = r.success && r.data.data.bales.find(b => b.id === r.data.id);
+check('a pile is added in a garden with its bales: Pile 1, a bin, in its own row', pile && pile.kind === 'Pile' && pile.name === 'Pile 1' && pile.pileKind === 'Bin' && pile.row === 4 && pile.col === 1, pile || r);
+check('it starts on the compost template, the hot pile\'s three weeks', pile.plan === 'T-compost' && tab('Bales').data.slice(-1)[0][col('Bales', 'Kind')] === 'Pile', pile.plan);
+check('the bales are bales, the same as before', r.data.data.bales.filter(b => b.kind === 'Bale').length === 6 && r.data.data.bales.filter(b => b.kind === 'Pile').length === 1, r.data.data.bales.map(b => b.name + ':' + b.kind));
+const P1 = pile.id;
+r = g.__run('baleAdd', { garden: G, row: 4, kind: 'Pile', pileKind: 'a heap' });
+pile = r.data.data.bales.find(b => b.id === r.data.id);
+check('a second pile is Pile 2, beside it; a kind not on the list is an open pile', pile.name === 'Pile 2' && pile.col === 2 && pile.pileKind === 'Open pile', pile);
+r = g.__run('baleAdd', { garden: G, row: 4 });
+check('a bale added after them is still counted among the bales: Bale 7', r.data.data.bales.find(b => b.id === r.data.id).name === 'Bale 7', r.data.data.bales.find(b => b.id === r.data.id).name);
+const compost = r.data.data.plans.find(p => p.id === 'T-compost');
+check('the compost template is for piles, and the book\'s two for bales', compost.for === 'Piles' && compost.kind === 'Template' && r.data.data.plans.find(p => p.id === 'T-organic').for === 'Bales', compost);
+const cRow = tab('Plans').data.find(x => x[0] === 'T-compost');
+check('the Sheet keeps it as a Pile template, Everyone\'s, so the app before compost doesn\'t list it', cRow[col('Plans', 'Kind')] === 'Pile template' && cRow[col('Plans', 'Owner')] === 'Everyone' && cRow[col('Plans', 'For')] === 'Piles', cRow);
+refused('compost\'s template isn\'t changed here either', g.__run('planStepSave', { plan: 'T-compost', step: { day: 2, treatment: 'x' } }), 'Make your own copy');
+check('its steps: build it on day 1, turn it on days 4, 7, 10, 14 and 18, check it on day 21', compost.steps.map(s => s.day).join() === '1,4,7,10,14,18,21' && /^Build it/.test(compost.steps[0].treatment) &&
+  /wrung-out sponge/.test(compost.steps[0].water) && compost.steps.filter(s => s.treatment === 'Turn it').length === 5 && /^Check it/.test(compost.steps[6].treatment), compost.steps);
+r = g.__run('baleSave', { bale: { id: P1, name: 'Kitchen bin', plan: 'T-compost', start: '2026-12-15', pileKind: 'Tumbler', size: '3 x 3 x 3 ft', fertilizerName: '' } });
+pile = r.data.bales.find(b => b.id === P1);
+check('a pile keeps its name, kind, size and start date', pile.name === 'Kitchen bin' && pile.pileKind === 'Tumbler' && pile.size === '3 x 3 x 3 ft' && pile.start === '2026-12-15', pile);
+r = g.__run('baleSave', { bale: { id: B2, name: 'Bale 2', plan: 'T-traditional', start: '2026-12-16', size: 'big', pileKind: 'Bin' } });
+check('a bale keeps no pile kind or size', r.data.bales.find(b => b.id === B2).size === '' && r.data.bales.find(b => b.id === B2).pileKind === '', r.data.bales.find(b => b.id === B2));
+r = g.__run('planCopy', { from: 'T-compost', name: 'Our compost' });
+check('a copy of the compost template is for piles too', r.success && r.data.data.plans.find(p => p.id === r.data.id).for === 'Piles' && r.data.data.plans.find(p => p.id === r.data.id).steps.length === 7, r.success);
+
+// A pile's log: its temperature, what went in (with a weight if it was weighed, |M2188), a turn, notes.
+refused('a pile\'s row needs something to record', g.__run('logSave', { row: { bale: P1, date: '2026-12-15' } }), 'what went in, a turn or a note');
+r = g.__run('logSaveMany', { rows: [
+  { key: 'a', bale: P1, date: '2026-12-15', temp: '', treatment: 'Build it', notes: '', wentIn: '7.5 lbs vegetable scraps\n\n  2 lbs coffee grounds \nleaves', turned: false },
+  { key: 'b', bale: P1, date: '2026-12-19', temp: 141, treatment: 'Turn it', notes: 'steaming', wentIn: '', turned: true },
+  { key: 'c', bale: P1, date: '2026-12-20', wentIn: '1 kg eggshells' }] });
+check('a pile\'s rows are saved: what went in, a line for each, and a turn', r.success && r.data.results.every(x => x.id) && r.data.log.find(x => x.id === r.data.results[0].id).wentIn === '7.5 lbs vegetable scraps\n2 lbs coffee grounds\nleaves' &&
+  r.data.log.find(x => x.id === r.data.results[1].id).turned === true && r.data.log.find(x => x.id === r.data.results[0].id).turned === false, r.data);
+check('a row with only what went in is enough', !!r.data.results[2].id, r.data.results[2]);
+const lr = tab('Log').data.find(x => x[col('Log', 'Log ID')] === r.data.results[1].id);
+check('the Log tab says Turned: Yes, and what went in as its lines', lr[col('Log', 'Turned')] === 'Yes' && tab('Log').data.find(x => x[col('Log', 'Log ID')] === r.data.results[0].id)[col('Log', 'Went in')] === '7.5 lbs vegetable scraps\n2 lbs coffee grounds\nleaves', lr);
+r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-21', temp: 100, wentIn: '3 lbs scraps', turned: true }] });
+check('a bale\'s row keeps no turn or what went in', r.success && r.data.log[0].turned === false && r.data.log[0].wentIn === '', r.data.log);
+refused('what went in: 30 lines at most', g.__run('logSave', { row: { bale: P1, date: '2026-12-22', wentIn: Array(32).join('x\n') + 'x' } }), '30 lines');
+
+// The common observations (S12-U18): one list for everyone (|Q1251), each with its levels (|Q1246); a record keeps what was seen.
+r = g.__run('load');
+check('the list starts with Flies, Ammonia, Fungus and Wilting, each with its levels and its picture', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
+  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus Wilting:Growth:Some leaves/The whole plant:wilting', r.data.observations);
+r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', notes: 'lots of small flies, and mushrooms on top', observed: [{ name: 'flies', level: 'lots' }, { name: 'Fungus', level: 'A few', face: 'Top', along: 0.4123, across: 0.6 }] }] });
+const LO = r.data.results[0].id, lo = r.data.log.find(x => x.id === LO);
+check('a record keeps what was seen, by name and level, and fungus where it was tapped', r.success && !!LO && lo.observed.length === 2 && lo.observed[0].name === 'Flies' && lo.observed[0].level === 'Lots' &&
+  lo.observed[1].face === 'Top' && lo.observed[1].along === 0.41 && lo.observed[1].across === 0.6 && lo.notes === 'lots of small flies, and mushrooms on top', lo);
+check('the Log tab reads it plainly, a line each', tab('Log').data.find(x => x[col('Log', 'Log ID')] === LO)[col('Log', 'Observed')] === 'Flies: Lots\nFungus: A few @ Top 0.41 0.60', tab('Log').data.find(x => x[col('Log', 'Log ID')] === LO));
+r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', observed: [{ name: 'Flies', level: 'Out of control: action taken' }] }] });
+check('a record with only what was seen is enough; a level with a colon in it reads back whole', r.success && r.data.log[0].observed[0].level === 'Out of control: action taken', r.data.log);
+r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-20', observed: [{ name: 'Gnats', level: 'Lots' }] }, { key: 'b', bale: B2, date: '2026-12-20', observed: [{ name: 'Flies', level: 'Some' }] },
+  { key: 'c', bale: P1, date: '2026-12-20', observed: [{ name: 'Fungus', level: 'Lots', face: 'Top', along: 0.5, across: 0.5 }] }] });
+check('one not on the list, or a level not its own, is refused; a pile\'s fungus keeps no spot', /isn't a common observation yet/.test(r.data.results[0].error) && /A few, Lots, Out of control/.test(r.data.results[1].error) &&
+  tab('Log').data.find(x => x[col('Log', 'Log ID')] === r.data.results[2].id)[col('Log', 'Observed')] === 'Fungus: Lots', r.data.results);
+// A new one (|Q1247): its name, kind and two to four levels; on everyone's list at once.
+refused('a new observation needs a name', g.__run('observationAdd', { name: ' ', kind: 'Insects', levels: ['A few', 'Lots'] }), 'Give it a name');
+refused('…two levels at least', g.__run('observationAdd', { name: 'Gnats', kind: 'Insects', levels: ['Lots'] }), 'two to four levels');
+refused('…and isn\'t on the list already', g.__run('observationAdd', { name: 'flies', kind: 'Insects', levels: ['A few', 'Lots'] }), 'on the list already');
+r = g.__run('observationAdd', { name: 'Gnats', kind: 'Insects', levels: ['A few', ' Lots ', ''] });
+check('a new observation goes on the list, with its levels; no picture of its own yet', r.success && r.data.data.observations.slice(-1)[0].name === 'Gnats' && r.data.data.observations.slice(-1)[0].levels.join('/') === 'A few/Lots' &&
+  r.data.data.observations.slice(-1)[0].picture === '' && tab('Observations').data.slice(-1)[0][col('Observations', 'By')] !== '', r.data);
+r = g.__run('observationAdd', { name: 'Rotten eggs', kind: 'Smell', levels: ['Faint', 'Strong'] });
+check('any smell is drawn as Smell\'s gas (|C1848)', r.data.data.observations.find(o => o.name === 'Rotten eggs').picture === 'smell', r.data.data.observations);
+r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-20', notes: 'gnats', observed: [{ name: 'Gnats', level: 'Lots' }] }] });
+check('…and a record can have it at once', r.success && r.data.log[0].observed[0].name === 'Gnats', r.data);
+// Wilting is on a plant (Dec 30, "wilting should be an observation by the plant"): its line names the planting.
+const PW = g.__run('plantingAdd', { bale: B2, what: 'Romaine', planted: '2026-11-01', along: 0.5, across: 0.5, face: 'Top' }).data.data.plantings.find(p => p.what === 'Romaine').id;
+r = g.__run('logSaveMany', { rows: [{ key: 'w', bale: B2, date: '2026-12-21', observed: [{ name: 'Wilting', level: 'The whole plant', plant: PW }] }, { key: 'x', bale: P1, date: '2026-12-21', observed: [{ name: 'Wilting', level: 'Some leaves', plant: PW }] }] });
+const wRow = id => tab('Log').data.find(x => x[col('Log', 'Log ID')] === id)[col('Log', 'Observed')];
+check('a wilting plant: the Log tab names its planting, and it reads back', r.success && wRow(r.data.results[0].id) === 'Wilting: The whole plant @ plant ' + PW &&
+  r.data.log.find(x => x.id === r.data.results[0].id).observed[0].plant === PW, [wRow(r.data.results[0].id), r.data.log.find(x => x.id === r.data.results[0].id)]);
+check('…a pile\'s keeps no plant', wRow(r.data.results[1].id) === 'Wilting: Some leaves', wRow(r.data.results[1].id));
+// A Sheet that had the list before Wilting gets it once, beside the gardeners' own.
+const obsTab = tab('Observations');
+obsTab.data = obsTab.data.filter(x => x[0] !== 'O-wilting');
+g.__cache.schema = '';
+r = g.__run('load');
+check('a Sheet with the list from before gets Wilting added, once, after the ones it had', r.data.observations.filter(o => o.name === 'Wilting').length === 1 && r.data.observations.slice(-1)[0].name === 'Wilting' &&
+  r.data.observations.some(o => o.name === 'Gnats'), r.data.observations.map(o => o.name));
+g.__cache.schema = '';
+check('…and not again', g.__run('load').data.observations.filter(o => o.name === 'Wilting').length === 1, '');
 
 // Sign-in and the gate (S12-P3): the after survey opens the Bale Class; each gardener has only their own.
 const ADMIN = g.__token;
@@ -375,19 +460,19 @@ const claimed = signInU();
 check('an admin\'s first sign-in takes the garden from before sign-in, so it stays open to them', claimed.success && claimed.data.data.gardens.length === 1 && u.__book.getSheetByName('Gardens').data[1][u.__book.getSheetByName('Gardens').data[0].indexOf('Owner')] !== '', claimed);
 r = u.__run('load');
 const ub = id => r.data.bales.find(b => b.id === id);
-check('upgrade: the two templates are made', r.success && r.data.plans.length === 2 && r.data.plans.find(p => p.id === 'T-organic').steps.length === 13, r.success ? r.data.plans.map(p => p.name) : r);
+check('upgrade: the two templates are made, and compost\'s', r.success && r.data.plans.length === 3 && r.data.plans.find(p => p.id === 'T-organic').steps.length === 13, r.success ? r.data.plans.map(p => p.name) : r);
 check('upgrade: each bale gets the template for its fertilizer', ub('Ba').plan === 'T-traditional' && ub('Bb').plan === 'T-traditional' && ub('Bd').plan === 'T-organic' && ub('Bc').plan === '', r.data.bales.map(b => b.name + ':' + b.plan));
 check('upgrade: start dates are each bale\'s own, the garden\'s not copied in', ub('Bd').start === '2026-11-28' && ub('Ba').start === '' && ub('Bb').start === '' && ub('Bc').start === '', r.data.bales.map(b => b.name + ':' + b.start));
 check('upgrade: the reading is copied into the log, the removed one isn\'t', r.data.log.length === 1 && r.data.log[0].bale === 'Bd' && r.data.log[0].date === '2026-11-28' && r.data.log[0].time === '10:23' && r.data.log[0].temp === 60, r.data.log);
 check('upgrade: the Log tab names the bale', u.__book.getSheetByName('Log').data[1].slice(0, 4).join('|') === '2026-11-28|10:23|Bale 4|60', u.__book.getSheetByName('Log').data[1]);
 check('upgrade: Readings and the garden\'s Start date stay in the Sheet as they were', u.__book.getSheetByName('Readings').getLastRow() === 3 && u.__book.getSheetByName('Gardens').data[1][5] === '2026-11-28', '');
-check('upgrade: Plan ID is added at the end of Bales, after the details', u.__book.getSheetByName('Bales').data[0].slice(-2).join() === 'Watering,Plan ID', u.__book.getSheetByName('Bales').data[0]);
+check('upgrade: Plan ID is added at the end of Bales, after the details, then a pile\'s columns', u.__book.getSheetByName('Bales').data[0].slice(-5).join() === 'Watering,Plan ID,Kind,Pile kind,Size', u.__book.getSheetByName('Bales').data[0]);
 r = u.__run('load');
-check('upgrade: only once', r.data.log.length === 1 && r.data.plans.length === 2 && u.__book.getSheetByName('Plan steps').getLastRow() === 26, [r.data.log.length, r.data.plans.length]);
+check('upgrade: only once', r.data.log.length === 1 && r.data.plans.length === 3 && u.__book.getSheetByName('Plan steps').getLastRow() === 33, [r.data.log.length, r.data.plans.length]);
 // If the Plans tab were deleted by hand, the templates come back, but the readings aren't copied twice.
 delete u.__book.sheets.Plans;
 r = u.__run('load');
-check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 2 && r.data.log.length === 1, [r.data.plans.length, r.data.log.length]);
+check('upgrade again, Plans deleted by hand: the templates come back, the log isn\'t doubled', r.data.plans.length === 3 && r.data.log.length === 1 && r.data.plans.find(p => p.id === 'T-compost').steps.length === 7, [r.data.plans.length, r.data.log.length]);
 check('upgrade: Settings gets the weather\'s place, added to the tab it had', u.__book.getSheetByName('Settings').data.some(x => x[0] === 'Weather place' && x[1] === 'Montgomery, AL') && u.__book.getSheetByName('Settings').getLastRow() === 13, u.__book.getSheetByName('Settings').data);
 check('upgrade: the book\'s credit filled in where it was blank (Joel Karsten, page 20)', r.data.settings.credit === 'Joel Karsten\'s Straw Bale Solutions, page 20, its At-a-Glance Conditioning Summary Chart', r.data.settings.credit);
 put('Settings', [['Setting', 'Value'], ['Book credit', 'Joel Karsten\'s Straw Bale Solutions, page 19, its At-a-Glance Conditioning Summary Chart']]);   // as round 6 filled it in
