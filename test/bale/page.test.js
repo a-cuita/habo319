@@ -1097,6 +1097,36 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   const forB1 = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry] .bg-obs-name')].map(x => x.textContent).join());
   check('…in the garden\'s log, picking a bale carries that bale\'s: none, then Gnats for Bale 2, then Flies for Bale 1', noneYet === 0 && forB2 === 'Gnats' && forB1 === 'Flies', [noneYet, forB2, forB1]);
   await pg.tap('#rec-close');
+  // Wilting is on a plant (Dec 30): tapped, it asks which plant, by number; that plant is drawn wilted.
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'the romaine is drooping');
+  await pg.tap('#rec-obs-suggest [data-obs="Wilting"][data-level="The whole plant"]');
+  const plantsAsked = await pg.locator('#rec-obs-where [data-wplant]').allTextContents();
+  check('Wilting asks which plant, each by its number (Dec 30)', /Which plant is wilting\?/.test(await pg.textContent('#rec-obs-where')) && plantsAsked.join() === '1 · Romaine lettuce,2 · Pak choi,3 · Marigold,4 · Kale', plantsAsked);
+  await pg.tap('#rec-obs-where [data-wplant] >> nth=0');
+  check('…tapped: its tag says which plant', /Wilting · The whole plant · plant 1/.test(await pg.textContent('#rec-obs-tags')), await pg.textContent('#rec-obs-tags'));
+  await shot(pg, '20g-which-plant');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  const romaineId = data().plantings.find(p => p.bale === lrBale('Bale 1') && p.what === 'Romaine lettuce').id;
+  lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…saved with that plant', lastB1.observed.some(x => x.name === 'Wilting' && x.plant === romaineId), lastB1.observed);
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  const wilted = await pg.evaluate(() => ({ face: [...document.querySelectorAll('#bale-top [data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(),
+    art: [...document.querySelectorAll('#bale-art [data-plant]')].map(u => u.getAttribute('data-plant')).sort().join(), seen: document.getElementById('bale-seen').textContent }));
+  check('…that plant, and only it, is drawn wilted, on the face and the bale\'s picture; Seen names it', wilted.face === 'kale-1,pak choi-3,romaine-5' && wilted.art === 'kale-1,pak choi-3,romaine-5' && /Wilting, the whole plant \(plant 1\)/.test(wilted.seen), wilted);
+  await shot(pg, '20h-wilted-plant');
+  // A compost pile has no plants to wilt.
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.selectOption('#rec-bale', id('Pile 1'));
+  await pg.fill('#rec-notes', 'wilting and lots of flies');
+  check('…a pile\'s record isn\'t offered Wilting', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Flies', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
+  await pg.tap('#rec-close');
   check('observations: no page errors', errs.length === 0, errs);
   await ctx.close();
 

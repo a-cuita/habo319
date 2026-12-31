@@ -106,7 +106,10 @@ var TABS = {
     seed: [
       ['O-flies', 'Flies', 'Insects', 'A few|Lots|Out of control: action taken', 'flies', '', '', ''],
       ['O-ammonia', 'Ammonia', 'Smell', 'Faint|Strong|Overpowering: action taken', 'smell', '', '', ''],
-      ['O-fungus', 'Fungus', 'Growth', 'A few|Lots|Covering it', 'fungus', '', '', '']
+      ['O-fungus', 'Fungus', 'Growth', 'A few|Lots|Covering it', 'fungus', '', '', ''],
+      // On a plant, not the whole bale (your words, Dec 30: "wilting should be an observation by the plant"): its line
+      // names the planting, "Wilting: The whole plant @ plant P39e9411471".
+      ['O-wilting', 'Wilting', 'Growth', 'Some leaves|The whole plant', 'wilting', '', '', '']
     ] },
   // The greenhouse's daily low and high, read off its thermostat, for a garden in a greenhouse.
   greenhouse: { name: 'Greenhouse', head: ['Date', 'Low (°F)', 'High (°F)', 'Notes', 'Row ID', 'Garden ID', 'Added', 'Updated', 'Removed'],
@@ -162,7 +165,7 @@ var COMPOST = { id: 'T-compost', name: 'Hot compost, about three weeks', steps: 
 ] };
 var PILE_KINDS = ['Open pile', 'Bin', 'Tumbler'];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r14';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r15';   // checked in full once in a while (see ensureSchema_); change it when TABS change
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];
@@ -341,6 +344,15 @@ function ensureSchema_() {
   });
   if (round3) upgrade_(newLog);
   compost_();
+  // Common observations added in a later round (Wilting, Dec 30), for a Sheet that had the list already; never one
+  // whose name a gardener has given one of their own.
+  var obsHave = rows_('observations');
+  TABS.observations.seed.forEach(function (row) {
+    if (obsHave.some(function (r) { return String(r['Observation ID']) === row[0] || String(r.Name).trim().toLowerCase() === row[1].toLowerCase(); })) return;
+    var o = {};
+    TABS.observations.head.forEach(function (h, i) { o[h] = row[i]; });
+    put_('observations', o);
+  });
   // Settings added in a later round, for a Sheet that had its Settings tab already.
   var have = rows_('settings');
   TABS.settings.seed.forEach(function (row) {
@@ -601,14 +613,15 @@ function observations_() {
       levels: String(r.Levels || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean), picture: String(r.Picture || '').trim(), _row: r._row };
   });
 }
-var OBS_LINE = /^([^:@]+?):\s*(.+?)(?:\s*@\s*(Top|Front side|Back side|Left end|Right end)\s+([\d.]+)\s+([\d.]+))?\s*$/;
-// A record's Observed, read: each line its name and level, and for a spot its face, along and across.
+var OBS_LINE = /^([^:@]+?):\s*(.+?)(?:\s*@\s*(?:(Top|Front side|Back side|Left end|Right end)\s+([\d.]+)\s+([\d.]+)|plant\s+(P[0-9A-Za-z]{4,20})))?\s*$/;
+// A record's Observed, read: each line its name and level, and for a spot its face, along and across; for a plant, its planting.
 function observedOut_(v) {
   return String(v || '').split(/\r?\n/).map(function (line) {
     var m = OBS_LINE.exec(line.trim());
     if (!m) return null;
     var o = { name: m[1].trim(), level: m[2].trim() };
     if (m[3]) { o.face = m[3]; o.along = Math.min(1, Math.max(0, Number(m[4]) || 0)); o.across = Math.min(1, Math.max(0, Number(m[5]) || 0)); }
+    if (m[6]) o.plant = m[6];
     return o;
   }).filter(Boolean);
 }
@@ -629,7 +642,7 @@ function observed_(list, pile) {
     if (!pile && x.face && FACES.indexOf(x.face) !== -1 && isFinite(Number(x.along)) && isFinite(Number(x.across))) {
       var c = function (n) { return Math.min(1, Math.max(0, Number(n))).toFixed(2); };
       line += ' @ ' + x.face + ' ' + c(x.along) + ' ' + c(x.across);
-    }
+    } else if (!pile && /^P[0-9A-Za-z]{4,20}$/.test(String(x.plant || ''))) line += ' @ plant ' + x.plant;
     return line;
   }).join('\n');
 }

@@ -374,7 +374,7 @@
   function plantKind(p) { var hit = PLANT_WORDS.filter(function (x) { return x[0].test(p.what || ''); })[0]; return hit && PLANTS[hit[1]] ? hit[1] : ''; }
   // Its stage, 1 to 5: under a week, a seedling; then a sprout, young, and full grown by the plant's days; wilted on a finished bale.
   function plantStage(p, st) {
-    if (st === 'spent') return 5;
+    if (st === 'spent' || p.wilted) return 5;
     var d = p.planted ? dayNum(p.planted, today()) - 1 : 0, full = PLANT_DAYS[plantKind(p)] || 60;
     return d < 7 ? 1 : d < full * 0.35 ? 2 : d < full * 0.75 ? 3 : 4;
   }
@@ -561,7 +561,17 @@
     if (max('flies') >= 0) out += fliesSvg(P.flies, max('flies'));
     return out;
   }
+  // A planting the latest record says is wilting is drawn wilted (your words, Dec 30: "wilting should be an
+  // observation by the plant").
+  function wiltOf(plantings, obs) {
+    var w = {};
+    (obs || []).forEach(function (x) { if (x.plant && (observationNamed(x.name) || {}).picture === 'wilting') w[x.plant] = 1; });
+    return (plantings || []).map(function (p) { return w[p.id] ? Object.assign({}, p, { wilted: true }) : p; });
+  }
+  // Its number on the bale, as the plantings list and the face show it.
+  function plantNo(b, id) { var i = b ? plantingsOf(b).map(function (p) { return p.id; }).indexOf(id) : -1; return i < 0 ? '' : String(i + 1); }
   function art(st, plantings, obs) {
+    plantings = wiltOf(plantings, obs);
     var sprouts = (plantings || []).map(function (p) { return { p: p, q: sproutAt(st, p) }; }).sort(function (u, v) { return u.q[1] - v.q[1]; });
     var T = headroom(sprouts.map(function (x) { return x.q[1] + 2 - plantSize(x.p, st, 36).h * 0.93; }));
     return '<svg class="bg-art" viewBox="0 ' + (-T) + ' 520 ' + (360 + T) + '"' + (T ? ' style="aspect-ratio:520/' + (360 + T) + '"' : '') + ' role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + esc(seenWords(obs)) + '"><use href="#bale-' + st + '"></use>' +
@@ -1242,20 +1252,23 @@
       var box = field(c), tags = $('rec-obs-tags'), sug = $('rec-obs-suggest'), where = $('rec-obs-where'), notes = $('rec-notes'), whereAt = -1, whereFace = 'Front side';
       var list = function () { try { return JSON.parse(box.value || '[]'); } catch (e) { return []; } };
       var baleNow = function () { var b = o.obsBale ? o.obsBale(read().vals) : null; return b && !isPile(b) ? b : null; };
+      var picOf = function (name) { return (observationNamed(name) || {}).picture || ''; };
+      // Where it is: fungus's spot on a face, or which plant is wilting.
+      var whereWords = function (x) { var n = x.plant ? plantNo(baleNow(), x.plant) : ''; return x.face ? ' · ' + esc(x.face.toLowerCase()) : n ? ' · plant ' + n : ''; };
       var drawTags = function () {
         var l = list();
         tags.innerHTML = l.map(function (x, i) {
           // From the last record (|C1872): still there at its level unless Gone is tapped; a level tapped says so.
           if (x.carried) {
             var ob = observationNamed(x.name);
-            return '<div class="bg-obs-carry" data-carry="' + i + '"><span class="bg-obs-name">' + esc(x.name) + (x.face ? ' · ' + esc(x.face.toLowerCase()) : '') + '</span>' +
+            return '<div class="bg-obs-carry" data-carry="' + i + '"><span class="bg-obs-name">' + esc(x.name) + whereWords(x) + '</span>' +
               '<span class="small">Still there?</span>' + (ob ? ob.levels : [x.level]).map(function (lv) {
                 return '<button type="button" class="bg-chip" data-clevel="' + esc(lv) + '" aria-pressed="' + (lv === x.level) + '">' + esc(lv) + '</button>'; }).join('') +
               '<button type="button" class="bg-chip bg-chip-gone" data-gone="' + i + '">Gone</button></div>';
           }
-          var fungus = (observationNamed(x.name) || {}).picture === 'fungus';
-          return '<span class="bg-obs-tag"><button type="button" class="bg-obs-tag-name"' + (fungus ? ' data-where="' + i + '"' : ' tabindex="-1"') + '>' + esc(x.name) + ' · ' + esc(x.level) +
-            (x.face ? ' · ' + esc(x.face.toLowerCase()) : '') + '</button><button type="button" class="bg-obs-x" data-untag="' + i + '" aria-label="Take off ' + esc(x.name) + '">✕</button></span>';
+          var placed = picOf(x.name) === 'fungus' || picOf(x.name) === 'wilting';
+          return '<span class="bg-obs-tag"><button type="button" class="bg-obs-tag-name"' + (placed ? ' data-where="' + i + '"' : ' tabindex="-1"') + '>' + esc(x.name) + ' · ' + esc(x.level) +
+            whereWords(x) + '</button><button type="button" class="bg-obs-x" data-untag="' + i + '" aria-label="Take off ' + esc(x.name) + '">✕</button></span>';
         }).join('');
         $('rec-obs-hint').hidden = !!l.length;
       };
@@ -1263,6 +1276,13 @@
         var l = list(), x = l[whereAt], b = baleNow();
         if (!x || !b) { where.hidden = true; whereAt = -1; return; }
         where.hidden = false;
+        if (picOf(x.name) === 'wilting') {
+          var ps = plantingsOf(b);
+          where.innerHTML = ps.length ? '<p class="small">Which plant is wilting?</p><div class="bg-faces" role="group" aria-label="Which plant">' + ps.map(function (p, n) {
+            return '<button type="button" class="choice" data-wplant="' + esc(p.id) + '" aria-pressed="' + (p.id === x.plant) + '">' + (n + 1) + ' · ' + esc(p.what || 'Planting') + '</button>'; }).join('') + '</div>'
+            : '<p class="small muted">This bale has no plantings yet: add them on its page, under Plantings.</p>';
+          return;
+        }
         where.innerHTML = '<p class="small">Where is the fungus? Turn the bale to its face, then tap the spot.</p><div class="bg-faces" role="group" aria-label="Face of the bale">' +
           Object.keys(FACES).map(function (f) { return '<button type="button" class="choice" data-wface="' + f + '" aria-pressed="' + (f === whereFace) + '">' + f + '</button>'; }).join('') + '</div>' +
           '<div class="bg-top bg-top-where' + (/end$/.test(whereFace) ? ' is-end' : '') + '" role="button" tabindex="0" aria-label="The bale\'s ' + whereFace.toLowerCase() + ': tap where the fungus is">' +
@@ -1289,7 +1309,9 @@
         if (!sug) return;
         var have = {}, words = (notes.value.toLowerCase().match(/[a-z]{3,}/g) || []);
         list().forEach(function (x) { have[x.name.toLowerCase()] = 1; });
-        sug.innerHTML = o.obsMatch(words).filter(function (ob) { return !have[ob.name.toLowerCase()]; }).map(function (ob) {
+        var subj = o.obsBale ? o.obsBale(read().vals) : null;
+        // A compost pile has no plants to wilt.
+        sug.innerHTML = o.obsMatch(words).filter(function (ob) { return !have[ob.name.toLowerCase()] && !(ob.picture === 'wilting' && subj && isPile(subj)); }).map(function (ob) {
           return '<div class="bg-obs-opt"><span class="bg-obs-name">' + esc(ob.name) + '</span>' + ob.levels.map(function (l) {
             return '<button type="button" class="bg-chip" data-obs="' + esc(ob.name) + '" data-level="' + esc(l) + '">' + esc(l) + '</button>'; }).join('') + '</div>';
         }).join('');
@@ -1301,7 +1323,7 @@
         var name = t.getAttribute('data-obs'), l = list().filter(function (x) { return x.name !== name; });
         l.push({ name: name, level: t.getAttribute('data-level') });
         set(l);
-        if ((observationNamed(name) || {}).picture === 'fungus' && baleNow()) { whereAt = l.length - 1; whereFace = 'Front side'; drawWhere(); }
+        if ((picOf(name) === 'fungus' || picOf(name) === 'wilting') && baleNow()) { whereAt = l.length - 1; whereFace = 'Front side'; drawWhere(); }
       });
       tags.addEventListener('click', function (e) {
         var cl = e.target.closest('[data-clevel]'), gone = e.target.closest('[data-gone]');
@@ -1317,6 +1339,12 @@
         if (w && baleNow()) { whereAt = Number(w.getAttribute('data-where')); whereFace = list()[whereAt].face || 'Front side'; drawWhere(); }
       });
       where.addEventListener('click', function (e) {
+        var wp = e.target.closest('[data-wplant]');
+        if (wp && whereAt >= 0) {
+          var lp = list();
+          lp[whereAt] = Object.assign({}, lp[whereAt], { plant: wp.getAttribute('data-wplant') });
+          box.value = JSON.stringify(lp); drawTags(); drawWhere(); return;
+        }
         var f = e.target.closest('[data-wface]');
         if (f) { whereFace = f.getAttribute('data-wface'); drawWhere(); return; }
         var svg = e.target.closest('svg');
@@ -1531,7 +1559,8 @@
     var det = pile ? '' : detailsLine(b), seen = seenOn(b);
     // What was seen on its latest record, in words, the ones with no picture of their own too (S12-U18).
     $('bale-seen').hidden = !seen.length;
-    $('bale-seen').textContent = seen.length ? 'Seen ' + fmtDay(seen[0].date) + ': ' + seen.map(function (x) { return x.name + ', ' + x.level.charAt(0).toLowerCase() + x.level.slice(1); }).join(' · ') : '';
+    $('bale-seen').textContent = seen.length ? 'Seen ' + fmtDay(seen[0].date) + ': ' + seen.map(function (x) {
+      return x.name + ', ' + x.level.charAt(0).toLowerCase() + x.level.slice(1) + (x.plant && plantNo(b, x.plant) ? ' (plant ' + plantNo(b, x.plant) + ')' : ''); }).join(' · ') : '';
     $('bale-sub').innerHTML = esc(planLabel(b) + ' · ' + dayLabel(b)) + (det ? '<br><span class="bg-details-line">' + esc(det) + '</span>' : '');
     // Its diagram, for plantings (4).
     if (!pile) drawTop(b);
@@ -1646,7 +1675,7 @@
           '<line x1="' + P + '" y1="' + ty + '" x2="' + (W - P) + '" y2="' + ty + '" stroke="#f6ecd0" stroke-width="3"/>';
       });
     }
-    plantingsOf(b).forEach(function (p, n) {
+    wiltOf(plantingsOf(b), seenOn(b)).forEach(function (p, n) {
       if (p.face !== face) return;
       var cx = P + p.along * (W - 2 * P), cy = P + p.across * (H - 2 * P);
       // A sprout, standing where it was planted, with its number.
@@ -1717,7 +1746,8 @@
 
   // Words a gardener might type for the first three, beside their names and kinds (S12-U18).
   var OBS_WORDS = { flies: ['fly', 'flies', 'insect', 'bug', 'bugs'], ammonia: ['ammonia', 'smell', 'smelly', 'stink', 'stinky', 'odor', 'odour'],
-    fungus: ['fungus', 'fungi', 'mushroom', 'mushrooms', 'mold', 'mould', 'moldy', 'mouldy', 'mycelium', 'toadstool'] };
+    fungus: ['fungus', 'fungi', 'mushroom', 'mushrooms', 'mold', 'mould', 'moldy', 'mouldy', 'mycelium', 'toadstool'],
+    wilting: ['wilt', 'wilts', 'wilted', 'wilting', 'droop', 'drooping', 'droopy', 'limp', 'sagging'] };
   // The common observations a note's words match: a word starting one of theirs, or theirs starting it (|Q1247).
   function obsMatch(words) {
     return observationList().filter(function (ob) {

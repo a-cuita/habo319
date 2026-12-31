@@ -249,8 +249,8 @@ refused('what went in: 30 lines at most', g.__run('logSave', { row: { bale: P1, 
 
 // The common observations (S12-U18): one list for everyone (|Q1251), each with its levels (|Q1246); a record keeps what was seen.
 r = g.__run('load');
-check('the list starts with Flies, Ammonia and Fungus, each with its three levels and its picture', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
-  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus', r.data.observations);
+check('the list starts with Flies, Ammonia, Fungus and Wilting, each with its levels and its picture', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
+  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus Wilting:Growth:Some leaves/The whole plant:wilting', r.data.observations);
 r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', notes: 'lots of small flies, and mushrooms on top', observed: [{ name: 'flies', level: 'lots' }, { name: 'Fungus', level: 'A few', face: 'Top', along: 0.4123, across: 0.6 }] }] });
 const LO = r.data.results[0].id, lo = r.data.log.find(x => x.id === LO);
 check('a record keeps what was seen, by name and level, and fungus where it was tapped', r.success && !!LO && lo.observed.length === 2 && lo.observed[0].name === 'Flies' && lo.observed[0].level === 'Lots' &&
@@ -273,6 +273,22 @@ r = g.__run('observationAdd', { name: 'Rotten eggs', kind: 'Smell', levels: ['Fa
 check('any smell is drawn as Smell\'s gas (|C1848)', r.data.data.observations.find(o => o.name === 'Rotten eggs').picture === 'smell', r.data.data.observations);
 r = g.__run('logSaveMany', { rows: [{ key: 'a', bale: B2, date: '2026-12-20', notes: 'gnats', observed: [{ name: 'Gnats', level: 'Lots' }] }] });
 check('…and a record can have it at once', r.success && r.data.log[0].observed[0].name === 'Gnats', r.data);
+// Wilting is on a plant (Dec 30, "wilting should be an observation by the plant"): its line names the planting.
+const PW = g.__run('plantingAdd', { bale: B2, what: 'Romaine', planted: '2026-11-01', along: 0.5, across: 0.5, face: 'Top' }).data.data.plantings.find(p => p.what === 'Romaine').id;
+r = g.__run('logSaveMany', { rows: [{ key: 'w', bale: B2, date: '2026-12-21', observed: [{ name: 'Wilting', level: 'The whole plant', plant: PW }] }, { key: 'x', bale: P1, date: '2026-12-21', observed: [{ name: 'Wilting', level: 'Some leaves', plant: PW }] }] });
+const wRow = id => tab('Log').data.find(x => x[col('Log', 'Log ID')] === id)[col('Log', 'Observed')];
+check('a wilting plant: the Log tab names its planting, and it reads back', r.success && wRow(r.data.results[0].id) === 'Wilting: The whole plant @ plant ' + PW &&
+  r.data.log.find(x => x.id === r.data.results[0].id).observed[0].plant === PW, [wRow(r.data.results[0].id), r.data.log.find(x => x.id === r.data.results[0].id)]);
+check('…a pile\'s keeps no plant', wRow(r.data.results[1].id) === 'Wilting: Some leaves', wRow(r.data.results[1].id));
+// A Sheet that had the list before Wilting gets it once, beside the gardeners' own.
+const obsTab = tab('Observations');
+obsTab.data = obsTab.data.filter(x => x[0] !== 'O-wilting');
+g.__cache.schema = '';
+r = g.__run('load');
+check('a Sheet with the list from before gets Wilting added, once, after the ones it had', r.data.observations.filter(o => o.name === 'Wilting').length === 1 && r.data.observations.slice(-1)[0].name === 'Wilting' &&
+  r.data.observations.some(o => o.name === 'Gnats'), r.data.observations.map(o => o.name));
+g.__cache.schema = '';
+check('…and not again', g.__run('load').data.observations.filter(o => o.name === 'Wilting').length === 1, '');
 
 // Sign-in and the gate (S12-P3): the after survey opens the Bale Class; each gardener has only their own.
 const ADMIN = g.__token;
