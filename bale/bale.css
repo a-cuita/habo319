@@ -413,3 +413,7 @@ body.is-viewing #survey-card, body.is-viewing #v-log p.muted.small { display: no
 .bg-rec.is-locked .bg-obs-suggest, .bg-rec.is-locked .bg-obs-where, .bg-rec.is-locked .bg-obs-x, .bg-rec.is-locked #rec-obs-hint { display: none !important; }
 .bg-on-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .bg-seen { margin: 4px 0 0; font-weight: 700; color: #7a4b12; }
+/* From the last record, asking if it's still there (|C1872) */
+.bg-obs-carry { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px dashed #d9b98a; border-radius: 10px; background: #fffaf2; }
+.bg-obs-carry .bg-chip { padding: 5px 10px; }
+.bg-chip-gone { color: #7a4b12; }

@@ -1055,6 +1055,48 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.fill('#rec-notes', 'a gnat or two');
   check('…and offered from then on, as its words are typed', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Gnats', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
   await pg.tap('#rec-close');
+  // |C1867: full grown three times as tall as it was, the seedling as it was; the picture grows taller to show it whole.
+  await pg.evaluate(() => { location.hash = '#/'; });
+  await pg.waitForSelector('#v-garden:not([hidden])');
+  const big = await pg.evaluate(() => {
+    const cell = [...document.querySelectorAll('#diagram .bg-cell')].find(c => c.querySelector('strong').textContent === 'Bale 1'), svg = cell.querySelector('svg.bg-art');
+    const h = k => Number(cell.querySelector('[data-plant="' + k + '"]').getAttribute('height'));
+    return { top: svg.viewBox.baseVal.y, romaine: h('romaine-4'), kale: h('kale-1'), plainTop: [...document.querySelectorAll('#diagram .bg-cell')].find(c => c.querySelector('strong').textContent === 'Bale 4').querySelector('svg.bg-art').viewBox.baseVal.y };
+  });
+  check('a full-grown romaine stands three times as tall as before, six times the seedling (|C1867)', Math.abs(big.romaine - 3 * 1.6 * 36) < 0.5 && Math.abs(big.kale - 0.5 * 1.6 * 36) < 0.5, big);
+  check('…and the bale\'s picture grows taller to show it whole; one with no tall plant stays as it was', big.top < 0 && big.plainTop === 0, big);
+  await shot(pg, '20e-plants-bigger');
+  // |C1872: a new record starts with what its bale's last record saw, each asking "Still there?".
+  await pg.evaluate(b1 => { location.hash = '#/bale/' + b1; }, lrBale('Bale 1'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  const carried = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry]')].map(r => r.querySelector('.bg-obs-name').textContent + '=' + r.querySelector('[aria-pressed="true"]').textContent));
+  check('a new record starts with what the last one saw, each asking "Still there?" at its level (|C1872)', carried.join() === 'Flies=Lots,Fungus · top=A few' && /Still there\?/.test(await pg.textContent('#rec-obs-tags')), carried);
+  await shot(pg, '20f-still-there');
+  await pg.tap('#rec-obs-tags [data-carry="1"] [data-gone]');
+  await pg.tap('#rec-obs-tags [data-carry="0"] [data-clevel="A few"]');
+  check('…Gone takes one off; a level tapped keeps the other, at that level', (await pg.textContent('#rec-obs-tags')).startsWith('Flies · A few') && await pg.locator('#rec-obs-tags [data-carry]').count() === 0, await pg.textContent('#rec-obs-tags'));
+  await pg.fill('#rec-notes', 'fewer flies today');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  let lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…saved: flies, a few, and no fungus', JSON.stringify(lastB1.observed) === '[{"name":"Flies","level":"A few"}]', lastB1.observed);
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  await pg.fill('#rec-notes', 'checked again');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  lastB1 = data().log.filter(r => r.bale === lrBale('Bale 1')).slice(-1)[0];
+  check('…a record saved without a tap keeps them: the flies are still there', lastB1.notes === 'checked again' && JSON.stringify(lastB1.observed) === '[{"name":"Flies","level":"A few"}]', lastB1);
+  // In the garden's log, the bale picked says which record's are carried.
+  await pg.evaluate(() => { location.hash = '#/log'; });
+  await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  const noneYet = await pg.locator('#rec-obs-tags [data-carry]').count();
+  await pg.selectOption('#rec-bale', lrBale('Bale 2'));
+  const forB2 = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry] .bg-obs-name')].map(x => x.textContent).join());
+  await pg.selectOption('#rec-bale', lrBale('Bale 1'));
+  const forB1 = await pg.evaluate(() => [...document.querySelectorAll('#rec-obs-tags [data-carry] .bg-obs-name')].map(x => x.textContent).join());
+  check('…in the garden\'s log, picking a bale carries that bale\'s: none, then Gnats for Bale 2, then Flies for Bale 1', noneYet === 0 && forB2 === 'Gnats' && forB1 === 'Flies', [noneYet, forB2, forB1]);
+  await pg.tap('#rec-close');
   check('observations: no page errors', errs.length === 0, errs);
   await ctx.close();
 
