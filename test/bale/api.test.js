@@ -249,8 +249,8 @@ refused('what went in: 30 lines at most', g.__run('logSave', { row: { bale: P1, 
 
 // The common observations (S12-U18): one list for everyone (|Q1251), each with its levels (|Q1246); a record keeps what was seen.
 r = g.__run('load');
-check('the list starts with Flies, Ammonia, Fungus and Wilting, each with its levels and its picture', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
-  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus Wilting:Growth:Some leaves/The whole plant:wilting', r.data.observations);
+check('the list starts with Flies, Ammonia, Fungus and Wilting, each with its levels and its picture, then the pellets\' question (S12-U26)', r.data.observations.map(o => o.name + ':' + o.kind + ':' + o.levels.join('/') + ':' + o.picture).join(' ') ===
+  'Flies:Insects:A few/Lots/Out of control: action taken:flies Ammonia:Smell:Faint/Strong/Overpowering: action taken:smell Fungus:Growth:A few/Lots/Covering it:fungus Wilting:Growth:Some leaves/The whole plant:wilting Not dissolved yet:Feed:No dissolution at all/Dissolving/Almost dissolved/Dissolved:pellets', r.data.observations);
 r = g.__run('logSaveMany', { rows: [{ key: 'o', bale: B2, date: '2026-12-20', notes: 'lots of small flies, and mushrooms on top', observed: [{ name: 'flies', level: 'lots' }, { name: 'Fungus', level: 'A few', face: 'Top', along: 0.4123, across: 0.6 }] }] });
 const LO = r.data.results[0].id, lo = r.data.log.find(x => x.id === LO);
 check('a record keeps what was seen, by name and level, and fungus where it was tapped', r.success && !!LO && lo.observed.length === 2 && lo.observed[0].name === 'Flies' && lo.observed[0].level === 'Lots' &&
@@ -289,6 +289,22 @@ check('a Sheet with the list from before gets Wilting added, once, after the one
   r.data.observations.some(o => o.name === 'Gnats'), r.data.observations.map(o => o.name));
 g.__cache.schema = '';
 check('…and not again', g.__run('load').data.observations.filter(o => o.name === 'Wilting').length === 1, '');
+// S12-U26: the pellets' question. A Sheet without one gets Not dissolved yet, drawn as pellets, with four levels.
+const pel = () => g.__run('load').data.observations.filter(o => o.picture === 'pellets');
+check('the pellets\' question: Not dissolved yet, four levels, drawn as pellets (S12-U26)', pel().length === 1 && pel()[0].name === 'Not dissolved yet' &&
+  pel()[0].levels.join('|') === 'No dissolution at all|Dissolving|Almost dissolved|Dissolved', pel());
+// A gardener's own Not dissolved yet, with two levels and no picture, as on the live Sheet (|Q1277 (a)): it becomes
+// the pellets' question, the two missing levels put in their place, and no second one is made.
+obsTab.data = obsTab.data.filter(x => x[0] !== 'O-pellets');
+const OH = obsTab.data[0];
+obsTab.data.push(OH.map(h => ({ 'Observation ID': 'O-mine', Name: 'Not dissolved yet', Kind: 'Pellets', Levels: 'No dissolution at all|Almost dissolved', Picture: '', Added: '2026-12-30 9:00', By: 'A001', Removed: '' })[h] || ''));
+g.__cache.schema = '';
+r = g.__run('load');
+const mineNow = r.data.observations.filter(o => o.name === 'Not dissolved yet');
+check('…a gardener\'s own becomes it: Dissolving and Dissolved put in their place, drawn as pellets, still one', mineNow.length === 1 && mineNow[0].id === 'O-mine' && mineNow[0].picture === 'pellets' &&
+  mineNow[0].levels.join('|') === 'No dissolution at all|Dissolving|Almost dissolved|Dissolved', mineNow);
+g.__cache.schema = '';
+check('…and it\'s left as it is after', g.__run('load').data.observations.filter(o => o.picture === 'pellets').length === 1, '');
 
 // Sign-in and the gate (S12-P3): the after survey opens the Bale Class; each gardener has only their own.
 const ADMIN = g.__token;

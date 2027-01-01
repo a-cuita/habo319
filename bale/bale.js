@@ -458,7 +458,114 @@
     var obs = seenOn(b);
     return '<svg class="bg-art bg-pile-art" viewBox="0 0 520 360" role="img" aria-label="' + PILE_WORD[st] + ' compost ' + esc(kind.toLowerCase()) + esc(seenWords(obs)) + '">' + out + overlay(kind === 'Bin' || kind === 'Tumbler' ? kind : 'Open pile', st, obs) + '</svg>';
   }
-  function artOf(b) { return isPile(b) ? pileArt(b) : art(stage(b), plantingsOf(b), seenOn(b)); }
+  function artOf(b) { return isPile(b) ? pileArt(b) : art(stage(b), plantingsOf(b), seenOn(b), feedOn(b)); }
+
+  /* ── What's on a bale's top (S12-U26): 10-10-10 pellets as they dissolve, and earthworm castings, spread evenly over
+     the whole top, edge to edge (|Q1258), under its plants ── */
+
+  var PELLETS_FEED = /\b10\s*-\s*10\s*-\s*10\b/;
+  var CASTINGS_FEED = /\bEWC\b|\bcastings?\b/i;
+  // The pellets' question: the common observation drawn as pellets, your own Not dissolved yet (|Q1277 (a)).
+  function pelletsObs() { return observationList().filter(function (o) { return o.picture === 'pellets'; })[0] || null; }
+  function pelletsGone(level) { return /^(dissolved|all dissolved|gone)$/i.test(String(level || '').trim()); }
+  // How far along its pellets are, 0 fresh to 2 almost dissolved, from a level of the pellets' question; -1 once dissolved.
+  function pelletStep(level) {
+    var ob = pelletsObs(), nd = (ob ? ob.levels : []).filter(function (l) { return !pelletsGone(l); });
+    if (pelletsGone(level)) return -1;
+    var j = nd.indexOf(level);
+    return j < 0 || nd.length < 2 ? 0 : Math.round(j * 2 / (nd.length - 1));
+  }
+  // From its log: pellets from the record whose Treatment says 10-10-10 (|Q1255), at the level its latest record after
+  // that gives, fresh until one does; castings from the first record that says EWC, and they stay (|Q1256).
+  function feedOn(b) {
+    var rows = logOf(b), ob = pelletsObs(), fed = -1, step = -1;
+    rows.forEach(function (r, i) { if (PELLETS_FEED.test(r.treatment || '')) fed = i; });
+    var seen = function (r) { return ob ? (r.observed || []).filter(function (x) { return x.name === ob.name; })[0] : null; };
+    if (fed >= 0) {
+      step = 0;
+      rows.slice(fed + 1).forEach(function (r) { var x = seen(r); if (x) step = pelletStep(x.level); });
+    } else if (rows.length) {
+      var x = seen(rows[rows.length - 1]);
+      if (x) step = pelletStep(x.level);
+    }
+    return { pellets: step, castings: rows.some(function (r) { return CASTINGS_FEED.test(r.treatment || ''); }), fed: fed >= 0 ? rows[fed].date : '' };
+  }
+  // A new record's Still there? for the pellets: asked after a 10-10-10 until they're dissolved, at the last answer;
+  // never once they are.
+  function pelletsToAsk(b, lastObserved) {
+    var ob = pelletsObs(), f = b && !isPile(b) ? feedOn(b) : null;
+    if (!ob || !f || f.pellets < 0) return null;
+    if ((lastObserved || []).some(function (x) { return x.name === ob.name; })) return null;
+    return { name: ob.name, level: ob.levels[0] };
+  }
+  function topAt(K, u, v) { return lerp(lerp(K.A2, K.B2, u), lerp(K.A, K.B, u), v); }
+  // Spots spread evenly over the whole top (|Q1258): a grid, each spot nudged so it doesn't look planted in rows.
+  function evenSpots(r, n, cols) {
+    var rows = Math.ceil(n / cols), out = [];
+    for (var i = 0; i < rows; i++) for (var j = 0; j < cols && out.length < n; j++) out.push([0.03 + 0.94 * (j + 0.15 + r() * 0.7) / cols, 0.05 + 0.9 * (i + 0.15 + r() * 0.7) / rows]);
+    return out;
+  }
+  var f1 = function (n) { return n.toFixed(1); };
+  // The top's own outline, a little rough at its edges: the castings cover it, not an oval in its middle.
+  function topOutline(K, r, inset) {
+    var pts = [], lo = inset, hi = 1 - inset;
+    var edge = function (at, n) { for (var i = 0; i < n; i++) pts.push(at(i / n, (r() - 0.5) * 0.02)); };
+    edge(function (t, w) { return topAt(K, lo + (hi - lo) * t, lo + w); }, 14);
+    edge(function (t, w) { return topAt(K, hi + w, lo + (hi - lo) * t); }, 5);
+    edge(function (t, w) { return topAt(K, hi - (hi - lo) * t, hi + w); }, 14);
+    edge(function (t, w) { return topAt(K, lo + w, hi - (hi - lo) * t); }, 5);
+    return pts.map(function (p) { return f1(p[0]) + ',' + f1(p[1]); }).join(' ');
+  }
+  // One pellet, as they are (|F67): a white or cream bead, an angular pink chip, a charcoal-gray granule, now and then a brown one.
+  function pelletSvg(kind, x, y, sz, r) {
+    if (kind === 'white') return '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="' + f1(sz) + '" fill="' + (r() < 0.5 ? '#fbf8ee' : '#f1e6c8') + '" stroke="#857a62" stroke-width="0.9"/>' +
+      '<circle cx="' + f1(x - sz * 0.35) + '" cy="' + f1(y - sz * 0.35) + '" r="' + f1(sz * 0.32) + '" fill="#fff"/>';
+    var n = kind === 'pink' ? 4 : 6, pts = [], rot = r() * Math.PI;
+    for (var i = 0; i < n; i++) { var a = rot + i / n * Math.PI * 2, d = sz * (kind === 'pink' ? 0.75 + r() * 0.55 : 0.85 + r() * 0.3); pts.push(f1(x + Math.cos(a) * d) + ',' + f1(y + Math.sin(a) * d * 0.8)); }
+    var fill = kind === 'pink' ? (r() < 0.5 ? '#ec8fae' : '#dc6f93') : kind === 'gray' ? (r() < 0.5 ? '#4b4f55' : '#2f3236') : '#8a5a32';
+    return '<polygon points="' + pts.join(' ') + '" fill="' + fill + '" stroke="' + (kind === 'pink' ? '#8c3b57' : '#16181a') + '" stroke-width="0.9" stroke-linejoin="round"/>';
+  }
+  // The pellets at a step: 0 not dissolved at all, all three kinds, thick; 1 dissolving, the pink gone, fewer and
+  // smaller, the top damp where they've washed in; 2 almost dissolved, a few white and gray specks.
+  var feedSeq = 0;
+  function pelletsSvg(st, step, onCastings) {
+    var K = baleCorners(st), r = rng(53 + step * 7), out = '<g class="bg-feed-pellets" data-step="' + step + '">';
+    var n = [80, 44, 14][step], size = [6.4, 5, 3.6][step], mix = step > 0 ? [['white', 0.5], ['gray', 0.46], ['brown', 0.04]] : [['white', 0.36], ['pink', 0.3], ['gray', 0.3], ['brown', 0.04]];
+    if (step === 1 && !onCastings) {
+      var id = 'bg-wet-' + (++feedSeq);
+      out += '<defs><filter id="' + id + '" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="6"/></filter></defs>' +
+        '<polygon points="' + topOutline(K, r, 0.06) + '" fill="#6b4a22" opacity="0.3" filter="url(#' + id + ')"/>';
+    }
+    var spots = [];
+    evenSpots(r, n, [16, 11, 7][step]).forEach(function (uv) {
+      var p = topAt(K, uv[0], uv[1]), q = r(), kind = mix[mix.length - 1][0], acc = 0;
+      for (var j = 0; j < mix.length; j++) { acc += mix[j][1]; if (q < acc) { kind = mix[j][0]; break; } }
+      spots.push({ p: p, kind: kind, s: size * (0.8 + 0.25 * uv[1]) * (0.85 + r() * 0.3) });
+    });
+    spots.sort(function (a, c) { return a.p[1] - c.p[1]; }).forEach(function (x) { out += pelletSvg(x.kind, x.p[0], x.p[1], x.s, r); });
+    return out + '</g>';
+  }
+  // Earthworm castings (|F68): a dark brown, crumbly layer over the whole top, edge to edge.
+  function castingsSvg(st) {
+    var K = baleCorners(st), r = rng(97), out = '<g class="bg-feed-castings">';
+    out += '<polygon points="' + topOutline(K, r, 0.02) + '" fill="#3e2a1b" stroke="#24170e" stroke-width="2" stroke-linejoin="round"/>';
+    evenSpots(r, 110, 22).forEach(function (uv, k) {
+      var q = topAt(K, uv[0], uv[1]), sz = 2.2 + r() * 3.4;
+      out += '<ellipse cx="' + f1(q[0]) + '" cy="' + f1(q[1]) + '" rx="' + f1(sz) + '" ry="' + f1(sz * 0.6) + '" fill="' + ['#5a3f2a', '#2a1c12', '#4b3322', '#6a4b33'][k % 4] + '"/>';
+    });
+    return out + '</g>';
+  }
+  function feedSvg(st, feed) {
+    if (!feed) return '';
+    return (feed.castings ? castingsSvg(st) : '') + (feed.pellets >= 0 ? pelletsSvg(st, feed.pellets, feed.castings) : '');
+  }
+  function feedWords(feed) {
+    if (!feed) return '';
+    var w = [];
+    if (feed.castings) w.push('earthworm castings on top');
+    if (feed.pellets >= 0) w.push(['10-10-10 pellets, not dissolved', '10-10-10 pellets, dissolving', '10-10-10 pellets, almost dissolved'][feed.pellets]);
+    return w.length ? ', ' + w.join(', ') : '';
+  }
 
   /* ── What was seen (S12-U18): flies, a smell, fungus, drawn over a bale or a pile from its latest record ── */
 
@@ -570,11 +677,11 @@
   }
   // Its number on the bale, as the plantings list and the face show it.
   function plantNo(b, id) { var i = b ? plantingsOf(b).map(function (p) { return p.id; }).indexOf(id) : -1; return i < 0 ? '' : String(i + 1); }
-  function art(st, plantings, obs) {
+  function art(st, plantings, obs, feed) {
     plantings = wiltOf(plantings, obs);
     var sprouts = (plantings || []).map(function (p) { return { p: p, q: sproutAt(st, p) }; }).sort(function (u, v) { return u.q[1] - v.q[1]; });
     var T = headroom(sprouts.map(function (x) { return x.q[1] + 2 - plantSize(x.p, st, 36).h * 0.93; }));
-    return '<svg class="bg-art" viewBox="0 ' + (-T) + ' 520 ' + (360 + T) + '"' + (T ? ' style="aspect-ratio:520/' + (360 + T) + '"' : '') + ' role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + esc(seenWords(obs)) + '"><use href="#bale-' + st + '"></use>' +
+    return '<svg class="bg-art" viewBox="0 ' + (-T) + ' 520 ' + (360 + T) + '"' + (T ? ' style="aspect-ratio:520/' + (360 + T) + '"' : '') + ' role="img" aria-label="' + st + ' bale' + (sprouts.length ? ', with ' + sprouts.length + ' planted' : '') + esc(feedWords(feed)) + esc(seenWords((obs || []).filter(function (x) { return x.picture !== 'pellets'; }))) + '"><use href="#bale-' + st + '"></use>' + feedSvg(st, feed) +
       sprouts.map(function (x) { return plantUse(x.p, st, x.q[0], x.q[1] + 2, 36); }).join('') + overlay('bale', st, obs) + '</svg>';
   }
 
@@ -1299,9 +1406,12 @@
         carriedFor = b;
         var mine = list().filter(function (x) { return !x.carried; }), have = {};
         mine.forEach(function (x) { have[x.name] = 1; });
-        var last = b ? logOf(b).slice(-1)[0] : null;
-        box.value = JSON.stringify((last && last.observed || []).filter(function (x) { return !have[x.name]; })
-          .map(function (x) { return Object.assign({}, x, { carried: true }); }).concat(mine));
+        var last = b ? logOf(b).slice(-1)[0] : null, ob = pelletsObs();
+        // The pellets (S12-U26): asked after a 10-10-10 until they're dissolved, at your last answer; once they are, not asked.
+        var carried = (last && last.observed || []).filter(function (x) { return !have[x.name] && !(ob && x.name === ob.name && pelletsGone(x.level)); });
+        var ask = pelletsToAsk(b, last && last.observed);
+        if (ask && !have[ask.name]) carried.push(ask);
+        box.value = JSON.stringify(carried.map(function (x) { return Object.assign({}, x, { carried: true }); }).concat(mine));
       };
       var baleBox = $('rec-bale');
       if (baleBox && baleBox.tagName === 'SELECT') baleBox.addEventListener('change', function () { carry(); whereAt = -1; where.hidden = true; drawTags(); suggest(); });

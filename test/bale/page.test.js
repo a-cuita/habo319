@@ -1127,6 +1127,43 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.fill('#rec-notes', 'wilting and lots of flies');
   check('…a pile\'s record isn\'t offered Wilting', (await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents()).join() === 'Flies', await pg.locator('#rec-obs-suggest .bg-obs-name').allTextContents());
   await pg.tap('#rec-close');
+  // S12-U26: 10-10-10 pellets from the record that says so, asked after until they're dissolved; castings from EWC, staying.
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: lrBale('Bale 2'), date: '2026-12-18', time: '12:46', treatment: '1 cup 10-10-10; water in' }] });   // the clock is Dec 20
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: lrBale('Bale 1'), date: '2026-11-29', time: '10:00', treatment: 'EWC top dressing' }] });
+  await pg.evaluate(() => { location.hash = '#/garden'; });
+  await pg.reload(); await pg.waitForSelector('#v-garden:not([hidden])');
+  await pg.selectOption('#garden-pick', LR);
+  await pg.waitForFunction(() => document.getElementById('garden-name').textContent === 'Long row');
+  const feedNow = () => pg.evaluate(() => [...document.querySelectorAll('#diagram .bg-cell')].map(c => c.querySelector('strong').textContent + ':' +
+    (c.querySelector('.bg-feed-castings') ? 'castings' : '') + (c.querySelector('.bg-feed-pellets') ? 'pellets' + c.querySelector('.bg-feed-pellets').getAttribute('data-step') : '')));
+  let fd = await feedNow();
+  check('a bale fed 10-10-10 shows its pellets, not dissolved at all; one fed EWC, its castings (S12-U26)', fd.includes('Bale 2:pellets0') && fd.includes('Bale 1:castings'), fd);
+  const under = await pg.evaluate(() => { const c = [...document.querySelectorAll('#diagram .bg-cell')].find(x => x.querySelector('.bg-feed-castings')), s = c && c.querySelector('svg');
+    const kids = s ? [...s.children].map(k => k.classList.contains('bg-feed-castings') ? 'castings' : k.hasAttribute('data-plant') || k.querySelector('[data-plant]') ? 'plant' : '') .filter(Boolean) : [];
+    return kids.join(','); });
+  check('…the castings go under the plants', /^castings(,plant)+$/.test(under), under);
+  await shot(pg, '21a-pellets-and-castings');
+  await pg.evaluate(b2 => { location.hash = '#/bale/' + b2; }, lrBale('Bale 2'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  const ask = await pg.evaluate(() => { const c = [...document.querySelectorAll('#rec-obs-tags [data-carry]')].find(x => /Not dissolved yet/.test(x.textContent));
+    return c && { levels: [...c.querySelectorAll('[data-clevel]')].map(b => b.textContent).join('|'), on: (c.querySelector('[aria-pressed="true"]') || {}).textContent }; });
+  check('…the next record asks how far they\'ve dissolved: Not dissolved yet, Still there?, its four levels, the first picked', !!ask && ask.levels === 'No dissolution at all|Dissolving|Almost dissolved|Dissolved' && ask.on === 'No dissolution at all', ask);
+  await pg.tap('#rec-obs-tags [data-carry] [data-clevel="Almost dissolved"]');
+  await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
+  await pg.evaluate(b2 => { location.hash = '#/bale/' + b2; }, lrBale('Bale 2'));
+  await pg.waitForSelector('#v-bale:not([hidden])');
+  check('…answered Almost dissolved: a few specks on its picture', await pg.evaluate(() => (document.querySelector('#bale-art .bg-feed-pellets') || {}).getAttribute && document.querySelector('#bale-art .bg-feed-pellets').getAttribute('data-step')) === '2', '');
+  await shot(pg, '21b-almost-dissolved');
+  g.__run('logSaveMany', { rows: [{ key: 1, bale: lrBale('Bale 2'), date: '2026-12-20', time: '21:00', temp: 80, observed: [{ name: 'Not dissolved yet', level: 'Dissolved' }] }] });
+  await pg.reload(); await pg.waitForSelector('#v-bale:not([hidden])');
+  check('…Dissolved takes them off', await pg.locator('#bale-art .bg-feed-pellets').count() === 0, '');
+  await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
+  await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
+  check('…and the next record doesn\'t ask again', !/Not dissolved yet/.test(await pg.textContent('#rec-obs-tags')), await pg.textContent('#rec-obs-tags'));
+  await pg.tap('#rec-close');
+  fd = await feedNow().catch(() => []);
   check('observations: no page errors', errs.length === 0, errs);
   await ctx.close();
 

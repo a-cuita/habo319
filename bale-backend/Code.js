@@ -99,7 +99,7 @@ var TABS = {
   log: { name: 'Log', head: ['Date', 'Time', 'Bale', 'Temperature (°F)', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed', 'Turned', 'Went in', 'Observed'],
     text: ['Date', 'Time', 'Bale', 'Treatment', 'Notes', 'Log ID', 'Bale ID', 'Added', 'Updated', 'Removed', 'Turned', 'Went in', 'Observed'] },
   // The common observations (S12-U18, |Q1244, |Q1246, |Q1251): one list for every gardener, growing as they add to it.
-  // Levels: two to four, separated by |. Picture: which of the page's drawings shows it (flies, smell or fungus), or
+  // Levels: two to four, separated by |. Picture: which of the page's drawings shows it (flies, smell, fungus, wilting or pellets), or
   // blank for one shown in words until it has its own. Any smell is drawn as Smell's gas (|C1848).
   observations: { name: 'Observations', head: ['Observation ID', 'Name', 'Kind', 'Levels', 'Picture', 'Added', 'By', 'Removed'],
     text: ['Observation ID', 'Name', 'Kind', 'Levels', 'Picture', 'Added', 'By', 'Removed'],
@@ -353,6 +353,15 @@ function ensureSchema_() {
     TABS.observations.head.forEach(function (h, i) { o[h] = row[i]; });
     put_('observations', o);
   });
+  // The pellets' question (S12-U26, your answer on |Q1277 (a)): your own observation, Not dissolved yet, draws the
+  // 10-10-10 pellets on a bale's top, with the two levels it was missing, Dissolving and Dissolved, in their place. A
+  // Sheet without it gets it, by that name. Once one is the pellets' picture, it's left as it is.
+  var obsNow = rows_('observations').filter(function (r) { return !r.Removed; });
+  if (!obsNow.some(function (r) { return String(r.Picture || '').trim() === 'pellets'; })) {
+    var mine = obsNow.filter(function (r) { return /^not dissolved yet$/i.test(String(r.Name).trim()); })[0];
+    if (mine) put_('observations', { Levels: pelletLevels_(String(mine.Levels || '')), Picture: 'pellets' }, mine._row);
+    else put_('observations', { 'Observation ID': 'O-pellets', Name: 'Not dissolved yet', Kind: 'Feed', Levels: PELLET_LEVELS.join('|'), Picture: 'pellets', Added: now_(), By: '', Removed: '' });
+  }
   // Settings added in a later round, for a Sheet that had its Settings tab already.
   var have = rows_('settings');
   TABS.settings.seed.forEach(function (row) {
@@ -605,6 +614,18 @@ function logOut_(r) {
 }
 
 /* ── The common observations (S12-U18) ── */
+
+// How far the 10-10-10 pellets have dissolved, freshest first (S12-U26): Dissolved takes them off the bale's top.
+var PELLET_LEVELS = ['No dissolution at all', 'Dissolving', 'Almost dissolved', 'Dissolved'];
+// A gardener's own levels, with the missing ones put in their place: "No dissolution at all|Almost dissolved" becomes
+// all four. Any level of theirs not on the list stays, after them.
+function pelletLevels_(levels) {
+  var have = String(levels || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean);
+  var low = have.map(function (x) { return x.toLowerCase(); });
+  var out = PELLET_LEVELS.map(function (x) { var i = low.indexOf(x.toLowerCase()); return i < 0 ? x : have[i]; });
+  have.forEach(function (x) { if (out.map(function (y) { return y.toLowerCase(); }).indexOf(x.toLowerCase()) < 0) out.push(x); });
+  return out.join('|');
+}
 
 // The list, each with its levels, in the order made.
 function observations_() {
