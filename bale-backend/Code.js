@@ -165,7 +165,7 @@ var COMPOST = { id: 'T-compost', name: 'Hot compost, about three weeks', steps: 
 ] };
 var PILE_KINDS = ['Open pile', 'Bin', 'Tumbler'];
 var MAX_DAY = 365;   // the last day a plan's step can fall on
-var SCHEMA = 'r15';   // checked in full once in a while (see ensureSchema_); change it when TABS change
+var SCHEMA = 'r16';   // checked in full once in a while (see ensureSchema_); change it when TABS or what the full check upgrades change (r16: the pellets' levels, Dec 31)
 var MAX_BATCH = 200; // rows in one save
 var FACES = ['Top', 'Front side', 'Back side', 'Left end', 'Right end'];
 var KINDS = ['Text', 'Number', 'Money', 'Date', 'Choice'];

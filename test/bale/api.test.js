@@ -298,7 +298,8 @@ check('the pellets\' question: Not dissolved yet, four levels, drawn as pellets 
 obsTab.data = obsTab.data.filter(x => x[0] !== 'O-pellets');
 const OH = obsTab.data[0];
 obsTab.data.push(OH.map(h => ({ 'Observation ID': 'O-mine', Name: 'Not dissolved yet', Kind: 'Pellets', Levels: 'No dissolution at all|Almost dissolved', Picture: '', Added: '2026-12-30 9:00', By: 'A001', Removed: '' })[h] || ''));
-g.__cache.schema = '';
+// The live cache still says the last round's schema, r15 (|C1952: the upgrade never ran): the full check must run anyway.
+g.__cache.schema = 'r15';
 r = g.__run('load');
 const mineNow = r.data.observations.filter(o => o.name === 'Not dissolved yet');
 check('…a gardener\'s own becomes it: Dissolving and Dissolved put in their place, drawn as pellets, still one', mineNow.length === 1 && mineNow[0].id === 'O-mine' && mineNow[0].picture === 'pellets' &&
