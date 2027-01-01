@@ -2421,7 +2421,8 @@ window.BALE_PLANTS = {"pak choi":[{"src":"data:image/webp;base64,UklGRqQLAABXRUJ
             return '<div class="bg-obs-carry" data-carry="' + i + '"><span class="bg-obs-name">' + esc(x.name) + whereWords(x) + '</span>' +
               '<span class="small">Still there?</span>' + (ob ? ob.levels : [x.level]).map(function (lv) {
                 return '<button type="button" class="bg-chip" data-clevel="' + esc(lv) + '" aria-pressed="' + (lv === x.level) + '">' + esc(lv) + '</button>'; }).join('') +
-              '<button type="button" class="bg-chip bg-chip-gone" data-gone="' + i + '">Gone</button></div>';
+              // The pellets' last level, Dissolved, is their gone (|C1976, Jan 1): no Gone beside it.
+              (pelletsObs() && x.name === pelletsObs().name ? '' : '<button type="button" class="bg-chip bg-chip-gone" data-gone="' + i + '">Gone</button>') + '</div>';
           }
           var placed = picOf(x.name) === 'fungus' || picOf(x.name) === 'wilting';
           return '<span class="bg-obs-tag"><button type="button" class="bg-obs-tag-name"' + (placed ? ' data-where="' + i + '"' : ' tabindex="-1"') + '>' + esc(x.name) + ' · ' + esc(x.level) +

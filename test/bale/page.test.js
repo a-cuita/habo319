@@ -1148,8 +1148,9 @@ const edit = async pg => { await pg.click('#bale-edit'); await pg.waitForSelecto
   await pg.tap('#bale-log'); await pg.waitForSelector('#v-log:not([hidden])');
   await pg.tap('#log-add'); await pg.waitForSelector('#rec:not([hidden])');
   const ask = await pg.evaluate(() => { const c = [...document.querySelectorAll('#rec-obs-tags [data-carry]')].find(x => /Not dissolved yet/.test(x.textContent));
-    return c && { levels: [...c.querySelectorAll('[data-clevel]')].map(b => b.textContent).join('|'), on: (c.querySelector('[aria-pressed="true"]') || {}).textContent }; });
+    return c && { levels: [...c.querySelectorAll('[data-clevel]')].map(b => b.textContent).join('|'), on: (c.querySelector('[aria-pressed="true"]') || {}).textContent, gone: !!c.querySelector('[data-gone]') }; });
   check('…the next record asks how far they\'ve dissolved: Not dissolved yet, Still there?, its four levels, the first picked', !!ask && ask.levels === 'No dissolution at all|Dissolving|Almost dissolved|Dissolved' && ask.on === 'No dissolution at all', ask);
+  check('…and no Gone beside them: Dissolved is their gone (|C1976)', ask && ask.gone === false, ask);
   await pg.tap('#rec-obs-tags [data-carry] [data-clevel="Almost dissolved"]');
   await pg.tap('#rec-save'); await pg.waitForFunction(() => document.getElementById('rec').hidden);
   await pg.evaluate(b2 => { location.hash = '#/bale/' + b2; }, lrBale('Bale 2'));
